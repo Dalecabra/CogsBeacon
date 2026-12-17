@@ -3,12 +3,14 @@
 Fill the Evidence column with the command and its one-line result. Unmet lines go under Open.
 
 Evidence was collected by the lead on 2026-12-17 on the owner's Apple M4 / macOS 27.3 machine,
-rustc 1.100.1, from this working tree.
+rustc 1.100.1, from this working tree. After the owner's explicit go-ahead ("get it properly
+setup") the lead pushed `main`, applied repository settings and ran the scratch-repo E2E; see
+.harness/notes/LEAD.md "GitHub setup follow-up".
 
 | # | Requirement | Evidence |
 |---|---|---|
 | 1 | `make check` green on macOS (owner machine) | `make check` → PASS fmt, clippy, test, deny, budgets, safety, pins; "check: all green"; exit 0. |
-| 2 | CI matrix green: ubuntu/macos/windows x stable and MSRV | Waiting for owner — not run (push is a hard stop here). `.github/workflows/ci.yml` defines ubuntu-latest / macos-latest / windows-latest × stable / 1.85.0 (6 legs) plus lint and supply chain; first result after the owner push. |
+| 2 | CI matrix green: ubuntu/macos/windows x stable and MSRV | `gh api repos/Dalecabra/CogsBeacon/actions/runs/50112862686` → success (run_attempt 2): all 6 matrix legs ubuntu/macos/windows × stable/1.85.0 plus "lint and supply chain"; https://github.com/Dalecabra/CogsBeacon/actions/runs/50112862686. First attempt failed on Rust 1.85.0 clippy (fixed in 8e80a3c); the queued macOS 1.85 job was cancelled by GitHub and succeeded on rerun. |
 | 3 | Golden report matches docs/EXPECTED_NUMBERS.md; any change explained in CHANGELOG | `cargo test --locked -q --test report golden_files_match` → 1 passed; `git diff --stat 0fd101c HEAD -- tests/golden` → empty (unchanged since the line-by-line L0 review; no CHANGELOG entry needed). |
 | 4 | Determinism: two runs, identical sha256 (all fixtures + demo) | `cargo test --locked -q --test privacy_all` → 4 passed (two-process identical report.json/report.md for all fixture inputs); two demo head runs → report.json sha256 5f629d75… and report.md c1e82c4c…, both equal to the committed demo files. |
 | 5 | `verify` passes on demo; editing one input byte makes it fail | `cargo run -q --locked -- verify examples/demo/head/report.json --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl --config examples/demo/cogsbeacon.toml --baseline examples/demo/base/report.json` → ok integrity ca2a02935095 … "recomputed report is identical", exit 0; copy with one byte appended to usage-head.jsonl → "FAIL usage: provided files do not match the 1 file(s) recorded in the report", exit 1. |
@@ -21,22 +23,28 @@ rustc 1.100.1, from this working tree.
 | 12 | 1M records within budget (time, RSS) | `make bench` → records 1,000,000; report wall time 4.38 s (budget 60 s), peak RSS 1,463,566,336 bytes = 1.464 GB (budget 1.5 GB), exit 0; docs/PERFORMANCE.md worst of 3: 4.43 s / 1,463,599,104 bytes. |
 | 13 | No network or clock imports in src/ (`scripts/check.sh` safety) | `make check` → PASS safety; grep of `src/` for std::net, reqwest, ureq, hyper, TcpStream, SystemTime, Instant::now, rand:: and VERIFY → 0 matches. |
 | 14 | zizmor + actionlint clean; all actions SHA-pinned; no pull_request_target; `cargo deny check` clean | `~/.local/bin/zizmor .` (1.33.1) → "No findings to report. Good job! (1 ignored, 14 suppressed)", exit 0; `~/go/bin/actionlint .github/workflows/*.yml examples/workflows/*.yml` (1.7.12) → exit 0; `cargo deny check` (0.21.0) → advisories ok, bans ok, licenses ok, sources ok; pin scan → 0 unpinned, 0 pull_request_target. |
-| 15 | E2E in a scratch repo: comment posted; second push updates the same comment; fork PR posts safely | Waiting for owner — not run: needs the public repo and GitHub Actions (push is a hard stop here). Example workflows are ready in examples/workflows/cogsbeacon.yml + cogsbeacon-comment.yml; exact steps are in .harness/notes/LEAD.md "E2E steps for checklist line 15". |
+| 15 | E2E in a scratch repo: comment posted; second push updates the same comment; fork PR posts safely | Scratch repo https://github.com/Dalecabra/cogsbeacon-e2e: PR #1 same-repo → producer run 50118945490 + comment run 50119124421 success, bot comment 7815332483; second push → runs 50119401919 + 50119465175, still 1 comment, same id 7815332483 updated in place (17:53:19 → 17:54:49); fork PR #2 from kakashi3lite/cogsbeacon-e2e:fork-e2e → producer 50119925479 success, comment 50120041006 success, comment 7815468365; comment job steps only download-artifact + validate, no checkout. |
 | 16 | Quickstart timed <= 3 min from a clean dir | Clean CARGO_TARGET_DIR: `cargo install --path . --locked` 15.04 s + `cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl` 0.32 s = 15.36 s (≤ 180 s), exit 0 (H6 measured 14.48 s). |
 | 17 | COMPETITORS.md current; README claims match it | README-vs-COMPETITORS python3 table check → 12/12 rows identical, 0 mismatches; 27/27 relative README links resolve; COMPETITORS.md checked 2026-12-17 over 12 repositories. |
 | 18 | Name clearance recorded; owner trademark search noted as owner action | docs/NAME_CLEARANCE.md records the checks and similar name CogBeacon, and says "the owner should run a USPTO/CIPO trademark search before wide promotion"; the own public repo HTTP 200 finding is recorded. |
 | 19 | LICENSE verbatim; NOTICE, THIRD_PARTY_LICENSES, SPDX headers, DCO docs present | `cmp LICENSE` with https://www.apache.org/licenses/LICENSE-2.0.txt → identical, 11,358 bytes, sha256 cfc7749b…; SPDX first line 50/50 .rs files; NOTICE and THIRD_PARTY_LICENSES.md present; CONTRIBUTING.md § Developer Certificate of Origin. |
-| 20 | Owner settings documented (immutable releases, release environment, crates.io trusted publisher, branch protection) | Documented in .harness/notes/H4.md line 9 (OWNER SETTINGS) and THREAT_MODEL.md line 27; actionable list repeated in .harness/notes/LEAD.md "Owner settings to enable". Settings are not enabled yet (owner action). |
+| 20 | Owner settings documented (immutable releases, release environment, crates.io trusted publisher, branch protection) | Documented in .harness/notes/H4.md line 9 and THREAT_MODEL.md line 27, repeated in .harness/notes/LEAD.md. Applied 2026-12-17: immutable releases already enabled; environment `release` (reviewer kakashi3lite, prevent_self_review=true, branch policies main + v*); branch protection main (6 CI legs + "lint and supply chain", strict, CODEOWNERS review + 1 approval, admin bypass); sha_pinning_required; Dependabot alerts + fixes. NOT applied: org "Allow GitHub Actions to create and approve pull requests" (409 org policy) and crates.io trusted publisher (owner). |
 
 ## Open
 
-| # | Item | Owner | Next step |
-|---|---|---|---|
-| 2 | CI matrix green (ubuntu/macos/windows × stable/1.85.0) | owner | Push `main` (commands in .harness/notes/LEAD.md), watch the 6 CI legs and the lint/supply-chain job, then record the run URL here. |
-| 15 | E2E in a scratch repo: comment posted, second push updates the same comment, fork PR posts safely | owner | Follow .harness/notes/LEAD.md "E2E steps for checklist line 15"; needs the public repo, Actions enabled, and a second GitHub identity for the fork PR. |
+None — checklist evidence is complete. Both formerly-open lines are done: #2 CI run 50112862686 is
+green and #15 E2E ran in https://github.com/Dalecabra/cogsbeacon-e2e (same-repo PR #1, fork PR #2).
 
-Open owner actions that do not block the evidence above: enable the settings listed under #20
-(see .harness/notes/LEAD.md).
+Owner-only remaining actions (not evidence gaps; detail in .harness/notes/LEAD.md):
+
+1. Org setting https://github.com/organizations/Dalecabra/settings/actions → "Allow GitHub Actions
+   to create and approve pull requests": the API returned 409 because the organization policy
+   blocks it and the token has no admin:org scope. Needed for the weekly pricing-refresh workflow
+   to open its PR.
+2. crates.io trusted publisher: repository `dalecabra/cogsbeacon`, workflow `release.yml`,
+   environment `release` (a crates.io account setting, not a GitHub API).
+3. Environment `release` has only reviewer kakashi3lite and prevent_self_review=true; add a
+   second reviewer/maintainer (or turn that toggle off) before approving the first tag release.
 
 ## UNCONFIRMED
 

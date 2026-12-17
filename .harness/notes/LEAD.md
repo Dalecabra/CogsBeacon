@@ -2,6 +2,20 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## GitHub setup follow-up (lead, 2026-12-17, after owner said "get it properly setup")
+
+- Pushed `main` to https://github.com/Dalecabra/CogsBeacon (origin changed from the bundle to the GitHub URL). The repo had no refs before the push. Commits: `b26eac6` (H7), then `8e80a3c` (MSRV fix). No tags, releases or publications were created.
+- First CI run `50109904997` failed on Rust 1.85.0 clippy in the ubuntu and windows jobs; fixed as CORE-CHANGE H7-CI above (commit `8e80a3c`). CI run `50112862686` (attempt 2) is **success**: all six matrix legs (ubuntu/macos/windows × stable/1.85.0) plus "lint and supply chain" — https://github.com/Dalecabra/CogsBeacon/actions/runs/50112862686. GitHub cancelled the queued macOS 1.85 job after ~18 minutes; `gh run rerun 50112862686 --failed` then succeeded. Checklist #2 is now DONE.
+- Settings applied via API after the go-ahead: immutable releases was already enabled (`enabled: true`, `enforced_by_owner: false`); environment `release` with required reviewer kakashi3lite, `prevent_self_review: true` and deployment branch policies `main` + `v*`; branch protection on `main` with strict required checks = the six CI legs + "lint and supply chain", CODEOWNERS review + 1 approval, `enforce_admins: false` (admin bypass; the lead's direct push succeeded), no force-push/deletion; `sha_pinning_required: true`; Dependabot vulnerability alerts + automated security fixes enabled.
+- NOT applied — org policy: "Allow GitHub Actions to create and approve pull requests". `PUT repos/Dalecabra/CogsBeacon/actions/permissions/workflow` returned 409 "The organization does not allow GitHub Actions to create or approve pull requests". The token scopes are gist/repo/workflow (no admin:org) although kakashi3lite's org membership role is admin. Owner must toggle https://github.com/organizations/Dalecabra/settings/actions → "Allow GitHub Actions to create and approve pull requests". Until then the weekly pricing-refresh workflow cannot open its PR.
+- NOT applied — crates.io trusted publisher (crates.io account, not a GitHub API): repository `dalecabra/cogsbeacon`, workflow `release.yml`, environment `release`.
+- Environment `release` has only reviewer kakashi3lite and `prevent_self_review: true`; with one org member the first publish-crate deployment cannot be approved. Add a second reviewer/maintainer or turn that toggle off before tagging v0.1.0.
+- Dependabot (from `dependabot.yml`) opened PRs #1 (sha2 0.10.9→0.11.0) and #2 (toml 0.9.12→1.2.3) on the repo. They are automatic, unreviewed, unmerged and not part of the release; their CI fails on the pre-fix MSRV commit they branched from. Left for the owner.
+- E2E (#15) DONE on scratch repo https://github.com/Dalecabra/cogsbeacon-e2e (public, created for this test; workflows pinned to `dalecabra/cogsbeacon@8e80a3c…`):
+  - Same-repo PR #1 (https://github.com/Dalecabra/cogsbeacon-e2e/pull/1): push 1 producer run 50118945490 success + comment run 50119124421 success → one github-actions bot comment id 7815332483 starting `<!-- cogsbeacon:v1 -->` (3,061 chars). Second push: producer 50119401919 + comment 50119465175 → still exactly one marker comment, same id 7815332483, updated_at 17:53:19 → 17:54:49; log "updated sticky comment 7815332483 on PR #1".
+  - Fork PR #2 (https://github.com/Dalecabra/cogsbeacon-e2e/pull/2; head repo kakashi3lite/cogsbeacon-e2e, branch fork-e2e): producer run 50119925479 success from the fork, comment run 50120041006 success → bot comment id 7815468365. The comment job ran only "Download the report artifact" + "Validate the artifact and upsert the sticky comment"; the workflow has no checkout step (only actions/download-artifact).
+- After this follow-up, .harness/notes/LEAD.md and RELEASE_CHECKLIST.md updates were committed and pushed; latest main CI state is recorded in the checklist.
+
 ## CORE-CHANGE H7-CI (2026-12-17) — approved and applied by lead
 
 - Failing command: `cargo +1.85.0 clippy --all-targets --locked -q -- -D warnings` — CI run 50109904997, jobs "ubuntu-latest / Rust 1.85.0" and "windows-latest / Rust 1.85.0" failed on the first push; reproduced locally on rustc 1.85.0.
@@ -9,7 +23,7 @@ CORE-CHANGE requests go here (newest first).
 - Fix 2: `tests/common/mod.rs:58` and `tests/privacy_all.rs:68` replaced `map(|x| format!(...)).collect()` with an equivalent fold/loop (clippy::format_collect on Rust 1.85); no assertion or expected value changed.
 - After: `cargo +1.85.0 test --locked -q` → all green; `make check` → all green; golden unchanged (`git diff --stat 0fd101c HEAD -- tests/golden` empty). Commit: `core: fix Rust 1.85 clippy lints (CORE-CHANGE H7-CI)`.
 
-## H7 release gate (lead, 2026-12-17)
+## H7 release gate (lead, 2026-12-17; historical — see GitHub setup follow-up above)
 
 - CORE-CHANGE requests: none were filed during the run. No core change was applied in H7; the
   golden files are unchanged since the L0 review (`git diff --stat 0fd101c HEAD -- tests/golden` is
@@ -17,6 +31,7 @@ CORE-CHANGE requests go here (newest first).
 - Checklist: 18 of 20 lines have evidence in `RELEASE_CHECKLIST.md`; #2 (CI matrix green) and #15
   (E2E on GitHub) are "Waiting for owner" because pushing is a hard stop for the lead. The 20
   requirement is documented but the settings themselves are still for the owner to enable.
+  (Superseded by the GitHub setup follow-up above: #2 and #15 are now DONE and most settings are applied.)
 - Decisions carried through: H3 stale conditional prices — keep the literal card rule (take the
   unconditional `prices` entry; do not date-resolve). 238 of 2,293 imported models have a later
   `start_date` entry already active at the snapshot date; list in `PRICING_SKIPPED.md`, sources in
@@ -46,7 +61,7 @@ CORE-CHANGE requests go here (newest first).
    requests"** (the weekly pricing-refresh workflow opens PRs), and allow workflow read/write as
    org policy permits.
 
-### Push commands (owner; NOT run by the lead)
+### Push commands (superseded — the lead pushed after the owner go-ahead; kept as history)
 
 The local `origin` is the bundle file; the GitHub repo is public and empty. No tags exist.
 
