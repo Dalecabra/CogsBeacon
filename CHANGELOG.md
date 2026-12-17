@@ -4,8 +4,12 @@
 
 - Core engine: pricing with cache TTLs, service tiers, long-context bands and prefix matching; cost per successful outcome; waste ledger with evidence labels; base vs head comparison; gates; deterministic report and `verify`.
 - Adapters: `jsonl` native records, `otel` (OTLP/JSON GenAI spans), `bedrock`, `litellm`, `langfuse`; aggregate usage adapters `openai_usage` and `anthropic_usage`. Eval readers: `jsonl` and `promptfoo`.
-- Bundled pricing snapshot `genai-prices-555477bbe2a5` from pydantic/genai-prices (2,293 models), with `pricing.lock`, a weekly refresh workflow, and a LiteLLM cross-check.
+- Bundled pricing snapshot `genai-prices-555477bbe2a5` from pydantic/genai-prices (2,292 models), resolving `start_date` price conditionals at the 2026-12-16 fetched date, with `pricing.lock`, a weekly refresh workflow, and a LiteLLM cross-check.
 - GitHub Action (`action.yml`), fork-safe workflows (`examples/workflows/`), SHA-pinned third-party actions, zizmor/actionlint/cargo-deny checks, release provenance and checksums.
 - Security and contributor docs: `SECURITY.md`, `THREAT_MODEL.md`, `CONTRIBUTING.md`, `THIRD_PARTY_LICENSES.md`, SPDX headers on every Rust source file.
 - Deterministic demo under `examples/demo/` and a rendered sample comment in `docs/sample-comment.md`.
 - Deployment note: `openai_usage` and `anthropic_usage` are aggregate inputs; they contribute cost totals and billing reconciliation, never the waste ledger.
+- Pricing snapshot: `start_date` conditionals resolved at the fetched date (240 models had an active dated entry; 237 imported at the dated price, one omitted for multiple tiers); 20 provider-page spot checks; deterministic freshness note when the newest usage is >45 days newer than the snapshot.
+- Memory: peak RSS at 1,000,000 synthetic records cut to 0.94 GB (was 1.46 GB); golden files, demo reports and verify hashes byte-identical. Panic audit completed with no input-reachable hit.
+- Release prep: release tag must equal `v` + the Cargo.toml version; per-OS archive smoke tests; GitHub Release created as a draft with manual publish; the Action's `use-release` verifies the tag SHA and falls back to build from source; `cargo package` excludes `docs/dev/`; owner runbook in `docs/RELEASING.md`.
+- Dependencies: `sha2` 0.11 (digest v0.11 hex helper) and `toml` 1.2.3; Dev docs moved to `docs/dev/`; README "Status and known limits" and qualified competitor wording; `docs/SOURCES.md` extended with F1/F2/F6 sources.

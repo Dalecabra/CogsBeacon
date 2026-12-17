@@ -11,7 +11,7 @@ readme = "README.md"
 authors = ["Dalecabra"]
 keywords = ["llm", "finops", "cogs", "ci", "cost"]
 categories = ["command-line-utilities", "development-tools"]
-exclude = [".harness/", ".github/", "reference/"]
+exclude = [".harness/", ".github/", "docs/dev/", "reference/"]
 
 [lib]
 name = "cogsbeacon"
