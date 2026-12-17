@@ -25,7 +25,7 @@ path = "src/main.rs"
 serde_json = "1"
 rust_decimal = "1"
 sha2 = "0.10"
-toml = "0.9"
+toml = "1.2"
 clap = { version = "4", features = ["derive"] }
 csv = "1.4.0"
 
