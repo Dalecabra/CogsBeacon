@@ -3,7 +3,7 @@
 use crate::error::{Error, Result};
 use crate::jsonutil::{canonical, dec_str, parse_decimal, sha256_text};
 use rust_decimal::Decimal;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 
 #[derive(Clone, Debug, Default)]
@@ -104,7 +104,11 @@ fn schema(section: &str) -> Option<&'static [(&'static str, Ty)]> {
             ("max_spans_per_trace", Ty::Int),
             ("window_days", Ty::Int),
         ]),
-        "finance" => Some(&[("monthly_revenue_usd", Ty::Dec), ("monthly_successes", Ty::Int), ("monthly_requests", Ty::Int)]),
+        "finance" => Some(&[
+            ("monthly_revenue_usd", Ty::Dec),
+            ("monthly_successes", Ty::Int),
+            ("monthly_requests", Ty::Int),
+        ]),
         "gates" => Some(&[
             ("max_delta_monthly_usd", Ty::Dec),
             ("max_cost_per_success_increase_pct", Ty::Dec),
@@ -155,7 +159,9 @@ fn apply(cfg: &mut Config, section: &str, key: &str, v: Val) {
         ("finance", "monthly_successes", Val::Int(n)) => cfg.monthly_successes = Some(n),
         ("finance", "monthly_requests", Val::Int(n)) => cfg.monthly_requests = Some(n),
         ("gates", "max_delta_monthly_usd", Val::Dec(d)) => cfg.gates.max_delta_monthly_usd = Some(d),
-        ("gates", "max_cost_per_success_increase_pct", Val::Dec(d)) => cfg.gates.max_cost_per_success_increase_pct = Some(d),
+        ("gates", "max_cost_per_success_increase_pct", Val::Dec(d)) => {
+            cfg.gates.max_cost_per_success_increase_pct = Some(d)
+        }
         ("gates", "max_waste_pct", Val::Dec(d)) => cfg.gates.max_waste_pct = Some(d),
         ("gates", "fail_on_unpriced", Val::Bool(b)) => cfg.gates.fail_on_unpriced = b,
         _ => {}
@@ -166,7 +172,10 @@ pub fn load_config(path: Option<&Path>) -> Result<Config> {
     let Some(path) = path else {
         return Ok(Config::default());
     };
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let text = std::fs::read_to_string(path).map_err(|e| Error::config(format!("{name}: {e}")))?;
     let table: toml::Table = text.parse().map_err(|e| Error::config(format!("{name}: {e}")))?;
     let mut cfg = Config::default();
@@ -185,14 +194,21 @@ pub fn load_config(path: Option<&Path>) -> Result<Config> {
             apply(&mut cfg, section, key, v);
         }
     }
-    if !(Decimal::ZERO <= cfg.cache_savings_low && cfg.cache_savings_low <= cfg.cache_savings_high && cfg.cache_savings_high <= Decimal::ONE) {
-        return Err(Error::config("analysis.cache_savings_low/high must satisfy 0 <= low <= high <= 1"));
+    if !(Decimal::ZERO <= cfg.cache_savings_low
+        && cfg.cache_savings_low <= cfg.cache_savings_high
+        && cfg.cache_savings_high <= Decimal::ONE)
+    {
+        return Err(Error::config(
+            "analysis.cache_savings_low/high must satisfy 0 <= low <= high <= 1",
+        ));
     }
     if cfg.monthly_revenue_usd == Some(Decimal::ZERO) {
         return Err(Error::config("finance.monthly_revenue_usd must be greater than 0"));
     }
     if cfg.window_days == Some(0) || cfg.cache_min_repeats < 2 || cfg.max_spans_per_trace < 1 {
-        return Err(Error::config("analysis: window_days >= 1, cache_min_repeats >= 2, max_spans_per_trace >= 1"));
+        return Err(Error::config(
+            "analysis: window_days >= 1, cache_min_repeats >= 2, max_spans_per_trace >= 1",
+        ));
     }
     Ok(cfg)
 }

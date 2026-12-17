@@ -24,7 +24,11 @@ fn counts<'a>(items: impl Iterator<Item = &'a str>) -> BTreeMap<String, usize> {
 
 fn listed(rep: &Value, key: &str) -> BTreeMap<String, usize> {
     let arr = rep.get("provenance").and_then(|p| p.get(key)).and_then(Value::as_array);
-    counts(arr.into_iter().flatten().filter_map(|i| i.get("sha256").and_then(Value::as_str)))
+    counts(
+        arr.into_iter()
+            .flatten()
+            .filter_map(|i| i.get("sha256").and_then(Value::as_str)),
+    )
 }
 
 pub fn verify(
@@ -37,13 +41,22 @@ pub fn verify(
     book: &PriceBook,
 ) -> Result<(bool, Vec<String>)> {
     let rep = load_report(report_path)?;
-    let claimed = rep.get("integrity").and_then(|i| i.get("report_sha256")).and_then(Value::as_str).unwrap_or("").to_string();
+    let claimed = rep
+        .get("integrity")
+        .and_then(|i| i.get("report_sha256"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     let actual = report_hash(&rep);
     if claimed != actual {
         let short = |s: &str| s.chars().take(12).collect::<String>();
         return Ok((
             false,
-            vec![format!("FAIL integrity: report body hash {} != recorded {} (report was edited)", short(&actual), short(&claimed))],
+            vec![format!(
+                "FAIL integrity: report body hash {} != recorded {} (report was edited)",
+                short(&actual),
+                short(&claimed)
+            )],
         ));
     }
     let mut msgs = vec![format!("ok   integrity {}", &actual[..12])];
@@ -52,15 +65,29 @@ pub fn verify(
     let loaded_e = evals.iter().map(|s| load_evals(s)).collect::<Result<Vec<_>>>()?;
     let loaded_b = billing.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
     let checks = [
-        ("usage", counts(loaded_u.iter().map(|i| i.sha256.as_str())), listed(&rep, "usage")),
-        ("evals", counts(loaded_e.iter().map(|i| i.sha256.as_str())), listed(&rep, "evals")),
-        ("billing", counts(loaded_b.iter().map(|i| i.sha256.as_str())), listed(&rep, "billing")),
+        (
+            "usage",
+            counts(loaded_u.iter().map(|i| i.sha256.as_str())),
+            listed(&rep, "usage"),
+        ),
+        (
+            "evals",
+            counts(loaded_e.iter().map(|i| i.sha256.as_str())),
+            listed(&rep, "evals"),
+        ),
+        (
+            "billing",
+            counts(loaded_b.iter().map(|i| i.sha256.as_str())),
+            listed(&rep, "billing"),
+        ),
     ];
     for (kind, have, want) in checks {
         let n: usize = want.values().sum();
         if have != want {
             ok = false;
-            msgs.push(format!("FAIL {kind}: provided files do not match the {n} file(s) recorded in the report"));
+            msgs.push(format!(
+                "FAIL {kind}: provided files do not match the {n} file(s) recorded in the report"
+            ));
         } else {
             msgs.push(format!("ok   {kind}: {n} file(s) match"));
         }
@@ -82,8 +109,14 @@ pub fn verify(
         Some(p) => Some(load_report(p)?),
         None => None,
     };
-    let want_base = rep["provenance"]["baseline"].get("report_sha256").and_then(Value::as_str).map(str::to_string);
-    let got_base = base.as_ref().and_then(|b| b["integrity"]["report_sha256"].as_str()).map(str::to_string);
+    let want_base = rep["provenance"]["baseline"]
+        .get("report_sha256")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let got_base = base
+        .as_ref()
+        .and_then(|b| b["integrity"]["report_sha256"].as_str())
+        .map(str::to_string);
     if want_base != got_base {
         ok = false;
         msgs.push("FAIL baseline: baseline report does not match the one recorded".to_string());
@@ -94,7 +127,11 @@ pub fn verify(
     let rebuilt = build(&loaded_u, &loaded_e, &loaded_b, book, cfg, base.as_ref())?;
     let new_hash = rebuilt["integrity"]["report_sha256"].as_str().unwrap_or("").to_string();
     if new_hash != claimed {
-        msgs.push(format!("FAIL recompute: got {}, expected {}", &new_hash[..12.min(new_hash.len())], &claimed[..12.min(claimed.len())]));
+        msgs.push(format!(
+            "FAIL recompute: got {}, expected {}",
+            &new_hash[..12.min(new_hash.len())],
+            &claimed[..12.min(claimed.len())]
+        ));
         return Ok((false, msgs));
     }
     msgs.push("ok   recomputed report is identical".to_string());

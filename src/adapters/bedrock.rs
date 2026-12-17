@@ -25,6 +25,8 @@ impl Adapter for BedrockAdapter {
         false
     }
     fn parse(&self, _path: &Path) -> Result<Vec<Record>> {
-        Err(Error::lookup("adapter 'bedrock' is planned but not built in this version"))
+        Err(Error::lookup(
+            "adapter 'bedrock' is planned but not built in this version",
+        ))
     }
 }

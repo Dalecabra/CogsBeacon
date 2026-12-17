@@ -178,13 +178,19 @@ mod tests {
     #[test]
     fn canonical_sorts_keys_and_pretty_matches_layout() {
         let v = json!({"b": [1, {"y": null, "x": true}], "a": "é\n", "e": {}, "f": []});
-        assert_eq!(canonical(&v), "{\"a\":\"é\\n\",\"b\":[1,{\"x\":true,\"y\":null}],\"e\":{},\"f\":[]}");
+        assert_eq!(
+            canonical(&v),
+            "{\"a\":\"é\\n\",\"b\":[1,{\"x\":true,\"y\":null}],\"e\":{},\"f\":[]}"
+        );
         assert!(pretty(&v).starts_with("{\n  \"a\": \"é\\n\",\n  \"b\": [\n    1,\n"));
         assert!(pretty(&v).ends_with("\"f\": []\n}\n"));
     }
 
     #[test]
     fn sha256_known_vector() {
-        assert_eq!(sha256_text("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            sha256_text("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 }

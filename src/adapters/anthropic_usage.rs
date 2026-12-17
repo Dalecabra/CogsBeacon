@@ -25,6 +25,8 @@ impl Adapter for AnthropicUsageAdapter {
         false
     }
     fn parse(&self, _path: &Path) -> Result<Vec<Record>> {
-        Err(Error::lookup("adapter 'anthropic_usage' is planned but not built in this version"))
+        Err(Error::lookup(
+            "adapter 'anthropic_usage' is planned but not built in this version",
+        ))
     }
 }

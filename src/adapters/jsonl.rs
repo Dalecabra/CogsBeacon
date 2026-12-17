@@ -20,7 +20,11 @@ pub fn record_from_native(obj: &Map<String, Value>, src: &str, line: usize, adap
         if obj.contains_key("input_tokens") {
             let total = to_int(obj.get("input_tokens"), "input_tokens", src, line, 0)?;
             if total != u + read + write_total {
-                return Err(Error::adapter(src, line, "input_tokens != uncached + cache_read + cache_write"));
+                return Err(Error::adapter(
+                    src,
+                    line,
+                    "input_tokens != uncached + cache_read + cache_write",
+                ));
             }
         }
         u
@@ -37,7 +41,11 @@ pub fn record_from_native(obj: &Map<String, Value>, src: &str, line: usize, adap
             prefix_hash = Some(b);
         }
     }
-    let status = if obj.contains_key("status") { normalize_status(obj.get("status")) } else { Status::Unknown };
+    let status = if obj.contains_key("status") {
+        normalize_status(obj.get("status"))
+    } else {
+        Status::Unknown
+    };
     let mut r = Record::new(parse_ts(obj.get("ts"), src, line)?, model);
     r.provider = to_opt_str(obj.get("provider")).unwrap_or_default().to_lowercase();
     r.uncached_input_tokens = uncached;
@@ -59,7 +67,11 @@ pub fn record_from_native(obj: &Map<String, Value>, src: &str, line: usize, adap
     r.latency_ms = to_opt_int(obj.get("latency_ms"), "latency_ms", src, line)?;
     r.feature_tag = to_opt_str(obj.get("feature_tag"));
     r.region = to_opt_str(obj.get("region"));
-    let cost = if obj.contains_key("provider_reported_cost") { obj.get("provider_reported_cost") } else { obj.get("cost") };
+    let cost = if obj.contains_key("provider_reported_cost") {
+        obj.get("provider_reported_cost")
+    } else {
+        obj.get("cost")
+    };
     r.provider_reported_cost = to_decimal(cost, "cost", src, line)?;
     r.source = adapter.to_string();
     r.line = line;
@@ -91,7 +103,10 @@ impl Adapter for JsonlAdapter {
         }
     }
     fn parse(&self, path: &Path) -> Result<Vec<Record>> {
-        let src = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let src = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let mut out = Vec::new();
         each_json(path, &src, |line, v| {
             let Value::Object(obj) = v else {

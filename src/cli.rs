@@ -3,17 +3,17 @@
 use crate::adapters;
 use crate::analyze::build;
 use crate::compare::compare;
-use crate::config::{load_config, Config};
+use crate::config::{Config, load_config};
 use crate::error::{Error, Result};
 use crate::evals;
 use crate::gates::EXIT_INPUT;
 use crate::inputs::{load_evals, load_usage};
 use crate::jsonutil::pretty;
-use crate::pricing::{load_pricebook, load_pricebook_bytes, PriceBook};
+use crate::pricing::{PriceBook, load_pricebook, load_pricebook_bytes};
 use crate::render::{money, pct, render};
 use crate::verify::{load_report, verify};
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -22,7 +22,11 @@ const DEFAULT_CONFIG: &str = ".cogsbeacon.toml";
 static BUNDLED_PRICING: &[u8] = include_bytes!("../data/pricing.json");
 
 #[derive(Parser)]
-#[command(name = "cogsbeacon", version, about = "Cost per correct answer, on every pull request.")]
+#[command(
+    name = "cogsbeacon",
+    version,
+    about = "Cost per correct answer, on every pull request."
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -161,17 +165,40 @@ fn do_report(a: &ReportArgs, out: &mut String) -> Result<i32> {
 fn do_verify(a: &VerifyArgs, out: &mut String) -> Result<i32> {
     let c = &a.common;
     let base = c.baseline.as_deref().map(Path::new);
-    let (ok, msgs) = verify(Path::new(&a.report), &c.usage, &c.evals, &c.billing, base, &config(c.config.as_deref())?, &pricebook(c.pricing.as_deref())?)?;
+    let (ok, msgs) = verify(
+        Path::new(&a.report),
+        &c.usage,
+        &c.evals,
+        &c.billing,
+        base,
+        &config(c.config.as_deref())?,
+        &pricebook(c.pricing.as_deref())?,
+    )?;
     let _ = writeln!(out, "{}", msgs.join("\n"));
     Ok(if ok { 0 } else { 1 })
 }
 
 fn do_compare(a: &CompareArgs, out: &mut String) -> Result<i32> {
-    let comp = compare(&load_report(Path::new(&a.base))?, &load_report(Path::new(&a.head))?, &config(a.config.as_deref())?);
+    let comp = compare(
+        &load_report(Path::new(&a.base))?,
+        &load_report(Path::new(&a.head))?,
+        &config(a.config.as_deref())?,
+    );
     let c = &comp["cost_per_success"];
-    let _ = writeln!(out, "cost per success  {} -> {}  ({})", money(&c["base"], false), money(&c["head"], false), pct(&c["delta_pct"], true));
+    let _ = writeln!(
+        out,
+        "cost per success  {} -> {}  ({})",
+        money(&c["base"], false),
+        money(&c["head"], false),
+        pct(&c["delta_pct"], true)
+    );
     let d = &comp["delta_monthly_cogs"];
-    let _ = writeln!(out, "monthly COGS change  {}  [{}]", money(&d["value"], true), d["label"].as_str().unwrap_or(""));
+    let _ = writeln!(
+        out,
+        "monthly COGS change  {}  [{}]",
+        money(&d["value"], true),
+        d["label"].as_str().unwrap_or("")
+    );
     out.push_str(&pretty(&comp));
     Ok(0)
 }
@@ -190,7 +217,11 @@ fn do_pricing(a: &PricingArgs, out: &mut String) -> Result<i32> {
             };
             let entries = book.entries_for(model);
             if entries.is_empty() {
-                let _ = writeln!(out, "{model}: not in snapshot {}", book.meta().get("snapshot_id").cloned().unwrap_or_default());
+                let _ = writeln!(
+                    out,
+                    "{model}: not in snapshot {}",
+                    book.meta().get("snapshot_id").cloned().unwrap_or_default()
+                );
                 return Ok(1);
             }
             for e in entries {
@@ -200,9 +231,19 @@ fn do_pricing(a: &PricingArgs, out: &mut String) -> Result<i32> {
                 let _ = writeln!(
                     out,
                     "{}/{} [{}] input={} output={} cache_read={} cache_write={{{}}} per 1M USD  (checked {}; {})",
-                    e.provider, e.model, e.service_tier, show(r.input), show(r.output), show(r.cache_read), writes.join(","),
+                    e.provider,
+                    e.model,
+                    e.service_tier,
+                    show(r.input),
+                    show(r.output),
+                    show(r.cache_read),
+                    writes.join(","),
                     if e.checked.is_empty() { "?" } else { e.checked.as_str() },
-                    if e.source_url.is_empty() { "no source" } else { e.source_url.as_str() }
+                    if e.source_url.is_empty() {
+                        "no source"
+                    } else {
+                        e.source_url.as_str()
+                    }
                 );
             }
             Ok(0)
@@ -212,7 +253,11 @@ fn do_pricing(a: &PricingArgs, out: &mut String) -> Result<i32> {
 
 fn do_adapters(out: &mut String) -> Result<i32> {
     for a in adapters::built() {
-        let kind = if a.request_level() { "request-level" } else { "aggregate    " };
+        let kind = if a.request_level() {
+            "request-level"
+        } else {
+            "aggregate    "
+        };
         let _ = writeln!(out, "usage   {:<16} {kind}  {}", a.name(), a.description());
     }
     for r in evals::built() {
@@ -232,7 +277,19 @@ where
         Err(e) => {
             let code = e.exit_code();
             let text = e.render().to_string();
-            return if code == 0 { Outcome { code, out: text, err: String::new() } } else { Outcome { code: EXIT_INPUT, out: String::new(), err: text } };
+            return if code == 0 {
+                Outcome {
+                    code,
+                    out: text,
+                    err: String::new(),
+                }
+            } else {
+                Outcome {
+                    code: EXIT_INPUT,
+                    out: String::new(),
+                    err: text,
+                }
+            };
         }
     };
     let mut out = String::new();
@@ -244,8 +301,16 @@ where
         Cmd::Adapters => do_adapters(&mut out),
     };
     match res {
-        Ok(code) => Outcome { code, out, err: String::new() },
-        Err(e) => Outcome { code: EXIT_INPUT, out, err: format!("error: {e}\n") },
+        Ok(code) => Outcome {
+            code,
+            out,
+            err: String::new(),
+        },
+        Err(e) => Outcome {
+            code: EXIT_INPUT,
+            out,
+            err: format!("error: {e}\n"),
+        },
     }
 }
 

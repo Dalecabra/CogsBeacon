@@ -30,5 +30,9 @@ pub fn to_bool(value: &Value, field: &str, src: &str, line: usize) -> Result<boo
         },
         _ => {}
     }
-    Err(Error::adapter(src, line, format!("{field} must be a boolean, got {value}")))
+    Err(Error::adapter(
+        src,
+        line,
+        format!("{field} must be a boolean, got {value}"),
+    ))
 }

@@ -25,6 +25,8 @@ impl Adapter for OpenaiUsageAdapter {
         false
     }
     fn parse(&self, _path: &Path) -> Result<Vec<Record>> {
-        Err(Error::lookup("adapter 'openai_usage' is planned but not built in this version"))
+        Err(Error::lookup(
+            "adapter 'openai_usage' is planned but not built in this version",
+        ))
     }
 }

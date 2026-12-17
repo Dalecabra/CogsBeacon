@@ -3,7 +3,7 @@
 use crate::config::Config;
 use crate::jsonutil::{dec, dval};
 use rust_decimal::Decimal;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub const EXIT_PASS: i32 = 0;
 pub const EXIT_GATE: i32 = 1;
@@ -21,7 +21,8 @@ pub fn evaluate(report: &Value, cfg: &Config) -> Value {
     let mut check = |name: &str, limit: Option<Decimal>, actual: Option<Decimal>, why: &str| {
         let Some(limit) = limit else { return };
         match actual {
-            None => results.push(json!({"gate": name, "status": "SKIPPED", "limit": dval(limit), "actual": null, "note": why})),
+            None => results
+                .push(json!({"gate": name, "status": "SKIPPED", "limit": dval(limit), "actual": null, "note": why})),
             Some(a) => results.push(json!({
                 "gate": name,
                 "status": if a > limit { "FAIL" } else { "PASS" },
@@ -45,10 +46,17 @@ pub fn evaluate(report: &Value, cfg: &Config) -> Value {
     check(
         "max_waste_pct",
         g.max_waste_pct,
-        report.get("waste").and_then(|w| w.get("measured_pct_of_cost")).and_then(dec),
+        report
+            .get("waste")
+            .and_then(|w| w.get("measured_pct_of_cost"))
+            .and_then(dec),
         "No priced cost.",
     );
-    let unpriced = report.get("summary").and_then(|s| s.get("unpriced_records")).and_then(Value::as_u64).unwrap_or(0);
+    let unpriced = report
+        .get("summary")
+        .and_then(|s| s.get("unpriced_records"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
     if g.fail_on_unpriced {
         results.push(json!({
             "gate": "fail_on_unpriced",
@@ -57,7 +65,11 @@ pub fn evaluate(report: &Value, cfg: &Config) -> Value {
             "actual": unpriced,
         }));
     }
-    let has = |s: &str| results.iter().any(|r| r.get("status").and_then(Value::as_str) == Some(s));
+    let has = |s: &str| {
+        results
+            .iter()
+            .any(|r| r.get("status").and_then(Value::as_str) == Some(s))
+    };
     let (verdict, code) = if g.fail_on_unpriced && unpriced > 0 {
         ("FAIL", EXIT_UNPRICED)
     } else if has("FAIL") {

@@ -40,7 +40,9 @@ fn check(path: &Path) -> Result<()> {
 }
 
 fn base_name(path: &Path) -> String {
-    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 pub fn load_usage(spec: &str) -> Result<LoadedInput> {
@@ -68,5 +70,10 @@ pub fn load_evals(spec: &str) -> Result<LoadedEvals> {
         None => evals::detect(&path)?,
     };
     let cases = reader.parse(&path)?;
-    Ok(LoadedEvals { name: base_name(&path), sha256: sha256_file(&path)?, reader: reader.name().to_string(), cases })
+    Ok(LoadedEvals {
+        name: base_name(&path),
+        sha256: sha256_file(&path)?,
+        reader: reader.name().to_string(),
+        cases,
+    })
 }

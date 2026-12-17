@@ -4,7 +4,7 @@ use crate::config::Config;
 use crate::jsonutil::{dec, dval, oval};
 use crate::model::Evidence;
 use rust_decimal::Decimal;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn walk<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
     let mut node = v;
@@ -17,7 +17,10 @@ fn walk<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
 fn num(report: &Value, path: &[&str]) -> (Option<Decimal>, Evidence) {
     match walk(report, path) {
         Some(node @ Value::Object(_)) => {
-            let label = node.get("label").and_then(Value::as_str).map_or(Evidence::NotAvailable, Evidence::from_str);
+            let label = node
+                .get("label")
+                .and_then(Value::as_str)
+                .map_or(Evidence::NotAvailable, Evidence::from_label);
             (node.get("value").and_then(dec), label)
         }
         _ => (None, Evidence::NotAvailable),
@@ -64,7 +67,12 @@ pub fn compare(base: &Value, head: &Value, cfg: &Config) -> Value {
     let cps = pair(base, head, &["outcomes"]);
     let per_k = pair(base, head, &["summary", "cost_per_1k_requests"]);
     let delta_value: Option<Decimal>;
-    let delta = match (delta_of(&cps), cfg.monthly_successes, delta_of(&per_k), cfg.monthly_requests) {
+    let delta = match (
+        delta_of(&cps),
+        cfg.monthly_successes,
+        delta_of(&per_k),
+        cfg.monthly_requests,
+    ) {
         (Some(d), Some(n), _, _) if n > 0 => {
             delta_value = Some(d * Decimal::from(n));
             json!({

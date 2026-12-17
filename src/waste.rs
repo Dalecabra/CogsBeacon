@@ -6,9 +6,9 @@
 
 use crate::config::Config;
 use crate::model::{Evidence, Record};
-use crate::pricing::{million, PriceBook};
+use crate::pricing::{PriceBook, million};
 use rust_decimal::Decimal;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
@@ -65,7 +65,8 @@ const FAILED_FIX: &str = "Validate inputs before calling, set max_tokens, and fi
 const CACHE_FIX: &str = "Put the stable system prompt and tools first and enable prompt caching for this model.";
 const BLOAT_FIX: &str = "Set max_tokens per feature and ask for structured, shorter outputs.";
 const LOOP_FIX: &str = "Add a step budget and a stop condition to the agent loop.";
-const LOGS_FIX: &str = "Export request-level logs (OTel GenAI spans, LiteLLM spend logs, Langfuse, Bedrock invocation logs).";
+const LOGS_FIX: &str =
+    "Export request-level logs (OTel GenAI spans, LiteLLM spend logs, Langfuse, Bedrock invocation logs).";
 
 const T_RETRY: &str = "Retried or duplicated calls";
 const T_FAILED: &str = "Failed calls (billed tokens)";
@@ -81,7 +82,10 @@ struct Groups<K, V> {
 
 impl<K: Hash + Eq, V> Groups<K, V> {
     fn new() -> Self {
-        Groups { idx: HashMap::new(), items: Vec::new() }
+        Groups {
+            idx: HashMap::new(),
+            items: Vec::new(),
+        }
     }
 
     fn push(&mut self, key: K, v: V) {
@@ -113,7 +117,15 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
         if let Some(k) = &r.idempotency_key {
             by_key.push(k.clone(), *p);
         } else if let Some(h) = &r.input_hash {
-            by_hash.push((r.trace_id.clone().unwrap_or_default(), h.clone(), r.provider.clone(), r.model.clone()), *p);
+            by_hash.push(
+                (
+                    r.trace_id.clone().unwrap_or_default(),
+                    h.clone(),
+                    r.provider.clone(),
+                    r.model.clone(),
+                ),
+                *p,
+            );
         }
     }
     let mut chains: Vec<(Vec<Priced>, bool)> = Vec::new();
@@ -149,7 +161,11 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
         if !is_key && !(prior_failure || has_attempt) {
             continue; // identical inputs with no failure may be deliberate sampling; not counted
         }
-        let keep = chain.iter().filter(|p| p.record.status == crate::model::Status::Ok).map(|p| p.order).last();
+        let keep = chain
+            .iter()
+            .filter(|p| p.record.status == crate::model::Status::Ok)
+            .map(|p| p.order)
+            .next_back();
         for p in chain {
             if Some(p.order) == keep {
                 continue;
@@ -188,13 +204,19 @@ fn one_decimal(d: Decimal) -> String {
 
 fn failed(req: &[Priced], exclude: &HashSet<usize>) -> Item {
     let mut item = Item::new("failed_calls", T_FAILED, FAILED_FIX);
-    let known: Vec<&Priced> = req.iter().filter(|p| p.record.status != crate::model::Status::Unknown).collect();
+    let known: Vec<&Priced> = req
+        .iter()
+        .filter(|p| p.record.status != crate::model::Status::Unknown)
+        .collect();
     if known.is_empty() {
         item.note = "Source does not record per-call status.".to_string();
         return item;
     }
-    let failed: Vec<Priced> =
-        known.iter().filter(|p| p.record.status.is_failure() && !exclude.contains(&p.order)).map(|p| **p).collect();
+    let failed: Vec<Priced> = known
+        .iter()
+        .filter(|p| p.record.status.is_failure() && !exclude.contains(&p.order))
+        .map(|p| **p)
+        .collect();
     item.label = Evidence::Measured;
     item.cost = sum_cost(&failed);
     item.measured_part = item.cost;
@@ -202,17 +224,27 @@ fn failed(req: &[Priced], exclude: &HashSet<usize>) -> Item {
     item.assumption = "Token cost of calls whose status is error, timeout or rate_limited.".to_string();
     if known.len() < req.len() {
         let coverage = Decimal::from(known.len()) * Decimal::from(100) / Decimal::from(req.len());
-        item.note = format!("Status known for {}% of calls; the rest are not counted.", one_decimal(coverage));
+        item.note = format!(
+            "Status known for {}% of calls; the rest are not counted.",
+            one_decimal(coverage)
+        );
     }
     let mut types: HashMap<String, u64> = HashMap::new();
     for p in &failed {
-        let kind = p.record.error_type.clone().unwrap_or_else(|| p.record.status.as_str().to_string());
+        let kind = p
+            .record
+            .error_type
+            .clone()
+            .unwrap_or_else(|| p.record.status.as_str().to_string());
         *types.entry(kind).or_insert(0) += 1;
     }
     let mut ranked: Vec<(String, u64)> = types.into_iter().collect();
     ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     ranked.truncate(5);
-    let list: Vec<Value> = ranked.into_iter().map(|(k, v)| json!({"error_type": k, "calls": v})).collect();
+    let list: Vec<Value> = ranked
+        .into_iter()
+        .map(|(k, v)| json!({"error_type": k, "calls": v}))
+        .collect();
     item.extra.push(("top_error_types", Value::Array(list)));
     item
 }
@@ -228,7 +260,10 @@ fn cache(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
         let r = p.record;
         if let Some(h) = &r.prefix_hash {
             if r.cache_read_tokens == 0 && r.uncached_input_tokens >= cfg.cache_min_input_tokens {
-                groups.push((r.provider.clone(), r.model.clone(), r.service_tier.clone(), h.clone()), *p);
+                groups.push(
+                    (r.provider.clone(), r.model.clone(), r.service_tier.clone(), h.clone()),
+                    *p,
+                );
             }
         }
     }
@@ -295,9 +330,16 @@ fn bloat(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
             groups.push((tag.clone(), p.record.provider.clone(), p.record.model.clone()), *p);
         }
     }
-    let eligible: Vec<&Vec<Priced>> = groups.items.iter().filter(|g| g.len() as u64 >= cfg.bloat_min_group).collect();
+    let eligible: Vec<&Vec<Priced>> = groups
+        .items
+        .iter()
+        .filter(|g| g.len() as u64 >= cfg.bloat_min_group)
+        .collect();
     if eligible.is_empty() {
-        item.note = format!("Needs feature_tag on at least {} calls per feature and model.", cfg.bloat_min_group);
+        item.note = format!(
+            "Needs feature_tag on at least {} calls per feature and model.",
+            cfg.bloat_min_group
+        );
         return item;
     }
     let mut total = Decimal::ZERO;
@@ -349,7 +391,10 @@ fn loops(req: &[Priced], cfg: &Config) -> Item {
     item.label = Evidence::Estimated;
     item.cost = sum_cost(&over);
     item.count = over.len();
-    item.assumption = format!("Calls after step {} in a trace (analysis.max_spans_per_trace).", cfg.max_spans_per_trace);
+    item.assumption = format!(
+        "Calls after step {} in a trace (analysis.max_spans_per_trace).",
+        cfg.max_spans_per_trace
+    );
     item.extra.push(("traces_over_limit", json!(runs)));
     item
 }
@@ -375,5 +420,11 @@ pub fn ledger(priced: &[Priced], book: &PriceBook, cfg: &Config) -> Vec<Item> {
         .collect();
     }
     let (r, wasted) = retry(&req, cfg);
-    vec![r, failed(&req, &wasted), cache(&req, book, cfg), bloat(&req, book, cfg), loops(&req, cfg)]
+    vec![
+        r,
+        failed(&req, &wasted),
+        cache(&req, book, cfg),
+        bloat(&req, book, cfg),
+        loops(&req, cfg),
+    ]
 }

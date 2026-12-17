@@ -1,10 +1,10 @@
 mod common;
 
+use cogsbeacon::adapters::base::Adapter;
 use cogsbeacon::adapters::base::parse_ts;
 use cogsbeacon::adapters::jsonl::ADAPTER;
-use cogsbeacon::adapters::base::Adapter;
 use common::{tmpdir, write_rows};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[test]
 fn contract() {
@@ -46,7 +46,11 @@ fn text_is_hashed_and_dropped() {
 #[test]
 fn bad_json_reports_the_line() {
     let p = tmpdir().join("u.jsonl");
-    std::fs::write(&p, "{\"ts\":\"2026-01-01T00:00:00Z\",\"model\":\"m\",\"input_tokens\":1}\n{oops\n").unwrap();
+    std::fs::write(
+        &p,
+        "{\"ts\":\"2026-01-01T00:00:00Z\",\"model\":\"m\",\"input_tokens\":1}\n{oops\n",
+    )
+    .unwrap();
     assert!(ADAPTER.parse(&p).unwrap_err().to_string().contains(":2:"));
 }
 
@@ -54,8 +58,14 @@ fn bad_json_reports_the_line() {
 fn timestamps_in_every_supported_shape_agree() {
     let at = |v: Value| parse_ts(Some(&v), "x", 1).unwrap();
     let want = at(json!("2026-01-01T05:30:00+05:30"));
-    for v in [json!(1_767_225_600), json!(1_767_225_600_000i64), json!(1_767_225_600_000_000i64), json!(1_767_225_600_000_000_000i64),
-        json!("2026-01-01T00:00:00"), json!("1767225600")] {
+    for v in [
+        json!(1_767_225_600),
+        json!(1_767_225_600_000i64),
+        json!(1_767_225_600_000_000i64),
+        json!(1_767_225_600_000_000_000i64),
+        json!("2026-01-01T00:00:00"),
+        json!("1767225600"),
+    ] {
         assert_eq!(at(v.clone()), want, "{v}");
     }
     assert!(parse_ts(Some(&json!("yesterday")), "x", 1).is_err());

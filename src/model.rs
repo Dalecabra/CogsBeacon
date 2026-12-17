@@ -52,7 +52,7 @@ impl Evidence {
         }
     }
 
-    pub fn from_str(s: &str) -> Evidence {
+    pub fn from_label(s: &str) -> Evidence {
         match s {
             "MEASURED" => Evidence::Measured,
             "ESTIMATED" => Evidence::Estimated,

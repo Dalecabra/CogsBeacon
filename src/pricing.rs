@@ -87,6 +87,7 @@ pub struct CostResult {
 }
 
 type Lookup = (Option<Rc<ModelPrice>>, Decimal, Option<String>);
+type PrefixIndex = HashMap<(String, String), Vec<(String, Rc<ModelPrice>)>>;
 
 pub struct PriceBook {
     meta: BTreeMap<String, String>,
@@ -94,7 +95,7 @@ pub struct PriceBook {
     by_key: HashMap<(String, String, String), Rc<ModelPrice>>,
     providers_by_model: HashMap<String, BTreeSet<String>>,
     providers: BTreeSet<String>,
-    prefixes: HashMap<(String, String), Vec<(String, Rc<ModelPrice>)>>,
+    prefixes: PrefixIndex,
     memo: RefCell<HashMap<(String, String, String), Lookup>>,
 }
 
@@ -122,7 +123,10 @@ impl PriceBook {
                 return Err(Error::pricing(format!("duplicate price entry for {key:?}")));
             }
             self.by_key.insert(key, Rc::clone(entry));
-            self.providers_by_model.entry(name.clone()).or_default().insert(entry.provider.clone());
+            self.providers_by_model
+                .entry(name.clone())
+                .or_default()
+                .insert(entry.provider.clone());
         }
         self.providers.insert(entry.provider.clone());
         self.memo.borrow_mut().clear();
@@ -130,7 +134,10 @@ impl PriceBook {
     }
 
     fn add_prefixes(&mut self, entry: &Rc<ModelPrice>, prefixes: &[String]) -> Result<()> {
-        let bucket = self.prefixes.entry((entry.provider.clone(), entry.service_tier.clone())).or_default();
+        let bucket = self
+            .prefixes
+            .entry((entry.provider.clone(), entry.service_tier.clone()))
+            .or_default();
         for pre in prefixes {
             if bucket.iter().any(|(p, _)| p == pre) {
                 return Err(Error::pricing(format!(
@@ -148,7 +155,10 @@ impl PriceBook {
 
     fn by_prefix(&self, prov: &str, model: &str, tier: &str) -> Option<Rc<ModelPrice>> {
         let bucket = self.prefixes.get(&(prov.to_string(), tier.to_string()))?;
-        bucket.iter().find(|(pre, _)| model.starts_with(pre.as_str())).map(|(_, e)| Rc::clone(e))
+        bucket
+            .iter()
+            .find(|(pre, _)| model.starts_with(pre.as_str()))
+            .map(|(_, e)| Rc::clone(e))
     }
 
     fn exact_or_prefix(&self, prov: &str, model: &str, tier: &str) -> Option<Rc<ModelPrice>> {
@@ -180,8 +190,11 @@ impl PriceBook {
             let provs: Vec<String> = if self.providers.contains(&p) {
                 vec![p.clone()]
             } else {
-                let mut v: Vec<String> =
-                    self.providers_by_model.get(cand).map(|s| s.iter().cloned().collect()).unwrap_or_default();
+                let mut v: Vec<String> = self
+                    .providers_by_model
+                    .get(cand)
+                    .map(|s| s.iter().cloned().collect())
+                    .unwrap_or_default();
                 if v.is_empty() {
                     let mut set = BTreeSet::new();
                     for bucket in self.prefixes.values() {
@@ -194,7 +207,13 @@ impl PriceBook {
                     v = set.into_iter().collect();
                 }
                 if v.len() > 1 {
-                    return (None, Decimal::ONE, Some(format!("model '{cand}' is priced under several providers; set provider")));
+                    return (
+                        None,
+                        Decimal::ONE,
+                        Some(format!(
+                            "model '{cand}' is priced under several providers; set provider"
+                        )),
+                    );
                 }
                 v
             };
@@ -224,7 +243,11 @@ impl PriceBook {
     pub fn cost(&self, r: &Record) -> CostResult {
         let (price, mult, reason) = self.lookup(&r.provider, &r.model, &r.service_tier);
         let Some(price) = price else {
-            return CostResult { cost: None, reason, multiplier: mult };
+            return CostResult {
+                cost: None,
+                reason,
+                multiplier: mult,
+            };
         };
         let rates = price.rates_for(r.input_tokens_total());
         let mut items: Vec<(String, u64, Option<Decimal>)> = vec![
@@ -247,9 +270,17 @@ impl PriceBook {
             }
         }
         if !missing.is_empty() {
-            return CostResult { cost: None, reason: Some(format!("missing rate for {}", missing.join(", "))), multiplier: mult };
+            return CostResult {
+                cost: None,
+                reason: Some(format!("missing rate for {}", missing.join(", "))),
+                multiplier: mult,
+            };
         }
-        CostResult { cost: Some(total), reason: None, multiplier: mult }
+        CostResult {
+            cost: Some(total),
+            reason: None,
+            multiplier: mult,
+        }
     }
 
     /// Distinct entries priced under this model name (for `pricing show`).
@@ -297,9 +328,18 @@ fn rates_from(obj: &Map<String, Value>, w: &str) -> Result<Rates> {
             }
             writes.sort_by(|a, b| a.0.cmp(&b.0));
         }
-        Some(_) => return Err(Error::pricing(format!("{w}.cache_write must be an object of ttl -> rate"))),
+        Some(_) => {
+            return Err(Error::pricing(format!(
+                "{w}.cache_write must be an object of ttl -> rate"
+            )));
+        }
     }
-    Ok(Rates { input: opt("input")?, output: opt("output")?, cache_read: opt("cache_read")?, cache_write: writes })
+    Ok(Rates {
+        input: opt("input")?,
+        output: opt("output")?,
+        cache_read: opt("cache_read")?,
+        cache_write: writes,
+    })
 }
 
 fn req_str(obj: &Map<String, Value>, key: &str, w: &str) -> Result<String> {
@@ -318,13 +358,17 @@ fn text_of(v: Option<&Value>) -> String {
 }
 
 pub fn load_pricebook(path: &Path) -> Result<PriceBook> {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let raw = std::fs::read(path).map_err(|e| Error::pricing(format!("{name}: cannot read pricing file ({e})")))?;
     load_pricebook_bytes(&raw, &name)
 }
 
 pub fn load_pricebook_bytes(raw: &[u8], name: &str) -> Result<PriceBook> {
-    let data: Value = serde_json::from_slice(raw).map_err(|e| Error::pricing(format!("{name}: cannot read pricing file ({e})")))?;
+    let data: Value =
+        serde_json::from_slice(raw).map_err(|e| Error::pricing(format!("{name}: cannot read pricing file ({e})")))?;
     let Some(root) = data.as_object() else {
         return Err(Error::pricing(format!("{name}: 'schema' must be '{PRICING_SCHEMA}'")));
     };
@@ -339,7 +383,9 @@ pub fn load_pricebook_bytes(raw: &[u8], name: &str) -> Result<PriceBook> {
     let fetched = req_str(snap, "fetched", "snapshot")?;
     if let Some(c) = root.get("currency") {
         if c.as_str() != Some("USD") {
-            return Err(Error::pricing(format!("{name}: only USD price books are supported in v0.1")));
+            return Err(Error::pricing(format!(
+                "{name}: only USD price books are supported in v0.1"
+            )));
         }
     }
     let mut meta = BTreeMap::new();
@@ -357,7 +403,10 @@ pub fn load_pricebook_bytes(raw: &[u8], name: &str) -> Result<PriceBook> {
             };
             let mut inner = HashMap::new();
             for (tier, v) in t {
-                inner.insert(normalize_tier(Some(tier)), rate(v, &format!("tier_multipliers.{prov}.{tier}"))?);
+                inner.insert(
+                    normalize_tier(Some(tier)),
+                    rate(v, &format!("tier_multipliers.{prov}.{tier}"))?,
+                );
             }
             tiers.insert(prov.to_lowercase(), inner);
         }
@@ -407,7 +456,11 @@ pub fn load_pricebook_bytes(raw: &[u8], name: &str) -> Result<PriceBook> {
             Some(Value::Array(a)) if a.iter().all(|x| x.as_str().is_some_and(|s| s.len() >= 3)) => {
                 prefixes.extend(a.iter().filter_map(Value::as_str).map(|s| s.trim().to_lowercase()));
             }
-            Some(_) => return Err(Error::pricing(format!("{w}.match_prefixes must be a list of strings (>= 3 chars)"))),
+            Some(_) => {
+                return Err(Error::pricing(format!(
+                    "{w}.match_prefixes must be a list of strings (>= 3 chars)"
+                )));
+            }
         }
         if !prefixes.is_empty() {
             book.add_prefixes(&entry, &prefixes)?;

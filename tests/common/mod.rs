@@ -2,9 +2,9 @@
 //! Shared test helpers. Tests never touch the network or real prices.
 
 use cogsbeacon::analyze::build;
-use cogsbeacon::config::{load_config, Config};
+use cogsbeacon::config::{Config, load_config};
 use cogsbeacon::inputs::{load_evals, load_usage};
-use cogsbeacon::pricing::{load_pricebook, PriceBook};
+use cogsbeacon::pricing::{PriceBook, load_pricebook};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -43,7 +43,11 @@ pub fn cfg(name: Option<&str>) -> Config {
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 pub fn tmpdir() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("cogsbeacon-test-{}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
+    let d = std::env::temp_dir().join(format!(
+        "cogsbeacon-test-{}-{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::SeqCst)
+    ));
     std::fs::create_dir_all(&d).expect("tmpdir");
     d
 }
@@ -55,10 +59,25 @@ pub fn write_rows(dir: &Path, name: &str, rows: &[Value]) -> PathBuf {
     p
 }
 
-pub fn report_for(usage: &[&PathBuf], evals: &[&PathBuf], config: &Config, baseline: Option<&Value>, billing: &[&PathBuf]) -> Value {
-    let u: Vec<_> = usage.iter().map(|p| load_usage(p.to_str().unwrap()).expect("usage loads")).collect();
-    let e: Vec<_> = evals.iter().map(|p| load_evals(p.to_str().unwrap()).expect("evals load")).collect();
-    let b: Vec<_> = billing.iter().map(|p| load_usage(p.to_str().unwrap()).expect("billing loads")).collect();
+pub fn report_for(
+    usage: &[&PathBuf],
+    evals: &[&PathBuf],
+    config: &Config,
+    baseline: Option<&Value>,
+    billing: &[&PathBuf],
+) -> Value {
+    let u: Vec<_> = usage
+        .iter()
+        .map(|p| load_usage(p.to_str().unwrap()).expect("usage loads"))
+        .collect();
+    let e: Vec<_> = evals
+        .iter()
+        .map(|p| load_evals(p.to_str().unwrap()).expect("evals load"))
+        .collect();
+    let b: Vec<_> = billing
+        .iter()
+        .map(|p| load_usage(p.to_str().unwrap()).expect("billing loads"))
+        .collect();
     build(&u, &e, &b, &book(), config, baseline).expect("report builds")
 }
 

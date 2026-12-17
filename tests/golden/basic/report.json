@@ -1,0 +1,349 @@
+{
+  "finance": {
+    "ai_cogs_pct_of_revenue": {
+      "label": "ESTIMATED",
+      "note": "Monthly run rate divided by declared monthly revenue.",
+      "value": "0.000895"
+    },
+    "inputs": {
+      "monthly_requests": null,
+      "monthly_revenue_usd": "50000.000000",
+      "monthly_successes": 100000
+    }
+  },
+  "gates": {
+    "exit_code": 0,
+    "results": [
+      {
+        "actual": null,
+        "gate": "max_cost_per_success_increase_pct",
+        "limit": "10.000000",
+        "note": "Needs --baseline and --evals on both runs.",
+        "status": "SKIPPED"
+      },
+      {
+        "actual": "15.804598",
+        "gate": "max_waste_pct",
+        "limit": "50.000000",
+        "status": "PASS"
+      }
+    ],
+    "verdict": "WARN"
+  },
+  "headline": {
+    "cost_per_success": {
+      "base": null,
+      "delta_pct": null,
+      "head": "0.012375",
+      "label": "MEASURED",
+      "note": ""
+    },
+    "delta_monthly_cogs": {
+      "label": "NOT_AVAILABLE",
+      "note": "Pass --baseline <base report.json> to compare with the base branch.",
+      "value": null
+    },
+    "gross_margin_pts": {
+      "label": "NOT_AVAILABLE",
+      "note": "Needs --baseline and finance.monthly_revenue_usd.",
+      "value": null
+    }
+  },
+  "integrity": {
+    "report_sha256": "7f3c316f1a1fff5e14a7fce49be3c6ffe32c3aaa1910ce7c9c79dde7961f0a8f"
+  },
+  "outcomes": {
+    "cases": 3,
+    "eval_cost": "0.024750",
+    "label": "MEASURED",
+    "method": "trace_join",
+    "pass_rate_pct": "66.666667",
+    "passed": 2,
+    "value": "0.012375"
+  },
+  "provenance": {
+    "baseline": null,
+    "billing": [],
+    "config_sha256": "55be8e664c75e287cfc00884bfd845baab4bca7361da0f3bc8b88abd890d1289",
+    "evals": [
+      {
+        "cases": 3,
+        "name": "evals_basic.jsonl",
+        "reader": "jsonl",
+        "sha256": "3b624b77df6a163896c3572e2097bc09aa342933443bcdf4cdb4cb2d3b0ee4cc"
+      }
+    ],
+    "pricing": {
+      "currency": "USD",
+      "fetched": "2026-01-01",
+      "sha256": "bcffd32b4ea923517e36450fd4ac3b82435cc2c1bc77daa60649709439afdf3a",
+      "snapshot_id": "test-fixture-0001",
+      "source": "tests only - FAKE RATES, not real provider prices"
+    },
+    "usage": [
+      {
+        "adapter": "jsonl",
+        "name": "usage_basic.jsonl",
+        "records": 12,
+        "request_level": true,
+        "sha256": "9a23728552f645709e0788e155212ed58ed2e1195ed994ea61352e652d825dff"
+      }
+    ]
+  },
+  "reconciliation": {
+    "label": "NOT_AVAILABLE",
+    "note": "Pass --billing (provider cost export) to reconcile against your bill.",
+    "value": null
+  },
+  "schema": "cogsbeacon/report@1",
+  "summary": {
+    "by_day": [
+      {
+        "date": "2026-01-05",
+        "effective_cost": "0.011250"
+      },
+      {
+        "date": "2026-01-06",
+        "effective_cost": "0.013500"
+      },
+      {
+        "date": "2026-01-07",
+        "effective_cost": "0.066000"
+      },
+      {
+        "date": "2026-01-08",
+        "effective_cost": "0.013650"
+      },
+      {
+        "date": "2026-01-11",
+        "effective_cost": "0.000000"
+      }
+    ],
+    "by_feature": [
+      {
+        "effective_cost": "0.079650",
+        "key": [
+          "support"
+        ],
+        "requests": 5,
+        "share_pct": "76.293103"
+      },
+      {
+        "effective_cost": "0.013500",
+        "key": [
+          "extract"
+        ],
+        "requests": 1,
+        "share_pct": "12.931034"
+      },
+      {
+        "effective_cost": "0.009000",
+        "key": [
+          "chat"
+        ],
+        "requests": 2,
+        "share_pct": "8.620690"
+      },
+      {
+        "effective_cost": "0.002250",
+        "key": [
+          "search"
+        ],
+        "requests": 2,
+        "share_pct": "2.155172"
+      },
+      {
+        "effective_cost": "0.000000",
+        "key": [
+          "(untagged)"
+        ],
+        "requests": 1,
+        "share_pct": "0.000000"
+      }
+    ],
+    "by_model": [
+      {
+        "effective_cost": "0.102150",
+        "key": [
+          "acme",
+          "acme-large",
+          "default"
+        ],
+        "requests": 8,
+        "share_pct": "97.844828"
+      },
+      {
+        "effective_cost": "0.002250",
+        "key": [
+          "acme",
+          "acme-small",
+          "default"
+        ],
+        "requests": 2,
+        "share_pct": "2.155172"
+      },
+      {
+        "effective_cost": "0.000000",
+        "key": [
+          "globex",
+          "globex-free",
+          "default"
+        ],
+        "requests": 1,
+        "share_pct": "0.000000"
+      }
+    ],
+    "cache_hit_ratio_pct": {
+      "label": "MEASURED",
+      "value": "19.900498"
+    },
+    "cost_per_1k_requests": {
+      "label": "MEASURED",
+      "value": "9.490909"
+    },
+    "effective_cost": {
+      "label": "MEASURED",
+      "note": "Usage from your logs priced at the snapshot rates. Unpriced records excluded.",
+      "value": "0.104400"
+    },
+    "effective_cost_per_1m_tokens": {
+      "label": "MEASURED",
+      "value": "2.479221"
+    },
+    "monthly_run_rate": {
+      "label": "ESTIMATED",
+      "note": "Window of 7 day(s) scaled to 30 days.",
+      "value": "0.447429"
+    },
+    "provider_reported": null,
+    "records": 12,
+    "requests": 12,
+    "tokens": {
+      "cache_read": 8000,
+      "cache_write": 1000,
+      "output": 2020,
+      "reasoning": 0,
+      "uncached_input": 31200
+    },
+    "unpriced": [
+      {
+        "model": "mystery-1",
+        "provider": "initech",
+        "reason": "model not in pricing snapshot",
+        "records": 1,
+        "service_tier": "default"
+      }
+    ],
+    "unpriced_records": 1
+  },
+  "tool": {
+    "name": "cogsbeacon",
+    "version": "0.1.0"
+  },
+  "waste": {
+    "items": [
+      {
+        "assumption": "Savings of 41-80% of the input cost of repeat calls (arXiv 2601.06007), capped at the price-book cache-read discount.",
+        "calls": 3,
+        "cost": "0.036000",
+        "fix": "Put the stable system prompt and tools first and enable prompt caching for this model.",
+        "high": "0.036000",
+        "id": "cache_opportunity",
+        "label": "ESTIMATED",
+        "low": "0.018450",
+        "measured_part": "0.000000",
+        "monthly": {
+          "high": "0.154286",
+          "low": "0.079071",
+          "value": "0.154286"
+        },
+        "note": "",
+        "prefix_groups": 1,
+        "title": "Repeated prompt prefixes with no cache hits"
+      },
+      {
+        "assumption": "Token cost of calls whose status is error, timeout or rate_limited.",
+        "calls": 1,
+        "cost": "0.013500",
+        "fix": "Validate inputs before calling, set max_tokens, and fix the top error_type.",
+        "high": null,
+        "id": "failed_calls",
+        "label": "MEASURED",
+        "low": null,
+        "measured_part": "0.013500",
+        "monthly": {
+          "high": null,
+          "low": null,
+          "value": "0.057857"
+        },
+        "note": "",
+        "title": "Failed calls (billed tokens)",
+        "top_error_types": [
+          {
+            "calls": 1,
+            "error_type": "bad_json"
+          }
+        ]
+      },
+      {
+        "assumption": "Calls with identical input_hash in the same trace within 120s after a failure are treated as retries.",
+        "calls": 2,
+        "cost": "0.004125",
+        "fix": "Add idempotency keys, cap retries with backoff, and stop retrying non-retryable errors.",
+        "high": null,
+        "id": "retry_duplication",
+        "label": "ESTIMATED",
+        "low": null,
+        "measured_part": "0.003000",
+        "monthly": {
+          "high": null,
+          "low": null,
+          "value": "0.017679"
+        },
+        "note": "",
+        "title": "Retried or duplicated calls"
+      },
+      {
+        "assumption": "Calls after step 25 in a trace (analysis.max_spans_per_trace).",
+        "calls": 0,
+        "cost": "0.000000",
+        "fix": "Add a step budget and a stop condition to the agent loop.",
+        "high": null,
+        "id": "agent_loops",
+        "label": "ESTIMATED",
+        "low": null,
+        "measured_part": "0.000000",
+        "monthly": {
+          "high": null,
+          "low": null,
+          "value": "0.000000"
+        },
+        "note": "",
+        "title": "Agent runs longer than the step limit",
+        "traces_over_limit": 0
+      },
+      {
+        "assumption": "",
+        "calls": 0,
+        "cost": "0.000000",
+        "fix": "Set max_tokens per feature and ask for structured, shorter outputs.",
+        "high": null,
+        "id": "output_bloat",
+        "label": "NOT_AVAILABLE",
+        "low": null,
+        "measured_part": "0.000000",
+        "monthly": null,
+        "note": "Needs feature_tag on at least 20 calls per feature and model.",
+        "title": "Outputs far above the norm for their feature"
+      }
+    ],
+    "measured_pct_of_cost": "15.804598",
+    "measured_total": "0.016500"
+  },
+  "window": {
+    "days": 7,
+    "end": "2026-01-11T23:59:00Z",
+    "projection_valid": true,
+    "start": "2026-01-05T10:00:00Z"
+  }
+}

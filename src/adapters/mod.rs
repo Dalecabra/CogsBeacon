@@ -11,7 +11,7 @@ pub mod openai_usage;
 pub mod otel;
 
 use crate::error::{Error, Result};
-use base::{read_head, Adapter};
+use base::{Adapter, read_head};
 use std::path::Path;
 
 fn registry() -> Vec<&'static dyn Adapter> {
@@ -36,8 +36,13 @@ pub fn names() -> Vec<&'static str> {
 
 pub fn get(name: &str) -> Result<&'static dyn Adapter> {
     match registry().into_iter().find(|a| a.name() == name) {
-        None => Err(Error::lookup(format!("unknown adapter '{name}' (known: {})", names().join(", ")))),
-        Some(a) if !a.built() => Err(Error::lookup(format!("adapter '{name}' is planned but not built in this version"))),
+        None => Err(Error::lookup(format!(
+            "unknown adapter '{name}' (known: {})",
+            names().join(", ")
+        ))),
+        Some(a) if !a.built() => Err(Error::lookup(format!(
+            "adapter '{name}' is planned but not built in this version"
+        ))),
         Some(a) => Ok(a),
     }
 }
@@ -45,12 +50,21 @@ pub fn get(name: &str) -> Result<&'static dyn Adapter> {
 pub fn detect(path: &Path) -> Result<&'static dyn Adapter> {
     let head = read_head(path)?;
     let all = built();
-    let ordered = all.iter().filter(|a| a.name() != "jsonl").chain(all.iter().filter(|a| a.name() == "jsonl"));
+    let ordered = all
+        .iter()
+        .filter(|a| a.name() != "jsonl")
+        .chain(all.iter().filter(|a| a.name() == "jsonl"));
     for a in ordered {
         if a.sniff(path, &head) {
             return Ok(*a);
         }
     }
-    let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    Err(Error::lookup(format!("{file}: format not recognized; pass ADAPTER=FILE (known: {})", names().join(", "))))
+    let file = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Err(Error::lookup(format!(
+        "{file}: format not recognized; pass ADAPTER=FILE (known: {})",
+        names().join(", ")
+    )))
 }

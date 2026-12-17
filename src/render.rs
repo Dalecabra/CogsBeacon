@@ -143,8 +143,16 @@ fn why(node: &Value) -> String {
 
 fn headline(rep: &Value) -> Vec<String> {
     let h = get(rep, "headline");
-    let (cps, dm, gm) = (get(h, "cost_per_success"), get(h, "delta_monthly_cogs"), get(h, "gross_margin_pts"));
-    let monthly = if get(dm, "value").is_null() { DASH.to_string() } else { format!("{}/mo", money(get(dm, "value"), true)) };
+    let (cps, dm, gm) = (
+        get(h, "cost_per_success"),
+        get(h, "delta_monthly_cogs"),
+        get(h, "gross_margin_pts"),
+    );
+    let monthly = if get(dm, "value").is_null() {
+        DASH.to_string()
+    } else {
+        format!("{}/mo", money(get(dm, "value"), true))
+    };
     vec![
         "| Metric | Base | This PR | Change | Evidence |".to_string(),
         "|---|---|---|---|---|".to_string(),
@@ -156,8 +164,17 @@ fn headline(rep: &Value) -> Vec<String> {
             label(cps),
             why(cps)
         ),
-        format!("| Projected monthly AI COGS | | | {monthly} | {}{} |", label(dm), why(dm)),
-        format!("| Gross-margin impact | | | {} | {}{} |", pts(get(gm, "value")), label(gm), why(gm)),
+        format!(
+            "| Projected monthly AI COGS | | | {monthly} | {}{} |",
+            label(dm),
+            why(dm)
+        ),
+        format!(
+            "| Gross-margin impact | | | {} | {}{} |",
+            pts(get(gm, "value")),
+            label(gm),
+            why(gm)
+        ),
     ]
 }
 
@@ -173,19 +190,37 @@ fn waste_table(rep: &Value) -> Vec<String> {
     for it in items(rep).iter().take(5) {
         let title = esc(&text_of(get(it, "title")), 80);
         if get(it, "label").as_str() == Some("NOT_AVAILABLE") {
-            lines.push(format!("| {title} | {DASH} | {DASH} | {DASH} | Not available | {} |", esc(&text_of(get(it, "note")), 140)));
+            lines.push(format!(
+                "| {title} | {DASH} | {DASH} | {DASH} | Not available | {} |",
+                esc(&text_of(get(it, "note")), 140)
+            ));
             continue;
         }
         let m = get(it, "monthly");
         let (window, month) = if !get(it, "low").is_null() {
             let month = if m.is_object() {
-                format!("{}\u{2013}{}", money(get(m, "low"), false), money(get(m, "high"), false))
+                format!(
+                    "{}\u{2013}{}",
+                    money(get(m, "low"), false),
+                    money(get(m, "high"), false)
+                )
             } else {
                 DASH.to_string()
             };
-            (format!("{}\u{2013}{}", money(get(it, "low"), false), money(get(it, "high"), false)), month)
+            (
+                format!(
+                    "{}\u{2013}{}",
+                    money(get(it, "low"), false),
+                    money(get(it, "high"), false)
+                ),
+                month,
+            )
         } else {
-            let month = if m.is_object() { money(get(m, "value"), false) } else { DASH.to_string() };
+            let month = if m.is_object() {
+                money(get(m, "value"), false)
+            } else {
+                DASH.to_string()
+            };
             (money(get(it, "cost"), false), month)
         };
         let ev = match get(it, "label").as_str() {
@@ -194,14 +229,20 @@ fn waste_table(rep: &Value) -> Vec<String> {
             _ => "Not available",
         };
         let calls = get(it, "calls").as_u64().unwrap_or(0);
-        lines.push(format!("| {title} | {window} | {month} | {calls} | {ev} | {} |", esc(&text_of(get(it, "fix")), 140)));
+        lines.push(format!(
+            "| {title} | {window} | {month} | {calls} | {ev} | {} |",
+            esc(&text_of(get(it, "fix")), 140)
+        ));
     }
     lines
 }
 
 fn details(rep: &Value) -> Vec<String> {
     let s = get(rep, "summary");
-    let mut out = vec!["<details><summary>Breakdown, assumptions and inputs</summary>".to_string(), String::new()];
+    let mut out = vec![
+        "<details><summary>Breakdown, assumptions and inputs</summary>".to_string(),
+        String::new(),
+    ];
     out.push("| Summary | Value | Evidence |".to_string());
     out.push("|---|---|---|".to_string());
     let rows: [(&str, &str, bool); 5] = [
@@ -213,10 +254,17 @@ fn details(rep: &Value) -> Vec<String> {
     ];
     for (key, title, is_money) in rows {
         let node = get(s, key);
-        let value = if is_money { money(get(node, "value"), false) } else { pct(get(node, "value"), false) };
+        let value = if is_money {
+            money(get(node, "value"), false)
+        } else {
+            pct(get(node, "value"), false)
+        };
         out.push(format!("| {title} | {value} | {}{} |", label(node), why(node)));
     }
-    out.push(format!("| Requests | {} | Measured |", commas(get(s, "requests").as_u64().unwrap_or(0))));
+    out.push(format!(
+        "| Requests | {} | Measured |",
+        commas(get(s, "requests").as_u64().unwrap_or(0))
+    ));
     let o = get(rep, "outcomes");
     if !get(o, "cases").is_null() {
         out.push(format!(
@@ -227,16 +275,30 @@ fn details(rep: &Value) -> Vec<String> {
         ));
     }
     let rec = get(rep, "reconciliation");
-    out.push(format!("| Gap vs billed cost | {} | {}{} |", pct(get(rec, "value"), true), label(rec), why(rec)));
+    out.push(format!(
+        "| Gap vs billed cost | {} | {}{} |",
+        pct(get(rec, "value"), true),
+        label(rec),
+        why(rec)
+    ));
     let fin = get(get(rep, "finance"), "ai_cogs_pct_of_revenue");
-    out.push(format!("| AI COGS as % of revenue | {} | {}{} |", pct(get(fin, "value"), false), label(fin), why(fin)));
+    out.push(format!(
+        "| AI COGS as % of revenue | {} | {}{} |",
+        pct(get(fin, "value"), false),
+        label(fin),
+        why(fin)
+    ));
     out.push(String::new());
     out.push("| Model | Tier | Cost | Share | Requests |".to_string());
     out.push("|---|---|---|---|---|".to_string());
     for row in get(s, "by_model").as_array().into_iter().flatten().take(10) {
         let key: Vec<String> = get(row, "key").as_array().into_iter().flatten().map(text_of).collect();
         let (prov, model, tier) = (&key[0], &key[1], &key[2]);
-        let name = if prov.is_empty() { model.clone() } else { format!("{prov}/{model}") };
+        let name = if prov.is_empty() {
+            model.clone()
+        } else {
+            format!("{prov}/{model}")
+        };
         out.push(format!(
             "| {} | {} | {} | {} | {} |",
             esc(&name, 80),
@@ -249,10 +311,16 @@ fn details(rep: &Value) -> Vec<String> {
     let unpriced = get(s, "unpriced").as_array().cloned().unwrap_or_default();
     if !unpriced.is_empty() {
         out.push(String::new());
-        out.push(format!("**Unpriced:** {} record(s) excluded from cost.", commas(get(s, "unpriced_records").as_u64().unwrap_or(0))));
+        out.push(format!(
+            "**Unpriced:** {} record(s) excluded from cost.",
+            commas(get(s, "unpriced_records").as_u64().unwrap_or(0))
+        ));
         out.push(String::new());
         for u in unpriced.iter().take(10) {
-            let name = esc(&format!("{}/{}", text_of(get(u, "provider")), text_of(get(u, "model"))), 80);
+            let name = esc(
+                &format!("{}/{}", text_of(get(u, "provider")), text_of(get(u, "model"))),
+                80,
+            );
             out.push(format!(
                 "- {name} ({}): {}, {} record(s)",
                 esc(&text_of(get(u, "service_tier")), 80),
@@ -266,23 +334,46 @@ fn details(rep: &Value) -> Vec<String> {
     out.push(String::new());
     for it in items(rep) {
         let assumption = text_of(get(&it, "assumption"));
-        let text = if assumption.is_empty() || assumption == "None" { text_of(get(&it, "note")) } else { assumption };
+        let text = if assumption.is_empty() || assumption == "None" {
+            text_of(get(&it, "note"))
+        } else {
+            assumption
+        };
         if !text.is_empty() && text != "None" {
-            out.push(format!("- {}: {}", esc(&text_of(get(&it, "title")), 80), esc(&text, 240)));
+            out.push(format!(
+                "- {}: {}",
+                esc(&text_of(get(&it, "title")), 80),
+                esc(&text, 240)
+            ));
         }
     }
     let note = text_of(get(o, "note"));
     if !get(o, "note").is_null() && !note.is_empty() {
-        let method = if get(o, "method").is_null() { String::new() } else { text_of(get(o, "method")) };
-        out.push(format!("- Cost per successful outcome ({}): {}", esc(&method, 80), esc(&note, 240)));
+        let method = if get(o, "method").is_null() {
+            String::new()
+        } else {
+            text_of(get(o, "method"))
+        };
+        out.push(format!(
+            "- Cost per successful outcome ({}): {}",
+            esc(&method, 80),
+            esc(&note, 240)
+        ));
     }
-    let gates = get(get(rep, "gates"), "results").as_array().cloned().unwrap_or_default();
+    let gates = get(get(rep, "gates"), "results")
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     if !gates.is_empty() {
         out.push(String::new());
         out.push("| Gate | Limit | Actual | Result |".to_string());
         out.push("|---|---|---|---|".to_string());
         for r in &gates {
-            let actual = if get(r, "actual").is_null() { DASH.to_string() } else { num(get(r, "actual")) };
+            let actual = if get(r, "actual").is_null() {
+                DASH.to_string()
+            } else {
+                num(get(r, "actual"))
+            };
             out.push(format!(
                 "| {} | {} | {actual} | {} |",
                 esc(&text_of(get(r, "gate")), 80),
@@ -298,7 +389,12 @@ fn details(rep: &Value) -> Vec<String> {
 
 fn footer(rep: &Value) -> Vec<String> {
     let p = get(get(rep, "provenance"), "pricing");
-    let digest: String = get(get(rep, "integrity"), "report_sha256").as_str().unwrap_or("").chars().take(12).collect();
+    let digest: String = get(get(rep, "integrity"), "report_sha256")
+        .as_str()
+        .unwrap_or("")
+        .chars()
+        .take(12)
+        .collect();
     vec![
         String::new(),
         format!(
@@ -312,7 +408,11 @@ fn footer(rep: &Value) -> Vec<String> {
 
 pub fn render(rep: &Value) -> String {
     let verdict = text_of(get(get(rep, "gates"), "verdict"));
-    let mut head = vec![MARKER.to_string(), format!("### cogsbeacon \u{b7} {verdict}"), String::new()];
+    let mut head = vec![
+        MARKER.to_string(),
+        format!("### cogsbeacon \u{b7} {verdict}"),
+        String::new(),
+    ];
     head.extend(headline(rep));
     head.push(String::new());
     head.push("**Waste ledger** (measured waste and estimated opportunities are never added together)".to_string());

@@ -3,10 +3,10 @@ mod common;
 use cogsbeacon::analyze::build;
 use cogsbeacon::config::{Config, Gates};
 use cogsbeacon::jsonutil::{dec, pretty};
-use cogsbeacon::render::{render, LIMIT, MARKER};
+use cogsbeacon::render::{LIMIT, MARKER, render};
 use common::*;
 use rust_decimal::Decimal;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 
 fn d(s: &str) -> Decimal {
@@ -26,8 +26,19 @@ fn evals() -> std::path::PathBuf {
 }
 
 fn cli_report(out: &Path) -> (i32, String, String) {
-    run_cli(&["report", "--usage", usage().to_str().unwrap(), "--evals", evals().to_str().unwrap(), "--config",
-        fixtures().join("config_basic.toml").to_str().unwrap(), "--pricing", pricing_path().to_str().unwrap(), "--out", out.to_str().unwrap()])
+    run_cli(&[
+        "report",
+        "--usage",
+        usage().to_str().unwrap(),
+        "--evals",
+        evals().to_str().unwrap(),
+        "--config",
+        fixtures().join("config_basic.toml").to_str().unwrap(),
+        "--pricing",
+        pricing_path().to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+    ])
 }
 
 #[test]
@@ -42,7 +53,10 @@ fn hand_computed_numbers() {
     assert_eq!(rep["gates"]["verdict"], "WARN");
     let items = rep["waste"]["items"].as_array().unwrap();
     assert_eq!(items[0]["id"], "cache_opportunity");
-    assert_eq!((val(&items[0]["low"]), val(&items[0]["high"])), (d("0.01845"), d("0.036")));
+    assert_eq!(
+        (val(&items[0]["low"]), val(&items[0]["high"])),
+        (d("0.01845"), d("0.036"))
+    );
 }
 
 #[test]
@@ -54,7 +68,8 @@ fn golden_files_match() {
         std::fs::write(&json_path, pretty(&rep)).unwrap();
         std::fs::write(&md_path, render(&rep)).unwrap();
     }
-    let want_json = std::fs::read_to_string(&json_path).expect("golden missing: run once with COGSBEACON_UPDATE_GOLDEN=1, review against docs/EXPECTED_NUMBERS.md");
+    let want_json = std::fs::read_to_string(&json_path)
+        .expect("golden missing: run once with COGSBEACON_UPDATE_GOLDEN=1, review against docs/EXPECTED_NUMBERS.md");
     assert_eq!(pretty(&rep), want_json);
     assert_eq!(render(&rep), std::fs::read_to_string(&md_path).unwrap());
 }
@@ -81,8 +96,20 @@ fn verify_passes_detects_edits_and_changed_inputs() {
     assert_eq!(cli_report(&dir).0, 0);
     let report = dir.join("report.json");
     let args = |r: &Path, u: &Path| -> Vec<String> {
-        ["verify", r.to_str().unwrap(), "--usage", u.to_str().unwrap(), "--evals", evals().to_str().unwrap(), "--config",
-            fixtures().join("config_basic.toml").to_str().unwrap(), "--pricing", pricing_path().to_str().unwrap()].map(String::from).to_vec()
+        [
+            "verify",
+            r.to_str().unwrap(),
+            "--usage",
+            u.to_str().unwrap(),
+            "--evals",
+            evals().to_str().unwrap(),
+            "--config",
+            fixtures().join("config_basic.toml").to_str().unwrap(),
+            "--pricing",
+            pricing_path().to_str().unwrap(),
+        ]
+        .map(String::from)
+        .to_vec()
     };
     let run = |a: Vec<String>| run_cli(&a.iter().map(String::as_str).collect::<Vec<_>>());
     let (code, out, _) = run(args(&report, &usage()));
@@ -107,10 +134,19 @@ fn verify_passes_detects_edits_and_changed_inputs() {
 }
 
 fn pair(head_tokens: u64, gates: Gates) -> Value {
-    let config = Config { monthly_successes: Some(100_000), monthly_revenue_usd: Some(d("50000")), gates, ..Config::default() };
+    let config = Config {
+        monthly_successes: Some(100_000),
+        monthly_revenue_usd: Some(d("50000")),
+        gates,
+        ..Config::default()
+    };
     let dir = tmpdir();
     let mut row = json!({"ts": "2026-01-05T10:00:00Z", "provider": "acme", "model": "acme-large", "input_tokens": 1000, "status": "ok", "trace_id": "t1"});
-    let ev = write_rows(&dir, "e.jsonl", &[json!({"case_id": "c", "pass": true, "trace_id": "t1"})]);
+    let ev = write_rows(
+        &dir,
+        "e.jsonl",
+        &[json!({"case_id": "c", "pass": true, "trace_id": "t1"})],
+    );
     let base_u = write_rows(&dir, "b.jsonl", &[row.clone()]);
     let base = report_for(&[&base_u], &[&ev], &config, None, &[]);
     row["input_tokens"] = json!(head_tokens);
@@ -127,12 +163,48 @@ fn comparison_margin_and_gates() {
     assert_eq!(val(&h["gross_margin_pts"]["value"]), d("-0.6"));
     assert_eq!(rep["gates"]["verdict"], "PASS");
 
-    let breach = pair(2000, Gates { max_cost_per_success_increase_pct: Some(d("10")), ..Gates::default() });
-    assert_eq!((breach["gates"]["verdict"].as_str(), breach["gates"]["exit_code"].as_i64()), (Some("FAIL"), Some(1)));
+    let breach = pair(
+        2000,
+        Gates {
+            max_cost_per_success_increase_pct: Some(d("10")),
+            ..Gates::default()
+        },
+    );
+    assert_eq!(
+        (
+            breach["gates"]["verdict"].as_str(),
+            breach["gates"]["exit_code"].as_i64()
+        ),
+        (Some("FAIL"), Some(1))
+    );
 
-    let skipped = report_for(&[&usage()], &[&evals()], &Config { gates: Gates { max_delta_monthly_usd: Some(d("1")), ..Gates::default() }, ..Config::default() }, None, &[]);
+    let skipped = report_for(
+        &[&usage()],
+        &[&evals()],
+        &Config {
+            gates: Gates {
+                max_delta_monthly_usd: Some(d("1")),
+                ..Gates::default()
+            },
+            ..Config::default()
+        },
+        None,
+        &[],
+    );
     assert_eq!(skipped["gates"]["verdict"], "WARN");
-    let unpriced = report_for(&[&usage()], &[&evals()], &Config { gates: Gates { fail_on_unpriced: true, ..Gates::default() }, ..Config::default() }, None, &[]);
+    let unpriced = report_for(
+        &[&usage()],
+        &[&evals()],
+        &Config {
+            gates: Gates {
+                fail_on_unpriced: true,
+                ..Gates::default()
+            },
+            ..Config::default()
+        },
+        None,
+        &[],
+    );
     assert_eq!(unpriced["gates"]["exit_code"], 3);
 }
 
@@ -141,22 +213,55 @@ fn outcomes_methods() {
     let none = report_for(&[&usage()], &[], &Config::default(), None, &[]);
     assert_eq!(none["outcomes"]["label"], "NOT_AVAILABLE");
     let dir = tmpdir();
-    let whole = write_rows(&dir, "w.jsonl", &[json!({"case_id": "a", "pass": true}), json!({"case_id": "b", "pass": false})]);
+    let whole = write_rows(
+        &dir,
+        "w.jsonl",
+        &[
+            json!({"case_id": "a", "pass": true}),
+            json!({"case_id": "b", "pass": false}),
+        ],
+    );
     let o = &report_for(&[&usage()], &[&whole], &Config::default(), None, &[])["outcomes"];
-    assert_eq!((o["label"].as_str(), o["method"].as_str(), val(&o["value"])), (Some("ESTIMATED"), Some("whole_run"), d("0.1044")));
-    let rep = write_rows(&dir, "r.jsonl", &[json!({"case_id": "a", "pass": true, "cost": "0.02"}), json!({"case_id": "b", "pass": true, "cost": "0.04"})]);
+    assert_eq!(
+        (o["label"].as_str(), o["method"].as_str(), val(&o["value"])),
+        (Some("ESTIMATED"), Some("whole_run"), d("0.1044"))
+    );
+    let rep = write_rows(
+        &dir,
+        "r.jsonl",
+        &[
+            json!({"case_id": "a", "pass": true, "cost": "0.02"}),
+            json!({"case_id": "b", "pass": true, "cost": "0.04"}),
+        ],
+    );
     let o = &report_for(&[&usage()], &[&rep], &Config::default(), None, &[])["outcomes"];
-    assert_eq!((o["method"].as_str(), val(&o["value"])), (Some("eval_reported"), d("0.03")));
-    let zero = write_rows(&dir, "z.jsonl", &[json!({"case_id": "a", "pass": false, "trace_id": "t1"})]);
+    assert_eq!(
+        (o["method"].as_str(), val(&o["value"])),
+        (Some("eval_reported"), d("0.03"))
+    );
+    let zero = write_rows(
+        &dir,
+        "z.jsonl",
+        &[json!({"case_id": "a", "pass": false, "trace_id": "t1"})],
+    );
     let o = &report_for(&[&usage()], &[&zero], &Config::default(), None, &[])["outcomes"];
-    assert_eq!((o["label"].as_str(), o["value"].is_null()), (Some("NOT_AVAILABLE"), true));
+    assert_eq!(
+        (o["label"].as_str(), o["value"].is_null()),
+        (Some("NOT_AVAILABLE"), true)
+    );
 }
 
 #[test]
 fn billing_reconciliation() {
     let dir = tmpdir();
-    let bill = write_rows(&dir, "bill.jsonl", &[json!({"ts": "2026-01-05T00:00:00Z", "provider": "acme", "model": "acme-large",
-        "input_tokens": 0, "aggregate": true, "request_count": 4, "cost": "0.02"})]);
+    let bill = write_rows(
+        &dir,
+        "bill.jsonl",
+        &[
+            json!({"ts": "2026-01-05T00:00:00Z", "provider": "acme", "model": "acme-large",
+        "input_tokens": 0, "aggregate": true, "request_count": 4, "cost": "0.02"}),
+        ],
+    );
     let rec = &report_for(&[&usage()], &[], &Config::default(), None, &[&bill])["reconciliation"];
     assert_eq!(rec["days"], json!(["2026-01-05"]));
     assert_eq!(val(&rec["request_level_cost"]), d("0.01125"));
@@ -168,8 +273,12 @@ fn safety_no_text_escaped_markup_and_size_limit() {
     let rep = basic_report();
     assert!(!(pretty(&rep) + &render(&rep)).contains("secret prompt"));
     let dir = tmpdir();
-    let u = write_rows(&dir, "u.jsonl", &[json!({"ts": "2026-01-05T10:00:00Z", "provider": "acme", "status": "ok",
-        "model": "x|<script>alert(1)</script>](http://evil)@team", "input_tokens": 1})]);
+    let u = write_rows(
+        &dir,
+        "u.jsonl",
+        &[json!({"ts": "2026-01-05T10:00:00Z", "provider": "acme", "status": "ok",
+        "model": "x|<script>alert(1)</script>](http://evil)@team", "input_tokens": 1})],
+    );
     let md = render(&report_for(&[&u], &[], &Config::default(), None, &[]));
     assert!(!md.contains("<script>"));
     for (i, _) in md.match_indices("](") {
@@ -177,7 +286,13 @@ fn safety_no_text_escaped_markup_and_size_limit() {
     }
     assert!(!md.contains("@team"));
     let rows: Vec<Value> = (0..3000).map(|i| json!({"ts": "2026-01-05T10:00:00Z", "provider": "p", "model": format!("model-{i:05}-{}", "x".repeat(70)), "input_tokens": 1})).collect();
-    let big = render(&report_for(&[&write_rows(&dir, "big.jsonl", &rows)], &[], &Config::default(), None, &[]));
+    let big = render(&report_for(
+        &[&write_rows(&dir, "big.jsonl", &rows)],
+        &[],
+        &Config::default(),
+        None,
+        &[],
+    ));
     assert!(big.chars().count() <= LIMIT);
     assert!(big.starts_with(MARKER));
 }
@@ -192,21 +307,49 @@ fn duplicate_files_are_rejected() {
 
 #[test]
 fn cli_errors_and_listings() {
-    let (code, _, err) = run_cli(&["report", "--usage", "nope.jsonl", "--pricing", pricing_path().to_str().unwrap()]);
+    let (code, _, err) = run_cli(&[
+        "report",
+        "--usage",
+        "nope.jsonl",
+        "--pricing",
+        pricing_path().to_str().unwrap(),
+    ]);
     assert_eq!(code, 2);
     assert!(err.contains("not found"));
     let dir = tmpdir();
     let bad = dir.join("c.toml");
     std::fs::write(&bad, "[gates]\nmax_wast_pct = 5\n").unwrap();
-    let (code, _, err) = run_cli(&["report", "--usage", usage().to_str().unwrap(), "--pricing", pricing_path().to_str().unwrap(), "--config", bad.to_str().unwrap()]);
+    let (code, _, err) = run_cli(&[
+        "report",
+        "--usage",
+        usage().to_str().unwrap(),
+        "--pricing",
+        pricing_path().to_str().unwrap(),
+        "--config",
+        bad.to_str().unwrap(),
+    ]);
     assert_eq!(code, 2);
     assert!(err.contains("unknown key"));
-    let (code, _, _) = run_cli(&["report", "--usage", usage().to_str().unwrap(), "--usage", usage().to_str().unwrap(), "--pricing", pricing_path().to_str().unwrap()]);
+    let (code, _, _) = run_cli(&[
+        "report",
+        "--usage",
+        usage().to_str().unwrap(),
+        "--usage",
+        usage().to_str().unwrap(),
+        "--pricing",
+        pricing_path().to_str().unwrap(),
+    ]);
     assert_eq!(code, 2);
     let (code, out, _) = run_cli(&["adapters"]);
     assert_eq!(code, 0);
     assert!(out.contains("jsonl"));
-    let (code, out, _) = run_cli(&["pricing", "show", "acme-small", "--pricing", pricing_path().to_str().unwrap()]);
+    let (code, out, _) = run_cli(&[
+        "pricing",
+        "show",
+        "acme-small",
+        "--pricing",
+        pricing_path().to_str().unwrap(),
+    ]);
     assert_eq!(code, 0);
     assert!(out.contains("priority"));
 }

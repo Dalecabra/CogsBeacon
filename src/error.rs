@@ -3,7 +3,11 @@ use std::fmt;
 #[derive(Debug, Clone)]
 pub enum Error {
     Input(String),
-    Adapter { source: String, line: usize, message: String },
+    Adapter {
+        source: String,
+        line: usize,
+        message: String,
+    },
     Pricing(String),
     Config(String),
     Lookup(String),
@@ -16,7 +20,11 @@ impl Error {
         Error::Input(m.into())
     }
     pub fn adapter(source: &str, line: usize, m: impl Into<String>) -> Self {
-        Error::Adapter { source: source.to_string(), line, message: m.into() }
+        Error::Adapter {
+            source: source.to_string(),
+            line,
+            message: m.into(),
+        }
     }
     pub fn pricing(m: impl Into<String>) -> Self {
         Error::Pricing(m.into())

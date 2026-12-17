@@ -22,6 +22,8 @@ impl EvalReader for PromptfooReader {
         false
     }
     fn parse(&self, _path: &Path) -> Result<Vec<EvalCase>> {
-        Err(Error::lookup("eval reader 'promptfoo' is planned but not built in this version"))
+        Err(Error::lookup(
+            "eval reader 'promptfoo' is planned but not built in this version",
+        ))
     }
 }

@@ -182,10 +182,16 @@ mod tests {
     fn roundtrip_and_known_values() {
         assert_eq!(parse_iso("2026-01-01T00:00:00Z"), Some(1_767_225_600 * MICROS_PER_SEC));
         assert_eq!(parse_iso("2026-01-01T05:30:00+05:30"), parse_iso("2026-01-01T00:00:00"));
-        assert_eq!(format_iso_micros(1_767_225_600 * MICROS_PER_SEC), "2026-01-01T00:00:00.000000Z");
+        assert_eq!(
+            format_iso_micros(1_767_225_600 * MICROS_PER_SEC),
+            "2026-01-01T00:00:00.000000Z"
+        );
         assert_eq!(format_day(parse_iso("2026-02-28T23:59:59Z").unwrap()), "2026-02-28");
         assert!(parse_iso("2026-02-30").is_none());
         assert!(parse_iso("yesterday").is_none());
-        assert_eq!(parse_iso("2026-01-01T00:00:00.5Z"), Some(1_767_225_600 * MICROS_PER_SEC + 500_000));
+        assert_eq!(
+            parse_iso("2026-01-01T00:00:00.5Z"),
+            Some(1_767_225_600 * MICROS_PER_SEC + 500_000)
+        );
     }
 }

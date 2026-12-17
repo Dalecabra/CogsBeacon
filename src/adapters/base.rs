@@ -5,7 +5,7 @@ use crate::jsonutil::{parse_decimal, sha256_text};
 use crate::model::{Record, Status};
 use crate::timeutil::{format_iso_micros, parse_iso};
 use rust_decimal::Decimal;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::io::Read;
 use std::path::Path;
 
@@ -62,9 +62,11 @@ fn int_to_micros(v: i128, src: &str, line: usize) -> Result<i64> {
 /// ISO-8601 (naive = UTC) or epoch seconds/ms/us/ns, as numbers or numeric strings -> UTC microseconds.
 pub fn parse_ts(value: Option<&Value>, src: &str, line: usize) -> Result<i64> {
     match value {
-        None | Some(Value::Null) | Some(Value::Bool(_)) => {
-            Err(Error::adapter(src, line, format!("missing or invalid timestamp {}", repr(value))))
-        }
+        None | Some(Value::Null) | Some(Value::Bool(_)) => Err(Error::adapter(
+            src,
+            line,
+            format!("missing or invalid timestamp {}", repr(value)),
+        )),
         Some(Value::Number(n)) => {
             if let Some(i) = n.as_i64() {
                 int_to_micros(i128::from(i), src, line)
@@ -149,7 +151,8 @@ pub fn to_decimal(value: Option<&Value>, field: &str, src: &str, line: usize) ->
         Some(Value::String(s)) => s.clone(),
         Some(_) => return Err(Error::adapter(src, line, format!("{field} must be a number"))),
     };
-    let d = parse_decimal(&s).ok_or_else(|| Error::adapter(src, line, format!("{field} must be a number, got {s:?}")))?;
+    let d =
+        parse_decimal(&s).ok_or_else(|| Error::adapter(src, line, format!("{field} must be a number, got {s:?}")))?;
     if d < Decimal::ZERO {
         return Err(Error::adapter(src, line, format!("{field} must be finite and >= 0")));
     }
@@ -185,7 +188,13 @@ pub fn normalize_status(value: Option<&Value>) -> Status {
     }
     match s.as_str() {
         "timeout" | "timed_out" | "deadline_exceeded" | "408" | "504" => Status::Timeout,
-        "rate_limited" | "ratelimited" | "throttled" | "throttling" | "throttlingexception" | "too_many_requests" | "429"
+        "rate_limited"
+        | "ratelimited"
+        | "throttled"
+        | "throttling"
+        | "throttlingexception"
+        | "too_many_requests"
+        | "429"
         | "resource_exhausted" => Status::RateLimited,
         "error" | "failed" | "failure" | "status_code_error" | "exception" | "cancelled" | "canceled" => Status::Error,
         _ if three_digits && (first == b'4' || first == b'5') => Status::Error,
@@ -201,9 +210,22 @@ pub fn text_hashes(text: &str) -> (String, String) {
 }
 
 /// For sources whose input count INCLUDES cached tokens (OpenAI, OTel GenAI, most gateways).
-pub fn uncached_from_inclusive(total_input: u64, cache_read: u64, cache_write: u64, src: &str, line: usize) -> Result<u64> {
+pub fn uncached_from_inclusive(
+    total_input: u64,
+    cache_read: u64,
+    cache_write: u64,
+    src: &str,
+    line: usize,
+) -> Result<u64> {
     total_input.checked_sub(cache_read + cache_write).ok_or_else(|| {
-        Error::adapter(src, line, format!("cached tokens ({}) exceed input tokens ({total_input})", cache_read + cache_write))
+        Error::adapter(
+            src,
+            line,
+            format!(
+                "cached tokens ({}) exceed input tokens ({total_input})",
+                cache_read + cache_write
+            ),
+        )
     })
 }
 
@@ -215,11 +237,17 @@ pub fn cache_writes(value: Option<&Value>, src: &str, line: usize) -> Result<Vec
         Some(Value::Object(m)) => {
             let mut v = Vec::new();
             for (k, x) in m {
-                v.push((k.clone(), to_int(Some(x), &format!("cache_write_tokens.{k}"), src, line, 0)?));
+                v.push((
+                    k.clone(),
+                    to_int(Some(x), &format!("cache_write_tokens.{k}"), src, line, 0)?,
+                ));
             }
             v
         }
-        other => vec![("default".to_string(), to_int(other, "cache_write_tokens", src, line, 0)?)],
+        other => vec![(
+            "default".to_string(),
+            to_int(other, "cache_write_tokens", src, line, 0)?,
+        )],
     };
     items.retain(|(_, n)| *n > 0);
     items.sort();
@@ -251,7 +279,8 @@ pub fn each_json(path: &Path, src: &str, mut f: impl FnMut(usize, Value) -> Resu
         if raw.trim().is_empty() {
             continue;
         }
-        let v: Value = serde_json::from_str(raw).map_err(|e| Error::adapter(src, i + 1, format!("invalid JSON line: {e}")))?;
+        let v: Value =
+            serde_json::from_str(raw).map_err(|e| Error::adapter(src, i + 1, format!("invalid JSON line: {e}")))?;
         f(i + 1, v)?;
     }
     Ok(())
