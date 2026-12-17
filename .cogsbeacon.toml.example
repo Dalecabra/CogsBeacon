@@ -1,0 +1,22 @@
+# Copy to .cogsbeacon.toml. Every key is optional. Unknown keys are errors.
+
+[analysis]
+retry_window_seconds = 120
+cache_min_input_tokens = 1024
+cache_min_repeats = 3
+cache_savings_low = 0.41
+cache_savings_high = 0.80
+bloat_min_group = 20
+max_spans_per_trace = 25
+# window_days = 7
+
+[finance]
+# monthly_revenue_usd = 250000
+# monthly_successes = 400000
+# monthly_requests = 1200000
+
+[gates]
+# max_delta_monthly_usd = 500
+# max_cost_per_success_increase_pct = 10
+# max_waste_pct = 5
+# fail_on_unpriced = false

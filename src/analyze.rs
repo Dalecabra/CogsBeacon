@@ -1,0 +1,472 @@
+//! Build the report (docs/SPEC.md sections 6-9). A pure function of its inputs: no clock, no I/O.
+//!
+//! The report is a `serde_json::Value`; money is a 6-dp decimal string. Divisions always come last
+//! (multiply first, divide once) so results are exact whenever the quotient is representable.
+
+use crate::compare::compare;
+use crate::config::Config;
+use crate::error::{Error, Result};
+use crate::gates::evaluate;
+use crate::inputs::{LoadedEvals, LoadedInput};
+use crate::jsonutil::{canonical, dval, oval, sha256_text};
+use crate::model::{Evidence, Record};
+use crate::pricing::{million, PriceBook};
+use crate::timeutil::{format_day, format_iso_secs, MICROS_PER_SEC};
+use crate::waste::{ledger, Item, Priced};
+use crate::VERSION;
+use rust_decimal::Decimal;
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+pub const REPORT_SCHEMA: &str = "cogsbeacon/report@1";
+
+fn hundred() -> Decimal {
+    Decimal::from(100)
+}
+
+fn thirty() -> Decimal {
+    Decimal::from(30)
+}
+
+/// `{label, value, note?}` plus any extra keys the caller adds.
+pub fn cell(label: Evidence, value: Value, note: &str) -> Map<String, Value> {
+    let mut m = Map::new();
+    m.insert("label".to_string(), json!(label.as_str()));
+    m.insert("value".to_string(), value);
+    if !note.is_empty() {
+        m.insert("note".to_string(), json!(note));
+    }
+    m
+}
+
+fn pct(part: Decimal, whole: Decimal) -> Option<Decimal> {
+    if whole.is_zero() { None } else { Some(part * hundred() / whole) }
+}
+
+fn price_all<'a>(
+    usage: &[&'a LoadedInput],
+    book: &PriceBook,
+) -> (Vec<Priced<'a>>, BTreeMap<(String, String, String), (String, u64)>) {
+    let mut ordered: Vec<(i64, &str, usize, &'a Record)> = Vec::new();
+    for inp in usage {
+        for r in &inp.records {
+            ordered.push((r.ts, inp.sha256.as_str(), r.line, r));
+        }
+    }
+    ordered.sort_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
+    let mut unpriced: BTreeMap<(String, String, String), (String, u64)> = BTreeMap::new();
+    let mut priced = Vec::with_capacity(ordered.len());
+    for (i, (_, _, _, r)) in ordered.into_iter().enumerate() {
+        let res = book.cost(r);
+        if res.cost.is_none() {
+            let key = (r.provider.clone(), r.model.clone(), r.service_tier.clone());
+            let e = unpriced.entry(key).or_insert_with(|| (res.reason.clone().unwrap_or_else(|| "unpriced".to_string()), 0));
+            e.1 += 1;
+        }
+        priced.push(Priced { record: r, cost: res.cost, order: i });
+    }
+    (priced, unpriced)
+}
+
+fn window(priced: &[Priced], cfg: &Config) -> (Value, Option<u64>) {
+    let cfg_days = cfg.window_days.filter(|d| *d > 0);
+    if priced.is_empty() {
+        return (
+            json!({"start": null, "end": null, "days": cfg_days, "projection_valid": cfg_days.is_some()}),
+            cfg_days,
+        );
+    }
+    let start = priced.iter().map(|p| p.record.ts).min().unwrap_or(0);
+    let end = priced.iter().map(|p| p.record.ts).max().unwrap_or(0);
+    let span = end - start;
+    let days = if cfg_days.is_some() {
+        cfg_days
+    } else if span >= 23 * 3600 * MICROS_PER_SEC {
+        let d = ((span as f64 / 1e6) / 86_400.0).ceil() as u64;
+        Some(d.max(1))
+    } else {
+        None
+    };
+    (
+        json!({"start": format_iso_secs(start), "end": format_iso_secs(end), "days": days, "projection_valid": days.is_some()}),
+        days,
+    )
+}
+
+fn breakdown(priced: &[Priced], key: impl Fn(&Record) -> Vec<String>, total: Decimal) -> Value {
+    let mut order: Vec<Vec<String>> = Vec::new();
+    let mut acc: HashMap<Vec<String>, (Decimal, u64)> = HashMap::new();
+    for p in priced {
+        let Some(c) = p.cost else { continue };
+        let k = key(p.record);
+        if !acc.contains_key(&k) {
+            order.push(k.clone());
+        }
+        let e = acc.entry(k).or_insert((Decimal::ZERO, 0));
+        e.0 += c;
+        e.1 += p.record.request_count;
+    }
+    let mut rows: Vec<(Vec<String>, Decimal, u64)> = order.into_iter().map(|k| { let (c, n) = acc[&k]; (k, c, n) }).collect();
+    rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    Value::Array(
+        rows.into_iter()
+            .map(|(k, c, n)| json!({"key": k, "effective_cost": dval(c), "requests": n, "share_pct": oval(pct(c, total))}))
+            .collect(),
+    )
+}
+
+struct Summary {
+    value: Value,
+    total: Decimal,
+    run_rate: Option<Decimal>,
+}
+
+fn summary(priced: &[Priced], unpriced: &BTreeMap<(String, String, String), (String, u64)>, days: Option<u64>) -> Summary {
+    let recs: Vec<&Record> = priced.iter().map(|p| p.record).collect();
+    let total: Decimal = priced.iter().filter_map(|p| p.cost).sum();
+    let requests: u64 = recs.iter().map(|r| r.request_count).sum();
+    let priced_requests: u64 = priced.iter().filter(|p| p.cost.is_some()).map(|p| p.record.request_count).sum();
+    let uncached: u64 = recs.iter().map(|r| r.uncached_input_tokens).sum();
+    let cache_read: u64 = recs.iter().map(|r| r.cache_read_tokens).sum();
+    let cache_write: u64 = recs.iter().map(|r| r.cache_write_total()).sum();
+    let output: u64 = recs.iter().map(|r| r.output_tokens).sum();
+    let reasoning: u64 = recs.iter().map(|r| r.reasoning_tokens).sum();
+    let priced_tokens: u64 =
+        priced.iter().filter(|p| p.cost.is_some()).map(|p| p.record.input_tokens_total() + p.record.output_tokens).sum();
+    let all_input = uncached + cache_read + cache_write;
+
+    let reported: Vec<&Priced> =
+        priced.iter().filter(|p| p.record.provider_reported_cost.is_some() && p.cost.is_some()).collect();
+    let provider_reported = if reported.is_empty() {
+        Value::Null
+    } else {
+        let rep: Decimal = reported.iter().filter_map(|p| p.record.provider_reported_cost).sum();
+        let comp: Decimal = reported.iter().filter_map(|p| p.cost).sum();
+        json!({"records": reported.len(), "reported_cost": dval(rep), "computed_cost": dval(comp), "gap_pct": oval(pct(comp - rep, rep))})
+    };
+
+    let mut by_day: BTreeMap<String, Decimal> = BTreeMap::new();
+    for p in priced {
+        if let Some(c) = p.cost {
+            *by_day.entry(format_day(p.record.ts)).or_insert(Decimal::ZERO) += c;
+        }
+    }
+
+    let unpriced_note = if unpriced.is_empty() { "" } else { " Unpriced records excluded." };
+    let effective = cell(
+        Evidence::Measured,
+        dval(total),
+        &format!("Usage from your logs priced at the snapshot rates.{unpriced_note}"),
+    );
+    let run_rate = days.map(|d| total * thirty() / Decimal::from(d));
+    let monthly = match (run_rate, days) {
+        (Some(v), Some(d)) => cell(Evidence::Estimated, dval(v), &format!("Window of {d} day(s) scaled to 30 days.")),
+        _ => cell(Evidence::NotAvailable, Value::Null, "Window is shorter than 23 hours; set analysis.window_days."),
+    };
+    let per_1k = if priced_requests > 0 {
+        cell(Evidence::Measured, dval(total * Decimal::from(1000) / Decimal::from(priced_requests)), "")
+    } else {
+        cell(Evidence::NotAvailable, Value::Null, "No priced requests.")
+    };
+    let per_1m = if priced_tokens > 0 {
+        cell(Evidence::Measured, dval(total * million() / Decimal::from(priced_tokens)), "")
+    } else {
+        cell(Evidence::NotAvailable, Value::Null, "No priced tokens.")
+    };
+    let hit = if all_input > 0 {
+        cell(Evidence::Measured, oval(pct(Decimal::from(cache_read), Decimal::from(all_input))), "")
+    } else {
+        cell(Evidence::NotAvailable, Value::Null, "No input tokens.")
+    };
+
+    let mut unpriced_rows: Vec<(String, String, String, String, u64)> = unpriced
+        .iter()
+        .map(|((p, m, t), (reason, n))| (p.clone(), m.clone(), t.clone(), reason.clone(), *n))
+        .collect();
+    unpriced_rows.sort_by(|a, b| b.4.cmp(&a.4).then_with(|| (&a.0, &a.1, &a.2).cmp(&(&b.0, &b.1, &b.2))));
+    let unpriced_records: u64 = unpriced_rows.iter().map(|r| r.4).sum();
+    let unpriced_json: Vec<Value> = unpriced_rows
+        .iter()
+        .map(|(p, m, t, reason, n)| json!({"provider": p, "model": m, "service_tier": t, "reason": reason, "records": n}))
+        .collect();
+
+    let value = json!({
+        "records": recs.len(),
+        "requests": requests,
+        "effective_cost": Value::Object(effective),
+        "monthly_run_rate": Value::Object(monthly),
+        "cost_per_1k_requests": Value::Object(per_1k),
+        "effective_cost_per_1m_tokens": Value::Object(per_1m),
+        "cache_hit_ratio_pct": Value::Object(hit),
+        "tokens": {"uncached_input": uncached, "cache_read": cache_read, "cache_write": cache_write, "output": output, "reasoning": reasoning},
+        "by_model": breakdown(priced, |r| vec![r.provider.clone(), r.model.clone(), r.service_tier.clone()], total),
+        "by_feature": breakdown(priced, |r| vec![r.feature_tag.clone().unwrap_or_else(|| "(untagged)".to_string())], total),
+        "by_day": by_day.iter().map(|(d, c)| json!({"date": d, "effective_cost": dval(*c)})).collect::<Vec<_>>(),
+        "unpriced": unpriced_json,
+        "unpriced_records": unpriced_records,
+        "provider_reported": provider_reported,
+    });
+    Summary { value, total, run_rate }
+}
+
+fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Map<String, Value> {
+    let cases: Vec<&crate::model::EvalCase> = evals.iter().flat_map(|e| e.cases.iter()).collect();
+    if cases.is_empty() {
+        return cell(
+            Evidence::NotAvailable,
+            Value::Null,
+            "Pass --evals (promptfoo JSON or JSONL {case_id, pass, trace_id}).",
+        );
+    }
+    let passed = cases.iter().filter(|c| c.passed).count();
+    let traced: HashSet<&str> = cases.iter().filter_map(|c| c.trace_id.as_deref()).collect();
+    let (mut label, mut notes, method, cost);
+    if !traced.is_empty() {
+        let joined: Vec<&Priced> =
+            priced.iter().filter(|p| p.record.trace_id.as_deref().is_some_and(|t| traced.contains(t))).collect();
+        let seen: HashSet<&str> = joined.iter().filter_map(|p| p.record.trace_id.as_deref()).collect();
+        let unmatched = traced.len() - traced.intersection(&seen).count();
+        let unpriced = joined.iter().filter(|p| p.cost.is_none()).count();
+        cost = joined.iter().filter_map(|p| p.cost).sum::<Decimal>();
+        label = if unpriced == 0 && unmatched == 0 { Evidence::Measured } else { Evidence::Estimated };
+        notes = Vec::new();
+        if unmatched > 0 {
+            notes.push(format!("{unmatched} eval trace(s) had no usage records."));
+        }
+        if unpriced > 0 {
+            notes.push(format!("{unpriced} joined record(s) unpriced."));
+        }
+        let untraced = cases.iter().filter(|c| c.trace_id.is_none()).count();
+        if untraced > 0 {
+            notes.push(format!("{untraced} case(s) had no trace_id."));
+        }
+        method = "trace_join";
+    } else if cases.iter().all(|c| c.cost.is_some()) {
+        cost = cases.iter().filter_map(|c| c.cost).sum::<Decimal>();
+        label = Evidence::Measured;
+        notes = vec!["Cost as reported by the eval tool.".to_string()];
+        method = "eval_reported";
+    } else {
+        cost = total;
+        label = Evidence::Estimated;
+        notes = vec!["Assumes every usage record belongs to this eval run.".to_string()];
+        method = "whole_run";
+    }
+    let value = if passed > 0 { Some(cost / Decimal::from(passed)) } else { None };
+    if passed == 0 {
+        notes.push("No passing cases: cost per success is undefined.".to_string());
+        label = Evidence::NotAvailable;
+    }
+    let mut m = cell(label, oval(value), &notes.join(" "));
+    m.insert("method".to_string(), json!(method));
+    m.insert("eval_cost".to_string(), dval(cost));
+    m.insert("cases".to_string(), json!(cases.len()));
+    m.insert("passed".to_string(), json!(passed));
+    m.insert("pass_rate_pct".to_string(), oval(pct(Decimal::from(passed), Decimal::from(cases.len()))));
+    m
+}
+
+fn items_json(items: &[Item], days: Option<u64>) -> Value {
+    let mut sorted: Vec<&Item> = items.iter().collect();
+    sorted.sort_by(|a, b| {
+        (a.label == Evidence::NotAvailable)
+            .cmp(&(b.label == Evidence::NotAvailable))
+            .then_with(|| b.rank_value().cmp(&a.rank_value()))
+            .then_with(|| a.id.cmp(b.id))
+    });
+    Value::Array(
+        sorted
+            .into_iter()
+            .map(|it| {
+                let monthly = match days {
+                    Some(d) if it.label != Evidence::NotAvailable => {
+                        let scale = |x: Decimal| x * thirty() / Decimal::from(d);
+                        json!({"value": dval(scale(it.cost)), "low": oval(it.low.map(scale)), "high": oval(it.high.map(scale))})
+                    }
+                    _ => Value::Null,
+                };
+                let mut m = Map::new();
+                m.insert("id".into(), json!(it.id));
+                m.insert("title".into(), json!(it.title));
+                m.insert("label".into(), json!(it.label.as_str()));
+                m.insert("cost".into(), dval(it.cost));
+                m.insert("low".into(), oval(it.low));
+                m.insert("high".into(), oval(it.high));
+                m.insert("measured_part".into(), dval(it.measured_part));
+                m.insert("calls".into(), json!(it.count));
+                m.insert("monthly".into(), monthly);
+                m.insert("assumption".into(), json!(it.assumption));
+                m.insert("fix".into(), json!(it.fix));
+                m.insert("note".into(), json!(it.note));
+                for (k, v) in &it.extra {
+                    m.insert((*k).to_string(), v.clone());
+                }
+                Value::Object(m)
+            })
+            .collect(),
+    )
+}
+
+fn reconcile(priced: &[Priced], billing: &[&LoadedInput], book: &PriceBook) -> Map<String, Value> {
+    if billing.is_empty() {
+        return cell(Evidence::NotAvailable, Value::Null, "Pass --billing (provider cost export) to reconcile against your bill.");
+    }
+    let mut usage_days: BTreeMap<String, Decimal> = BTreeMap::new();
+    for p in priced {
+        if let (Some(c), false) = (p.cost, p.record.aggregate) {
+            *usage_days.entry(format_day(p.record.ts)).or_insert(Decimal::ZERO) += c;
+        }
+    }
+    let mut billed_days: BTreeMap<String, Decimal> = BTreeMap::new();
+    for inp in billing {
+        for r in &inp.records {
+            let amount = r.provider_reported_cost.or_else(|| book.cost(r).cost);
+            if let Some(a) = amount {
+                *billed_days.entry(format_day(r.ts)).or_insert(Decimal::ZERO) += a;
+            }
+        }
+    }
+    let overlap: Vec<String> = usage_days.keys().filter(|d| billed_days.contains_key(*d)).cloned().collect();
+    if overlap.is_empty() {
+        return cell(Evidence::NotAvailable, Value::Null, "Billing export and usage logs share no days.");
+    }
+    let used: Decimal = overlap.iter().map(|d| usage_days[d]).sum();
+    let billed: Decimal = overlap.iter().map(|d| billed_days[d]).sum();
+    let mut m = cell(
+        Evidence::Measured,
+        oval(pct(used - billed, billed)),
+        "Request-level cost minus billed cost, as % of billed.",
+    );
+    m.insert("days".into(), json!(overlap));
+    m.insert("request_level_cost".into(), dval(used));
+    m.insert("billed_cost".into(), dval(billed));
+    m
+}
+
+fn finance(cfg: &Config, run_rate: Option<Decimal>) -> Value {
+    let pct_of_revenue = match (cfg.monthly_revenue_usd, run_rate) {
+        (Some(rev), Some(rr)) if !rev.is_zero() => {
+            cell(Evidence::Estimated, dval(rr * hundred() / rev), "Monthly run rate divided by declared monthly revenue.")
+        }
+        _ => cell(
+            Evidence::NotAvailable,
+            Value::Null,
+            "Set finance.monthly_revenue_usd and use a window of at least 23 hours.",
+        ),
+    };
+    json!({
+        "inputs": {
+            "monthly_revenue_usd": oval(cfg.monthly_revenue_usd),
+            "monthly_successes": cfg.monthly_successes,
+            "monthly_requests": cfg.monthly_requests,
+        },
+        "ai_cogs_pct_of_revenue": Value::Object(pct_of_revenue),
+    })
+}
+
+fn headline(report: &Value) -> Value {
+    if let Some(comp) = report.get("comparison") {
+        return json!({
+            "cost_per_success": comp["cost_per_success"],
+            "delta_monthly_cogs": comp["delta_monthly_cogs"],
+            "gross_margin_pts": comp["gross_margin_pts"],
+        });
+    }
+    let o = &report["outcomes"];
+    json!({
+        "cost_per_success": {
+            "label": o["label"],
+            "base": null,
+            "head": o["value"],
+            "delta_pct": null,
+            "note": o.get("note").cloned().unwrap_or_else(|| json!("")),
+        },
+        "delta_monthly_cogs": Value::Object(cell(
+            Evidence::NotAvailable,
+            Value::Null,
+            "Pass --baseline <base report.json> to compare with the base branch.",
+        )),
+        "gross_margin_pts": Value::Object(cell(
+            Evidence::NotAvailable,
+            Value::Null,
+            "Needs --baseline and finance.monthly_revenue_usd.",
+        )),
+    })
+}
+
+/// SHA-256 of the canonical JSON of the report without its `integrity` block.
+pub fn report_hash(report: &Value) -> String {
+    let mut body = report.as_object().cloned().unwrap_or_default();
+    body.remove("integrity");
+    sha256_text(&canonical(&Value::Object(body)))
+}
+
+pub fn build(
+    usage: &[LoadedInput],
+    evals: &[LoadedEvals],
+    billing: &[LoadedInput],
+    book: &PriceBook,
+    cfg: &Config,
+    baseline: Option<&Value>,
+) -> Result<Value> {
+    let mut shas: Vec<&str> = usage.iter().chain(billing.iter()).map(|i| i.sha256.as_str()).collect();
+    shas.extend(evals.iter().map(|e| e.sha256.as_str()));
+    if shas.iter().collect::<HashSet<_>>().len() != shas.len() {
+        return Err(Error::input("the same file was passed more than once"));
+    }
+    let mut usage: Vec<&LoadedInput> = usage.iter().collect();
+    usage.sort_by(|a, b| a.sha256.cmp(&b.sha256));
+    let mut evals: Vec<&LoadedEvals> = evals.iter().collect();
+    evals.sort_by(|a, b| a.sha256.cmp(&b.sha256));
+    let mut billing: Vec<&LoadedInput> = billing.iter().collect();
+    billing.sort_by(|a, b| a.sha256.cmp(&b.sha256));
+
+    let (priced, unpriced) = price_all(&usage, book);
+    let (window_json, days) = window(&priced, cfg);
+    let s = summary(&priced, &unpriced, days);
+    let items = ledger(&priced, book, cfg);
+    let measured: Decimal = items.iter().map(|i| i.measured_part).sum();
+
+    let mut meta = Map::new();
+    for (k, v) in book.meta() {
+        meta.insert(k.clone(), json!(v));
+    }
+    let mut report = json!({
+        "schema": REPORT_SCHEMA,
+        "tool": {"name": "cogsbeacon", "version": VERSION},
+        "provenance": {
+            "usage": usage.iter().map(|i| json!({"name": i.name, "sha256": i.sha256, "adapter": i.adapter,
+                "request_level": i.request_level, "records": i.records.len()})).collect::<Vec<_>>(),
+            "evals": evals.iter().map(|e| json!({"name": e.name, "sha256": e.sha256, "reader": e.reader,
+                "cases": e.cases.len()})).collect::<Vec<_>>(),
+            "billing": billing.iter().map(|i| json!({"name": i.name, "sha256": i.sha256, "adapter": i.adapter,
+                "records": i.records.len()})).collect::<Vec<_>>(),
+            "pricing": Value::Object(meta),
+            "config_sha256": cfg.sha256(),
+            "baseline": null,
+        },
+        "window": window_json,
+        "summary": s.value,
+        "outcomes": Value::Object(outcomes(&priced, &evals, s.total)),
+        "waste": {
+            "measured_total": dval(measured),
+            "measured_pct_of_cost": oval(pct(measured, s.total)),
+            "items": items_json(&items, days),
+        },
+        "finance": finance(cfg, s.run_rate),
+        "reconciliation": Value::Object(reconcile(&priced, &billing, book)),
+    });
+    if let Some(base) = baseline {
+        let hash = base.get("integrity").and_then(|i| i.get("report_sha256")).cloned().unwrap_or(Value::Null);
+        report["provenance"]["baseline"] = json!({"report_sha256": hash});
+        let comp = compare(base, &report, cfg);
+        report["comparison"] = comp;
+    }
+    let head = headline(&report);
+    report["headline"] = head;
+    let gates = evaluate(&report, cfg);
+    report["gates"] = gates;
+    let h = report_hash(&report);
+    report["integrity"] = json!({"report_sha256": h});
+    Ok(report)
+}

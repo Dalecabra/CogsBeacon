@@ -1,0 +1,29 @@
+# Expected numbers for the bundled fixtures (hand-computed)
+
+Use this to review the first golden files. If the report disagrees, the report is wrong, not this page.
+Fixtures: `tests/fixtures/{usage_basic.jsonl, evals_basic.jsonl, config_basic.toml, pricing_test.json}`.
+Rates are fake test rates (acme-large: in 3.00, out 15.00, cache read 0.30, write 5m 3.75 per 1M).
+
+| Quantity | Value | How |
+|---|---|---|
+| Records / requests | 12 / 12 | |
+| Total cost | $0.1044 | rows: 0.003 + 0.006 + 0.001125 + 0.001125 + 0.0135 + 4 x 0.0165 + 0.01365 + 0 (unpriced row excluded) |
+| By model | acme/acme-large $0.10215 (97.8%), acme/acme-small $0.00225 (2.2%), globex/globex-free $0 | |
+| Unpriced | 1 record: initech/mystery-1, "model not in pricing snapshot" | |
+| Window | 2026-01-05 to 2026-01-11 -> 7 days | span 6d 13h 59m, ceil |
+| Monthly run rate | $0.4474 (ESTIMATED) | 0.1044 x 30 / 7 |
+| Cost per 1k requests | $9.49 | 0.1044 x 1000 / 11 priced requests |
+| Effective cost per 1M tokens | $2.48 | 0.1044 x 1e6 / 42,110 priced tokens |
+| Cache hit ratio | 19.9% | 8,000 / 40,200 input tokens |
+| Eval pass rate | 66.7% (2/3) | |
+| Cost per successful outcome | $0.012375 (MEASURED, trace_join) | (0.009 + 0.00225 + 0.0135) / 2 |
+| Retry duplication | $0.004125, 2 calls, ESTIMATED; measured part $0.003 | key chain k1 (0.003, measured) + hash chain h-same (0.001125, estimated) |
+| Failed calls | $0.0135, 1 call, MEASURED | the 4000-token bad_json call |
+| Measured waste | $0.0165 = 15.8% of cost | 0.003 + 0.0135 |
+| Cache opportunity | $0.01845 to $0.036, 3 calls, ESTIMATED | 15,000 repeat tokens x $3/M = 0.045; x41%, x80%; ceiling 0.0405 |
+| Agent loops | $0, ESTIMATED | no trace over 25 calls |
+| Output bloat | NOT_AVAILABLE | no feature has 20 calls |
+| AI COGS % of revenue | 0.0% (ESTIMATED) | 0.4474 x 100 / 50,000 |
+| Gates | max_waste_pct PASS (15.8 <= 50); max_cost_per_success_increase_pct SKIPPED (no baseline) | |
+| Verdict / exit code | WARN / 0 | a SKIPPED gate and 1 unpriced record |
+| Comment order of waste rows | cache opportunity, failed calls, retried calls, agent loops, then NOT_AVAILABLE rows | sorted by high or cost, NA last |

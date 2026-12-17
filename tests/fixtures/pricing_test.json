@@ -1,0 +1,84 @@
+{
+  "schema": "cogsbeacon/pricing@1",
+  "snapshot": {
+    "id": "test-fixture-0001",
+    "source": "tests only - FAKE RATES, not real provider prices",
+    "fetched": "2026-01-01"
+  },
+  "currency": "USD",
+  "tier_multipliers": {
+    "acme": {
+      "batch": "0.5"
+    }
+  },
+  "models": [
+    {
+      "provider": "acme",
+      "model": "acme-large",
+      "aliases": [
+        "acme-large-2026-01-01"
+      ],
+      "input": "3.00",
+      "output": "15.00",
+      "cache_read": "0.30",
+      "cache_write": {
+        "5m": "3.75",
+        "1h": "6.00"
+      },
+      "long_context": {
+        "threshold": 200000,
+        "input": "6.00",
+        "output": "22.50"
+      },
+      "source_url": "https://example.invalid/acme",
+      "checked": "2026-01-01"
+    },
+    {
+      "provider": "acme",
+      "model": "acme-small",
+      "input": "0.25",
+      "output": "1.25",
+      "cache_read": "0.025",
+      "source_url": "https://example.invalid/acme",
+      "checked": "2026-01-01"
+    },
+    {
+      "provider": "acme",
+      "model": "acme-small",
+      "service_tier": "priority",
+      "input": "0.50",
+      "output": "2.50",
+      "cache_read": "0.05"
+    },
+    {
+      "provider": "globex",
+      "model": "globex-free",
+      "input": "0",
+      "output": "0"
+    },
+    {
+      "provider": "globex",
+      "model": "globex-nocache",
+      "input": "1.00",
+      "output": "2.00"
+    },
+    {
+      "provider": "acme",
+      "model": "acme-mini",
+      "match_prefixes": [
+        "acme-mini-"
+      ],
+      "input": "0.10",
+      "output": "0.40"
+    },
+    {
+      "provider": "acme",
+      "model": "acme-mini-pro",
+      "match_prefixes": [
+        "acme-mini-pro-"
+      ],
+      "input": "0.20",
+      "output": "0.80"
+    }
+  ]
+}

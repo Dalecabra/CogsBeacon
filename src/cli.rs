@@ -1,0 +1,261 @@
+//! Command line. Exit codes: 0 pass/warn, 1 gate breached (or verify failed), 2 input error, 3 unpriced gate.
+
+use crate::adapters;
+use crate::analyze::build;
+use crate::compare::compare;
+use crate::config::{load_config, Config};
+use crate::error::{Error, Result};
+use crate::evals;
+use crate::gates::EXIT_INPUT;
+use crate::inputs::{load_evals, load_usage};
+use crate::jsonutil::pretty;
+use crate::pricing::{load_pricebook, load_pricebook_bytes, PriceBook};
+use crate::render::{money, pct, render};
+use crate::verify::{load_report, verify};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use serde_json::{json, Value};
+use std::ffi::OsString;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+const DEFAULT_CONFIG: &str = ".cogsbeacon.toml";
+static BUNDLED_PRICING: &[u8] = include_bytes!("../data/pricing.json");
+
+#[derive(Parser)]
+#[command(name = "cogsbeacon", version, about = "Cost per correct answer, on every pull request.")]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Build report.json and report.md
+    Report(ReportArgs),
+    /// Recompute a report from its inputs and check it is identical
+    Verify(VerifyArgs),
+    /// Compare two report.json files
+    Compare(CompareArgs),
+    /// Inspect the pricing snapshot
+    Pricing(PricingArgs),
+    /// List supported input formats
+    Adapters,
+}
+
+#[derive(Args)]
+struct Common {
+    /// Request-level usage log, `[ADAPTER=]FILE` (repeatable)
+    #[arg(long)]
+    usage: Vec<String>,
+    /// Eval results, `[READER=]FILE` (repeatable)
+    #[arg(long)]
+    evals: Vec<String>,
+    /// Aggregate billing or cost export, used only to reconcile totals
+    #[arg(long)]
+    billing: Vec<String>,
+    /// report.json from the base branch
+    #[arg(long)]
+    baseline: Option<String>,
+    /// Settings file (default: ./.cogsbeacon.toml if present)
+    #[arg(long)]
+    config: Option<String>,
+    /// Pricing snapshot (default: bundled)
+    #[arg(long)]
+    pricing: Option<String>,
+}
+
+#[derive(Args)]
+struct ReportArgs {
+    #[command(flatten)]
+    common: Common,
+    /// Output directory
+    #[arg(long, default_value = ".cogsbeacon")]
+    out: String,
+}
+
+#[derive(Args)]
+struct VerifyArgs {
+    report: String,
+    #[command(flatten)]
+    common: Common,
+}
+
+#[derive(Args)]
+struct CompareArgs {
+    base: String,
+    head: String,
+    #[arg(long)]
+    config: Option<String>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum PricingAction {
+    Show,
+    Info,
+}
+
+#[derive(Args)]
+struct PricingArgs {
+    #[arg(value_enum)]
+    action: PricingAction,
+    model: Option<String>,
+    #[arg(long)]
+    pricing: Option<String>,
+}
+
+pub struct Outcome {
+    pub code: i32,
+    pub out: String,
+    pub err: String,
+}
+
+fn pricebook(arg: Option<&str>) -> Result<PriceBook> {
+    match arg {
+        Some(p) => load_pricebook(Path::new(p)),
+        None => load_pricebook_bytes(BUNDLED_PRICING, "pricing.json"),
+    }
+}
+
+fn config(arg: Option<&str>) -> Result<Config> {
+    match arg {
+        Some(p) => load_config(Some(Path::new(p))),
+        None => {
+            let d = Path::new(DEFAULT_CONFIG);
+            load_config(if d.is_file() { Some(d) } else { None })
+        }
+    }
+}
+
+fn do_report(a: &ReportArgs, out: &mut String) -> Result<i32> {
+    let c = &a.common;
+    if c.usage.is_empty() {
+        return Err(Error::input("at least one --usage file is required"));
+    }
+    let cfg = config(c.config.as_deref())?;
+    let book = pricebook(c.pricing.as_deref())?;
+    let base = match &c.baseline {
+        Some(p) => Some(load_report(Path::new(p))?),
+        None => None,
+    };
+    let usage = c.usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
+    let ev = c.evals.iter().map(|s| load_evals(s)).collect::<Result<Vec<_>>>()?;
+    let billing = c.billing.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
+    let rep = build(&usage, &ev, &billing, &book, &cfg, base.as_ref())?;
+    let dir = PathBuf::from(&a.out);
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(dir.join("report.json"), pretty(&rep))?;
+    std::fs::write(dir.join("report.md"), render(&rep))?;
+    let g = &rep["gates"];
+    let _ = writeln!(
+        out,
+        "{}  cost/success {}  total {}  measured waste {}  -> {}",
+        g["verdict"].as_str().unwrap_or(""),
+        money(&rep["headline"]["cost_per_success"]["head"], false),
+        money(&rep["summary"]["effective_cost"]["value"], false),
+        money(&rep["waste"]["measured_total"], false),
+        dir.join("report.md").display()
+    );
+    Ok(g["exit_code"].as_i64().unwrap_or(0) as i32)
+}
+
+fn do_verify(a: &VerifyArgs, out: &mut String) -> Result<i32> {
+    let c = &a.common;
+    let base = c.baseline.as_deref().map(Path::new);
+    let (ok, msgs) = verify(Path::new(&a.report), &c.usage, &c.evals, &c.billing, base, &config(c.config.as_deref())?, &pricebook(c.pricing.as_deref())?)?;
+    let _ = writeln!(out, "{}", msgs.join("\n"));
+    Ok(if ok { 0 } else { 1 })
+}
+
+fn do_compare(a: &CompareArgs, out: &mut String) -> Result<i32> {
+    let comp = compare(&load_report(Path::new(&a.base))?, &load_report(Path::new(&a.head))?, &config(a.config.as_deref())?);
+    let c = &comp["cost_per_success"];
+    let _ = writeln!(out, "cost per success  {} -> {}  ({})", money(&c["base"], false), money(&c["head"], false), pct(&c["delta_pct"], true));
+    let d = &comp["delta_monthly_cogs"];
+    let _ = writeln!(out, "monthly COGS change  {}  [{}]", money(&d["value"], true), d["label"].as_str().unwrap_or(""));
+    out.push_str(&pretty(&comp));
+    Ok(0)
+}
+
+fn do_pricing(a: &PricingArgs, out: &mut String) -> Result<i32> {
+    let book = pricebook(a.pricing.as_deref())?;
+    match a.action {
+        PricingAction::Info => {
+            let meta: serde_json::Map<String, Value> = book.meta().iter().map(|(k, v)| (k.clone(), json!(v))).collect();
+            out.push_str(&pretty(&Value::Object(meta)));
+            Ok(0)
+        }
+        PricingAction::Show => {
+            let Some(model) = &a.model else {
+                return Err(Error::input("pricing show needs a MODEL"));
+            };
+            let entries = book.entries_for(model);
+            if entries.is_empty() {
+                let _ = writeln!(out, "{model}: not in snapshot {}", book.meta().get("snapshot_id").cloned().unwrap_or_default());
+                return Ok(1);
+            }
+            for e in entries {
+                let r = &e.rates;
+                let show = |d: Option<rust_decimal::Decimal>| d.map_or("-".to_string(), |x| x.to_string());
+                let writes: Vec<String> = r.cache_write.iter().map(|(t, v)| format!("{t}={v}")).collect();
+                let _ = writeln!(
+                    out,
+                    "{}/{} [{}] input={} output={} cache_read={} cache_write={{{}}} per 1M USD  (checked {}; {})",
+                    e.provider, e.model, e.service_tier, show(r.input), show(r.output), show(r.cache_read), writes.join(","),
+                    if e.checked.is_empty() { "?" } else { e.checked.as_str() },
+                    if e.source_url.is_empty() { "no source" } else { e.source_url.as_str() }
+                );
+            }
+            Ok(0)
+        }
+    }
+}
+
+fn do_adapters(out: &mut String) -> Result<i32> {
+    for a in adapters::built() {
+        let kind = if a.request_level() { "request-level" } else { "aggregate    " };
+        let _ = writeln!(out, "usage   {:<16} {kind}  {}", a.name(), a.description());
+    }
+    for r in evals::built() {
+        let _ = writeln!(out, "evals   {:<16} {:13}  {}", r.name(), "", r.description());
+    }
+    Ok(0)
+}
+
+/// Run the CLI and capture its output (used by tests and by `run`).
+pub fn execute<I, T>(args: I) -> Outcome
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    let cli = match Cli::try_parse_from(args) {
+        Ok(c) => c,
+        Err(e) => {
+            let code = e.exit_code();
+            let text = e.render().to_string();
+            return if code == 0 { Outcome { code, out: text, err: String::new() } } else { Outcome { code: EXIT_INPUT, out: String::new(), err: text } };
+        }
+    };
+    let mut out = String::new();
+    let res = match &cli.cmd {
+        Cmd::Report(a) => do_report(a, &mut out),
+        Cmd::Verify(a) => do_verify(a, &mut out),
+        Cmd::Compare(a) => do_compare(a, &mut out),
+        Cmd::Pricing(a) => do_pricing(a, &mut out),
+        Cmd::Adapters => do_adapters(&mut out),
+    };
+    match res {
+        Ok(code) => Outcome { code, out, err: String::new() },
+        Err(e) => Outcome { code: EXIT_INPUT, out, err: format!("error: {e}\n") },
+    }
+}
+
+pub fn run<I, T>(args: I) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    let o = execute(args);
+    print!("{}", o.out);
+    eprint!("{}", o.err);
+    o.code
+}

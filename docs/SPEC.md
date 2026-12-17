@@ -1,0 +1,233 @@
+# CogsBeacon SPEC v0.1 (LOCKED)
+
+This file is the contract. Code, tests and docs follow it. Changes need the lead's approval and a
+`SPEC-CHANGE:` line in `.harness/notes/LEAD.md`. Section numbers are stable; task cards cite them.
+
+## 1. Purpose and principles
+
+On every pull request, answer three questions: what does a correct answer cost, how much spend is
+pure waste, and what does this change do to AI gross margin?
+
+1. **Never claim what the data cannot prove.** Every number carries an evidence label (section 2).
+2. **Offline.** No provider API keys, no telemetry, no network access in `src/`. The only network
+   call in the product is the GitHub comment step in the Action.
+3. **No text kept.** Prompt and response text is never stored or written. An adapter that sees text
+   may hash it in memory (`text_hashes`) and must drop it immediately.
+4. **Deterministic.** The same inputs, pricing snapshot and config give byte-identical `report.json`
+   and `report.md`. No clock reads, no randomness, `rust_decimal` money, sorted keys.
+   Arithmetic rule: multiply first, divide last, one division per expression (exact whenever the
+   quotient is representable).
+5. **Verifiable.** Reports embed input hashes, the pricing snapshot hash and the config hash.
+   `cogsbeacon verify` recomputes the report and must reproduce its hash.
+
+## 2. Evidence labels
+
+| Label | Meaning |
+|---|---|
+| `MEASURED` | Computed directly from fields present in the inputs (cost = measured tokens x snapshot rates). |
+| `ESTIMATED` | Depends on an assumption; the assumption is printed next to the number. |
+| `NOT_AVAILABLE` | The inputs cannot support the number; a note says which input would. |
+
+Combined values take the weakest label (MEASURED > ESTIMATED > NOT_AVAILABLE). Measured waste and
+estimated opportunity are never summed.
+
+## 3. Usage inputs
+
+### 3.1 Adapters
+
+| Name | Source | request_level | Owner |
+|---|---|---|---|
+| `jsonl` | Native format (3.2) | yes | core |
+| `otel` | OTLP/JSON trace export with OpenTelemetry GenAI spans | yes | H2a |
+| `bedrock` | Amazon Bedrock model invocation logs (CloudWatch/S3 JSON) | yes | H2a |
+| `litellm` | LiteLLM proxy `LiteLLM_SpendLogs` export (CSV or JSON) | yes | H2b |
+| `langfuse` | Langfuse observations/generations export (JSON) | yes | H2b |
+| `openai_usage` | OpenAI org Usage API / Costs API JSON pages | no (aggregate) | H2c |
+| `anthropic_usage` | Anthropic usage_report/messages and cost_report JSON | no (aggregate) | H2c |
+
+`request_level = false` adapters emit `aggregate = true` records with `request_count`. Aggregate
+records count toward cost totals but never toward the waste ledger. Prefer passing them as `--billing`.
+
+### 3.2 Native record (`jsonl`, schema `cogsbeacon/record@1`)
+
+One JSON object per line. An optional first line `{"schema": "cogsbeacon/record@1"}` is skipped.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `ts` | ISO-8601 or epoch s/ms/us/ns | yes | Naive ISO means UTC. |
+| `model` | string | yes | |
+| `provider` | string | no | Lower-cased. |
+| `input_tokens` | int | one of | **Inclusive** of cache reads and writes. |
+| `uncached_input_tokens` | int | one of | Exclusive. If both are given they must reconcile. |
+| `cache_read_tokens` | int | no | |
+| `cache_write_tokens` | int or {ttl: int} | no | int means ttl `default`. |
+| `output_tokens` | int | no | Includes reasoning tokens. |
+| `reasoning_tokens` | int | no | Informational, never priced separately. |
+| `service_tier` | string | no | `standard`, `auto`, `on_demand`, empty -> `default` at pricing time. |
+| `status` | string or HTTP code | no | Mapped by `normalize_status`; absent -> `unknown`. |
+| `trace_id`, `span_id` | string | no | |
+| `attempt` | int | no | 1 for the first try. |
+| `idempotency_key` | string | no | Same key = same logical operation. |
+| `input_hash`, `prefix_hash` | string | no | Or give `input_text`, which is hashed then dropped. |
+| `error_type`, `feature_tag`, `region` | string | no | |
+| `latency_ms`, `request_count` | int | no | `request_count` defaults to 1. |
+| `aggregate` | bool | no | true for billing buckets. |
+| `cost` / `provider_reported_cost` | decimal | no | Cross-check only, never used as the price. |
+
+### 3.3 Normalization rules (every adapter)
+
+* Timestamps become UTC microseconds (`parse_ts`).
+* `uncached_input_tokens` excludes cache reads and writes. Sources whose input count includes cached
+  tokens (OpenAI, OpenTelemetry GenAI, most gateways) MUST use `uncached_from_inclusive`. Test case:
+  input 1000 with 800 cache reads -> 200 uncached + 800 read.
+* Negative or non-integer token counts return `Error::Adapter` with the line number.
+* Unknown status values map to `unknown`, never to `ok`.
+* `input_hash` = first 32 hex chars of SHA-256 of the full request input; `prefix_hash` = same over the
+  first 1,024 characters. Hash a canonical serialization (JSON with sorted keys and no spaces).
+
+## 4. Eval inputs
+
+Readers yield `EvalCase { case_id, passed, trace_id?, cost? }`. `jsonl` (core) reads
+`{case_id|id, pass|passed|success, trace_id?, cost?}`. `promptfoo` (H2c) reads promptfoo's results JSON.
+Repeated case ids are separate cases (repeat runs).
+
+## 5. Pricing
+
+### 5.1 Snapshot file (`cogsbeacon/pricing@1`)
+
+```json
+{"schema": "cogsbeacon/pricing@1",
+ "snapshot": {"id": "genai-prices-<sha12>", "source": "<url>", "fetched": "YYYY-MM-DD"},
+ "currency": "USD",
+ "tier_multipliers": {"<provider>": {"batch": "0.5"}},
+ "models": [{"provider": "p", "model": "m", "aliases": ["m-2026-01-01"], "match_prefixes": ["m-"],
+             "service_tier": "default", "input": "3", "output": "15", "cache_read": "0.3",
+             "cache_write": {"5m": "3.75", "1h": "6"},
+             "long_context": {"threshold": 200000, "input": "6", "output": "22.5"},
+             "source_url": "<url>", "checked": "YYYY-MM-DD"}]}
+```
+
+Rates are USD per 1M tokens, decimal strings or numbers. `0` is a real price. A missing key means "no
+rate". The bundled snapshot is `data/pricing.json` (compiled in); provenance is in `pricing.lock`.
+
+### 5.2 Lookup
+
+1. Provider and model are lower-cased and trimmed. Names are tried as given, then the part after the last `/`.
+2. If the provider is unknown to the book, the model must be priced under exactly one provider.
+3. Exact `(provider, model, tier)` first, then the longest matching `match_prefixes` entry of that tier.
+   Otherwise the `default` entry times `tier_multipliers[provider][tier]`. No multiplier -> unpriced.
+4. Long context: when `uncached + cache_read + cache_write > threshold`, `long_context` rates override
+   the base rates they define.
+
+### 5.3 Cost
+
+`cost = (uncached*input + cache_read*cache_read + sum(write[ttl]*cache_write[ttl]) + output*output) * multiplier / 1e6`.
+A cache-write TTL without its own rate uses `cache_write.default`. Any token class with tokens > 0 and no
+rate makes the record UNPRICED (excluded from cost, listed with the reason). Never guess.
+
+## 6. Summary metrics
+
+`effective_cost` (MEASURED), `monthly_run_rate` (ESTIMATED, window scaled to 30 days),
+`cost_per_1k_requests`, `effective_cost_per_1m_tokens` (FOCUS-style), `cache_hit_ratio_pct`
+(cache_read / all input tokens), breakdowns by model+tier, feature and UTC day, `unpriced` list,
+`provider_reported` cross-check. Window: `analysis.window_days` if set; else ceil(span / 24h) when
+span >= 23 hours; else no projection (NOT_AVAILABLE).
+
+## 7. Waste ledger
+
+Only non-aggregate records. Categories are evaluated in this order; a record counted under
+retry_duplication is never counted under failed_calls.
+
+* **7.1 retry_duplication.** Chains: records sharing `idempotency_key` (any time gap), or, without a
+  key, sharing `(trace_id or "", input_hash, provider, model)` split where consecutive calls are more
+  than `retry_window_seconds` apart. A hash chain only counts if a call before the last failed
+  (error/timeout/rate_limited) or any call has `attempt > 1`. Waste = every call in the chain except the
+  last `ok` call (all calls if none succeeded). MEASURED for key or attempt chains, ESTIMATED for inferred
+  chains; `measured_part` carries the measured share. NOT_AVAILABLE if no record has a key or hash.
+* **7.2 failed_calls.** Token cost of error/timeout/rate_limited calls not already in 7.1. MEASURED.
+  NOT_AVAILABLE if no record has a known status. The note shows status coverage when partial.
+* **7.3 cache_opportunity.** Groups by `(provider, model, tier, prefix_hash)` of calls with zero cache
+  reads and `uncached >= cache_min_input_tokens`; groups need `cache_min_repeats` calls. For the repeat
+  calls (all but the first): range = [low, high] x their input cost, each capped at
+  tokens x (input - cache_read rate). Defaults 41%-80% (arXiv 2601.06007). ESTIMATED.
+* **7.4 output_bloat.** Per `(feature_tag, provider, model)` with >= `bloat_min_group` calls: output
+  tokens above the nearest-rank p95, priced at the output rate. ESTIMATED.
+* **7.5 agent_loops.** Calls after step `max_spans_per_trace` within a trace. ESTIMATED.
+
+`measured_total` = sum of `measured_part`. `measured_pct_of_cost` = measured_total / effective_cost.
+Monthly figures scale by 30 / window days. Ledger order: not-available last, then by high (or cost)
+descending, then id.
+
+## 8. Outcomes, comparison, finance
+
+* **Cost per successful outcome** = eval cost / passing cases. Eval cost, in order of preference: usage
+  records whose `trace_id` matches a case (`trace_join`, MEASURED if every trace matched and priced);
+  else the eval tool's own case costs (`eval_reported`, MEASURED); else all usage cost (`whole_run`,
+  ESTIMATED). Zero passes -> NOT_AVAILABLE.
+* **Comparison** (`--baseline base/report.json`): base vs head, read from the quantized (6 dp) report
+  values. `delta_monthly_cogs` = delta cost per success x `finance.monthly_successes`, else delta
+  cost per 1k requests x `finance.monthly_requests` / 1000 (ESTIMATED). `gross_margin_pts` =
+  -delta_monthly_cogs x 100 / `finance.monthly_revenue_usd` (ESTIMATED; negative = margin falls).
+* **Headline** = those three numbers. Without a baseline, delta and margin are NOT_AVAILABLE.
+* `ai_cogs_pct_of_revenue` = monthly run rate x 100 / monthly revenue (ESTIMATED).
+
+## 9. Reconciliation
+
+`--billing` files (aggregate) are compared per UTC day with request-level cost on overlapping days:
+gap % = (request-level - billed) x 100 / billed. Billed amount = `provider_reported_cost` if present, else
+priced tokens. Billing data is never used to infer retries or failures.
+
+## 10. Gates, verdict, exit codes
+
+Gates (config `[gates]`): `max_delta_monthly_usd`, `max_cost_per_success_increase_pct`, `max_waste_pct`,
+`fail_on_unpriced`. A configured gate that cannot be evaluated is SKIPPED. Verdict: FAIL if any gate
+fails; WARN if any gate SKIPPED or any record unpriced; else PASS. Exit codes: `0` PASS/WARN, `1` gate
+failed (and `verify` mismatch), `2` input/config/pricing error, `3` unpriced records with
+`fail_on_unpriced` (takes precedence over 1).
+
+## 11. PR comment (`report.md`)
+
+First line is the marker `<!-- cogsbeacon:v1 -->`. Then the verdict, the headline table, the top-5 waste
+ledger, a `<details>` block, and a footer with version, snapshot, report hash and the verify command. No
+sales copy. All input-derived text is escaped (`|`, `<`, `>`, backticks, brackets, `*`, `_`, `#`, `@`,
+backslash). Hard limit 60,000 characters: drop details first, then truncate.
+
+## 12. Determinism and verify
+
+Inputs are ordered by SHA-256, records by `(ts, input sha256, line)`. `report_sha256` = SHA-256 of the
+canonical JSON (sorted keys, no spaces, decimals as 6-dp strings) of the report without `integrity`.
+`verify` checks: (1) the recorded hash matches the body, (2) provided files match the recorded hashes,
+(3) the pricing snapshot and config hashes match, (4) the baseline matches, (5) a rebuild reproduces the
+hash. Paths are recorded as basenames only.
+
+## 13. Config (`.cogsbeacon.toml`, unknown keys are errors)
+
+```toml
+[analysis]
+retry_window_seconds = 120
+cache_min_input_tokens = 1024
+cache_min_repeats = 3
+cache_savings_low = 0.41
+cache_savings_high = 0.80
+bloat_min_group = 20
+max_spans_per_trace = 25
+# window_days = 7
+
+[finance]            # all optional; enables the finance lines
+# monthly_revenue_usd = 250000
+# monthly_successes = 400000
+# monthly_requests = 1200000
+
+[gates]              # all optional
+# max_delta_monthly_usd = 500
+# max_cost_per_success_increase_pct = 10
+# max_waste_pct = 5
+# fail_on_unpriced = false
+```
+
+## 14. What v0.1 does not measure
+
+* Retries or failures from billing/usage APIs (they are aggregates without request ids or status).
+* Latency cost, GPU/self-hosted inference, embeddings and image/audio pricing beyond token rates.
+* The OpenTelemetry GenAI conventions are "Development" stage and may be renamed; the `otel` adapter
+  keeps an alias table.

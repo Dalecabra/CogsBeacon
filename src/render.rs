@@ -1,0 +1,346 @@
+//! report.json -> report.md, the PR comment (docs/SPEC.md section 11). Deterministic, and every
+//! input-derived string is escaped so a hostile model name cannot inject links, HTML or mentions.
+
+use crate::jsonutil::dec;
+use rust_decimal::{Decimal, RoundingStrategy};
+use serde_json::Value;
+
+pub const MARKER: &str = "<!-- cogsbeacon:v1 -->";
+pub const LIMIT: usize = 60_000;
+const DASH: &str = "\u{2014}";
+static NULL: Value = Value::Null;
+
+fn get<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&NULL)
+}
+
+fn text_of(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Null => "None".to_string(),
+        other => other.to_string(),
+    }
+}
+
+pub fn esc(text: &str, limit: usize) -> String {
+    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let s = if collapsed.chars().count() > limit {
+        let mut t: String = collapsed.chars().take(limit.saturating_sub(1)).collect();
+        t.push('\u{2026}');
+        t
+    } else {
+        collapsed
+    };
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '|' => out.push_str("\\|"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '`' => out.push_str("\\`"),
+            '*' => out.push_str("\\*"),
+            '_' => out.push_str("\\_"),
+            '[' => out.push_str("\\["),
+            ']' => out.push_str("\\]"),
+            '#' => out.push_str("\\#"),
+            '@' => out.push_str("@\u{200b}"),
+            '\\' => out.push_str("\\\\"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn group_commas(int_part: &str) -> String {
+    let bytes: Vec<char> = int_part.chars().collect();
+    let mut out = String::new();
+    for (i, c) in bytes.iter().enumerate() {
+        if i > 0 && (bytes.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(*c);
+    }
+    out
+}
+
+fn fixed(d: Decimal, places: u32) -> String {
+    let mut a = d.abs();
+    a.rescale(places);
+    a.to_string()
+}
+
+pub fn commas(n: u64) -> String {
+    group_commas(&n.to_string())
+}
+
+pub fn money(v: &Value, signed: bool) -> String {
+    let Some(d) = dec(v) else { return DASH.to_string() };
+    let places = if d.abs() < Decimal::ONE { 4 } else { 2 };
+    let q = d.round_dp_with_strategy(places, RoundingStrategy::MidpointNearestEven);
+    let sign = if q < Decimal::ZERO {
+        "-"
+    } else if signed && q > Decimal::ZERO {
+        "+"
+    } else {
+        ""
+    };
+    let body = fixed(q, places);
+    let (int_part, frac) = body.split_once('.').unwrap_or((body.as_str(), ""));
+    format!("{sign}${}.{frac}", group_commas(int_part))
+}
+
+pub fn pct(v: &Value, signed: bool) -> String {
+    let Some(d) = dec(v) else { return DASH.to_string() };
+    let q = d.round_dp_with_strategy(1, RoundingStrategy::MidpointNearestEven);
+    let sign = if d < Decimal::ZERO {
+        "-"
+    } else if signed && q > Decimal::ZERO {
+        "+"
+    } else {
+        ""
+    };
+    format!("{sign}{}%", fixed(q, 1))
+}
+
+pub fn pts(v: &Value) -> String {
+    let Some(d) = dec(v) else { return DASH.to_string() };
+    let q = d.round_dp_with_strategy(2, RoundingStrategy::MidpointNearestEven);
+    let sign = if d < Decimal::ZERO {
+        "-"
+    } else if q > Decimal::ZERO {
+        "+"
+    } else {
+        ""
+    };
+    format!("{sign}{} pts", fixed(q, 2))
+}
+
+/// Gate limits and actuals: integers print without decimals, others without trailing zeros.
+pub fn num(v: &Value) -> String {
+    match dec(v) {
+        None if v.is_null() => DASH.to_string(),
+        None => esc(&text_of(v), 80),
+        Some(d) => d.normalize().to_string(),
+    }
+}
+
+fn label(node: &Value) -> &'static str {
+    match node.get("label").and_then(Value::as_str) {
+        Some("MEASURED") => "Measured",
+        Some("ESTIMATED") => "Estimated",
+        _ => "Not available",
+    }
+}
+
+fn why(node: &Value) -> String {
+    let note = node.get("note").and_then(Value::as_str).unwrap_or("");
+    if !note.is_empty() && label(node) == "Not available" {
+        format!(" {DASH} {}", esc(note, 140))
+    } else {
+        String::new()
+    }
+}
+
+fn headline(rep: &Value) -> Vec<String> {
+    let h = get(rep, "headline");
+    let (cps, dm, gm) = (get(h, "cost_per_success"), get(h, "delta_monthly_cogs"), get(h, "gross_margin_pts"));
+    let monthly = if get(dm, "value").is_null() { DASH.to_string() } else { format!("{}/mo", money(get(dm, "value"), true)) };
+    vec![
+        "| Metric | Base | This PR | Change | Evidence |".to_string(),
+        "|---|---|---|---|---|".to_string(),
+        format!(
+            "| Cost per successful outcome | {} | {} | {} | {}{} |",
+            money(get(cps, "base"), false),
+            money(get(cps, "head"), false),
+            pct(get(cps, "delta_pct"), true),
+            label(cps),
+            why(cps)
+        ),
+        format!("| Projected monthly AI COGS | | | {monthly} | {}{} |", label(dm), why(dm)),
+        format!("| Gross-margin impact | | | {} | {}{} |", pts(get(gm, "value")), label(gm), why(gm)),
+    ]
+}
+
+fn items(rep: &Value) -> Vec<Value> {
+    get(get(rep, "waste"), "items").as_array().cloned().unwrap_or_default()
+}
+
+fn waste_table(rep: &Value) -> Vec<String> {
+    let mut lines = vec![
+        "| Finding | In window | Per month | Calls | Evidence | Fix |".to_string(),
+        "|---|---|---|---|---|---|".to_string(),
+    ];
+    for it in items(rep).iter().take(5) {
+        let title = esc(&text_of(get(it, "title")), 80);
+        if get(it, "label").as_str() == Some("NOT_AVAILABLE") {
+            lines.push(format!("| {title} | {DASH} | {DASH} | {DASH} | Not available | {} |", esc(&text_of(get(it, "note")), 140)));
+            continue;
+        }
+        let m = get(it, "monthly");
+        let (window, month) = if !get(it, "low").is_null() {
+            let month = if m.is_object() {
+                format!("{}\u{2013}{}", money(get(m, "low"), false), money(get(m, "high"), false))
+            } else {
+                DASH.to_string()
+            };
+            (format!("{}\u{2013}{}", money(get(it, "low"), false), money(get(it, "high"), false)), month)
+        } else {
+            let month = if m.is_object() { money(get(m, "value"), false) } else { DASH.to_string() };
+            (money(get(it, "cost"), false), month)
+        };
+        let ev = match get(it, "label").as_str() {
+            Some("MEASURED") => "Measured",
+            Some("ESTIMATED") => "Estimated",
+            _ => "Not available",
+        };
+        let calls = get(it, "calls").as_u64().unwrap_or(0);
+        lines.push(format!("| {title} | {window} | {month} | {calls} | {ev} | {} |", esc(&text_of(get(it, "fix")), 140)));
+    }
+    lines
+}
+
+fn details(rep: &Value) -> Vec<String> {
+    let s = get(rep, "summary");
+    let mut out = vec!["<details><summary>Breakdown, assumptions and inputs</summary>".to_string(), String::new()];
+    out.push("| Summary | Value | Evidence |".to_string());
+    out.push("|---|---|---|".to_string());
+    let rows: [(&str, &str, bool); 5] = [
+        ("effective_cost", "Total cost (window)", true),
+        ("monthly_run_rate", "Monthly run rate", true),
+        ("cost_per_1k_requests", "Cost per 1k requests", true),
+        ("effective_cost_per_1m_tokens", "Effective cost per 1M tokens", true),
+        ("cache_hit_ratio_pct", "Cache hit ratio", false),
+    ];
+    for (key, title, is_money) in rows {
+        let node = get(s, key);
+        let value = if is_money { money(get(node, "value"), false) } else { pct(get(node, "value"), false) };
+        out.push(format!("| {title} | {value} | {}{} |", label(node), why(node)));
+    }
+    out.push(format!("| Requests | {} | Measured |", commas(get(s, "requests").as_u64().unwrap_or(0))));
+    let o = get(rep, "outcomes");
+    if !get(o, "cases").is_null() {
+        out.push(format!(
+            "| Eval pass rate | {} ({}/{}) | Measured |",
+            pct(get(o, "pass_rate_pct"), false),
+            get(o, "passed"),
+            get(o, "cases")
+        ));
+    }
+    let rec = get(rep, "reconciliation");
+    out.push(format!("| Gap vs billed cost | {} | {}{} |", pct(get(rec, "value"), true), label(rec), why(rec)));
+    let fin = get(get(rep, "finance"), "ai_cogs_pct_of_revenue");
+    out.push(format!("| AI COGS as % of revenue | {} | {}{} |", pct(get(fin, "value"), false), label(fin), why(fin)));
+    out.push(String::new());
+    out.push("| Model | Tier | Cost | Share | Requests |".to_string());
+    out.push("|---|---|---|---|---|".to_string());
+    for row in get(s, "by_model").as_array().into_iter().flatten().take(10) {
+        let key: Vec<String> = get(row, "key").as_array().into_iter().flatten().map(text_of).collect();
+        let (prov, model, tier) = (&key[0], &key[1], &key[2]);
+        let name = if prov.is_empty() { model.clone() } else { format!("{prov}/{model}") };
+        out.push(format!(
+            "| {} | {} | {} | {} | {} |",
+            esc(&name, 80),
+            esc(tier, 80),
+            money(get(row, "effective_cost"), false),
+            pct(get(row, "share_pct"), false),
+            commas(get(row, "requests").as_u64().unwrap_or(0))
+        ));
+    }
+    let unpriced = get(s, "unpriced").as_array().cloned().unwrap_or_default();
+    if !unpriced.is_empty() {
+        out.push(String::new());
+        out.push(format!("**Unpriced:** {} record(s) excluded from cost.", commas(get(s, "unpriced_records").as_u64().unwrap_or(0))));
+        out.push(String::new());
+        for u in unpriced.iter().take(10) {
+            let name = esc(&format!("{}/{}", text_of(get(u, "provider")), text_of(get(u, "model"))), 80);
+            out.push(format!(
+                "- {name} ({}): {}, {} record(s)",
+                esc(&text_of(get(u, "service_tier")), 80),
+                esc(&text_of(get(u, "reason")), 120),
+                commas(get(u, "records").as_u64().unwrap_or(0))
+            ));
+        }
+    }
+    out.push(String::new());
+    out.push("**Assumptions**".to_string());
+    out.push(String::new());
+    for it in items(rep) {
+        let assumption = text_of(get(&it, "assumption"));
+        let text = if assumption.is_empty() || assumption == "None" { text_of(get(&it, "note")) } else { assumption };
+        if !text.is_empty() && text != "None" {
+            out.push(format!("- {}: {}", esc(&text_of(get(&it, "title")), 80), esc(&text, 240)));
+        }
+    }
+    let note = text_of(get(o, "note"));
+    if !get(o, "note").is_null() && !note.is_empty() {
+        let method = if get(o, "method").is_null() { String::new() } else { text_of(get(o, "method")) };
+        out.push(format!("- Cost per successful outcome ({}): {}", esc(&method, 80), esc(&note, 240)));
+    }
+    let gates = get(get(rep, "gates"), "results").as_array().cloned().unwrap_or_default();
+    if !gates.is_empty() {
+        out.push(String::new());
+        out.push("| Gate | Limit | Actual | Result |".to_string());
+        out.push("|---|---|---|---|".to_string());
+        for r in &gates {
+            let actual = if get(r, "actual").is_null() { DASH.to_string() } else { num(get(r, "actual")) };
+            out.push(format!(
+                "| {} | {} | {actual} | {} |",
+                esc(&text_of(get(r, "gate")), 80),
+                num(get(r, "limit")),
+                text_of(get(r, "status"))
+            ));
+        }
+    }
+    out.push(String::new());
+    out.push("</details>".to_string());
+    out
+}
+
+fn footer(rep: &Value) -> Vec<String> {
+    let p = get(get(rep, "provenance"), "pricing");
+    let digest: String = get(get(rep, "integrity"), "report_sha256").as_str().unwrap_or("").chars().take(12).collect();
+    vec![
+        String::new(),
+        format!(
+            "<sub>cogsbeacon {} \u{b7} prices {} ({}) \u{b7} report {digest} \u{b7} recompute with <code>cogsbeacon verify report.json</code> and the same inputs \u{b7} no data left your runner</sub>",
+            esc(&text_of(get(get(rep, "tool"), "version")), 80),
+            esc(&text_of(get(p, "snapshot_id")), 80),
+            esc(&text_of(get(p, "fetched")), 80)
+        ),
+    ]
+}
+
+pub fn render(rep: &Value) -> String {
+    let verdict = text_of(get(get(rep, "gates"), "verdict"));
+    let mut head = vec![MARKER.to_string(), format!("### cogsbeacon \u{b7} {verdict}"), String::new()];
+    head.extend(headline(rep));
+    head.push(String::new());
+    head.push("**Waste ledger** (measured waste and estimated opportunities are never added together)".to_string());
+    head.push(String::new());
+    head.extend(waste_table(rep));
+    let w = get(rep, "waste");
+    head.push(String::new());
+    head.push(format!(
+        "Measured waste: {} ({} of cost).",
+        money(get(w, "measured_total"), false),
+        pct(get(w, "measured_pct_of_cost"), false)
+    ));
+    head.push(String::new());
+    let mut full = head.clone();
+    full.extend(details(rep));
+    full.extend(footer(rep));
+    let full = full.join("\n") + "\n";
+    if full.chars().count() <= LIMIT {
+        return full;
+    }
+    let mut short = head;
+    short.push("_Details truncated; see the job summary or the report artifact._".to_string());
+    short.extend(footer(rep));
+    let short = short.join("\n") + "\n";
+    if short.chars().count() <= LIMIT {
+        return short;
+    }
+    let mut cut: String = short.chars().take(LIMIT - 80).collect();
+    cut.push_str("\n\n_Truncated._\n");
+    cut
+}

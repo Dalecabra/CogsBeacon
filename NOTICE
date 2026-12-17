@@ -1,0 +1,11 @@
+CogsBeacon
+Copyright 2026 Dalecabra
+
+This product includes software developed by Dalecabra (https://github.com/dalecabra/cogsbeacon).
+
+The bundled pricing snapshot (data/pricing.json) is derived from pydantic/genai-prices, which is
+distributed under the MIT License. The upstream license text and copyright line are reproduced in
+THIRD_PARTY_LICENSES.md. Third-party Rust crates keep their own licenses, listed in the same file.
+
+"CogsBeacon" is a name used by Dalecabra for this project. The Apache License 2.0 does not grant
+permission to use the name except to describe the origin of the work.

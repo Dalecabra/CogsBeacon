@@ -1,0 +1,10 @@
+{
+  "schema": "cogsbeacon/pricing@1",
+  "snapshot": {
+    "id": "placeholder-empty",
+    "source": "none: task H3 replaces this file",
+    "fetched": "1970-01-01"
+  },
+  "currency": "USD",
+  "models": []
+}

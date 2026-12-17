@@ -1,0 +1,80 @@
+# API for adapter and reader authors
+
+Read this instead of the core source. Import only from `crate::model`, `crate::error` and
+`crate::adapters::base` (adapters) or `crate::evals::base` (eval readers).
+
+## Types
+
+```rust
+// crate::model
+pub struct Record {            // build with Record::new(ts_micros, model) then set fields
+    pub ts: i64,               // UTC microseconds since epoch
+    pub provider: String,      // lower-case, "" if unknown
+    pub model: String,
+    pub uncached_input_tokens: u64, pub cache_read_tokens: u64,
+    pub cache_write_tokens: Vec<(String, u64)>,   // sorted (ttl, tokens), no zeros; use cache_writes()
+    pub output_tokens: u64, pub reasoning_tokens: u64,   // reasoning is INSIDE output
+    pub service_tier: String,  // "default" unless the source says otherwise
+    pub status: Status,        // Ok | Error | Timeout | RateLimited | Unknown
+    pub request_count: u64,    // 1 per call; the bucket count for aggregates
+    pub aggregate: bool,
+    pub trace_id: Option<String>, pub span_id: Option<String>, pub attempt: Option<u64>,
+    pub idempotency_key: Option<String>, pub input_hash: Option<String>, pub prefix_hash: Option<String>,
+    pub error_type: Option<String>, pub latency_ms: Option<u64>,
+    pub feature_tag: Option<String>, pub region: Option<String>,
+    pub provider_reported_cost: Option<Decimal>,   // cross-check only
+    pub source: String,        // adapter name
+    pub line: usize,           // 1-based record position in the file
+}
+pub struct EvalCase { pub case_id: String, pub passed: bool, pub trace_id: Option<String>, pub cost: Option<Decimal>, pub source: String }
+// crate::error
+pub enum Error { Input, Adapter{source,line,message}, Pricing, Config, Lookup }   // Error::adapter(src, line, msg)
+pub type Result<T> = std::result::Result<T, Error>;
+```
+
+## Adapter trait (`crate::adapters::base::Adapter`)
+
+```rust
+pub struct LitellmAdapter;
+pub static ADAPTER: LitellmAdapter = LitellmAdapter;
+impl Adapter for LitellmAdapter {
+    fn name(&self) -> &'static str { "litellm" }          // registry key and Record.source
+    fn request_level(&self) -> bool { true }              // false for aggregate billing exports
+    fn description(&self) -> &'static str { "LiteLLM proxy SpendLogs export (CSV or JSON)" }
+    // `built()` defaults to true; delete the `built` override from the stub when you replace it.
+    fn sniff(&self, path: &Path, head: &str) -> bool { /* first 4,096 chars; cheap, no full parse */ }
+    fn parse(&self, path: &Path) -> Result<Vec<Record>> { /* raise Error::adapter on bad input */ }
+}
+```
+
+Every planned adapter is already registered in `src/adapters/mod.rs` as a stub (`built() == false`).
+You replace your stub file wholesale; you never edit `mod.rs`. Eval readers work the same way in
+`src/evals/` (`pub static READER`, trait `EvalReader`).
+
+## Helpers (`crate::adapters::base`)
+
+| Function | Use |
+|---|---|
+| `Error::adapter(src, line, msg)` | Any invalid input. Always include the line. |
+| `parse_ts(Option<&Value>, src, line) -> Result<i64>` | ISO-8601 or epoch s/ms/us/ns, numbers or numeric strings. |
+| `to_int(Option<&Value>, field, src, line, default)`, `to_opt_int` | Non-negative ints; rejects bools, negatives, fractions. |
+| `to_decimal(...)`, `to_opt_str(Option<&Value>)` | Optional decimal / trimmed string (max 200 chars). |
+| `normalize_status(Option<&Value>) -> Status` | Generic map (ok/2xx, timeout/408/504, 429/throttled, error/4xx/5xx). Map source-specific values first. |
+| `uncached_from_inclusive(total, read, write, src, line)` | Use whenever the source input count includes cached tokens. |
+| `cache_writes(Option<&Value>, src, line)` | int or {ttl: n} -> sorted vec without zeros. |
+| `text_hashes(&str) -> (input_hash, prefix_hash)` | Hash, keep the hashes, drop the text. |
+| `each_json(path, src, \|line, Value\| ...)` | Calls you for each record of a JSON array, one document, or JSONL. |
+| `first_json_line(head) -> Option<Value>` | For `sniff` on JSONL-like formats. |
+| `record_to_value(&Record) -> Value` | Stable form used by `expected.jsonl`. |
+| `read_head(path)` | First 4,096 chars (used by detection). |
+
+`crate::evals::base::to_bool(&Value, field, src, line)` parses pass/fail values.
+
+## Rules
+
+* Never store request or response text anywhere, including error messages.
+* CSV adapters: add the `csv` crate with `cargo add csv` (the only allowed new runtime dependency, and
+  only if no adapter can do without it); line numbers are data rows starting at 2.
+* Keep each adapter at or below 220 non-blank, non-comment lines (`scripts/check.sh` enforces it).
+* `sniff` must not claim another adapter's fixture (the contract test checks every pair).
+* No `unwrap()` or `expect()` on input-derived data; return `Error::adapter`.

@@ -1,0 +1,3 @@
+{"schema": "cogsbeacon/record@1"}
+{"ts": "2026-02-01T12:00:00+01:00", "provider": "OpenAI", "model": "gpt-x", "input_tokens": 1500, "cache_read_tokens": 1000, "output_tokens": 120, "reasoning_tokens": 40, "status": "ok", "trace_id": "tr-1", "feature_tag": "chat", "input_text": "System: CB-SECRET-MARKER be helpful"}
+{"ts": 1769950800, "provider": "anthropic", "model": "claude-x", "uncached_input_tokens": 300, "cache_read_tokens": 0, "cache_write_tokens": {"1h": 700}, "output_tokens": 50, "status": "429", "attempt": 1, "idempotency_key": "op-9", "service_tier": "standard", "latency_ms": 812, "cost": "0.0042"}

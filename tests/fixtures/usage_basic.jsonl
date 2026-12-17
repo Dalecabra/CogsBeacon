@@ -1,0 +1,12 @@
+{"error_type": "overloaded", "feature_tag": "chat", "idempotency_key": "k1", "input_tokens": 1000, "model": "acme-large", "output_tokens": 0, "provider": "acme", "status": "error", "trace_id": "t1", "ts": "2026-01-05T10:00:00Z"}
+{"feature_tag": "chat", "idempotency_key": "k1", "input_tokens": 1000, "model": "acme-large", "output_tokens": 200, "provider": "acme", "status": "ok", "trace_id": "t1", "ts": "2026-01-05T10:00:05Z"}
+{"feature_tag": "search", "input_hash": "h-same", "input_tokens": 2000, "model": "acme-small", "output_tokens": 500, "provider": "acme", "status": "timeout", "trace_id": "t2", "ts": "2026-01-05T11:00:00Z"}
+{"feature_tag": "search", "input_hash": "h-same", "input_tokens": 2000, "model": "acme-small", "output_tokens": 500, "provider": "acme", "status": "ok", "trace_id": "t2", "ts": "2026-01-05T11:00:30Z"}
+{"error_type": "bad_json", "feature_tag": "extract", "input_tokens": 4000, "model": "acme-large", "output_tokens": 100, "provider": "acme", "status": "error", "trace_id": "t3", "ts": "2026-01-06T09:00:00Z"}
+{"feature_tag": "support", "input_tokens": 5000, "model": "acme-large", "output_tokens": 100, "prefix_hash": "pref-A", "provider": "acme", "status": "ok", "trace_id": "c0", "ts": "2026-01-07T08:00:00Z"}
+{"feature_tag": "support", "input_tokens": 5000, "model": "acme-large", "output_tokens": 100, "prefix_hash": "pref-A", "provider": "acme", "status": "ok", "trace_id": "c1", "ts": "2026-01-07T08:01:00Z"}
+{"feature_tag": "support", "input_tokens": 5000, "model": "acme-large", "output_tokens": 100, "prefix_hash": "pref-A", "provider": "acme", "status": "ok", "trace_id": "c2", "ts": "2026-01-07T08:02:00Z"}
+{"feature_tag": "support", "input_tokens": 5000, "model": "acme-large", "output_tokens": 100, "prefix_hash": "pref-A", "provider": "acme", "status": "ok", "trace_id": "c3", "ts": "2026-01-07T08:03:00Z"}
+{"cache_read_tokens": 8000, "cache_write_tokens": {"5m": 1000}, "feature_tag": "support", "input_tokens": 10000, "model": "acme-large", "output_tokens": 300, "provider": "acme", "status": "ok", "trace_id": "t5", "ts": "2026-01-08T08:00:00Z"}
+{"input_tokens": 100, "model": "mystery-1", "output_tokens": 10, "provider": "initech", "status": "ok", "ts": "2026-01-09T08:00:00Z"}
+{"input_text": "hello secret prompt text", "input_tokens": 100, "model": "globex-free", "output_tokens": 10, "provider": "globex", "status": "ok", "ts": "2026-01-11T23:59:00Z"}

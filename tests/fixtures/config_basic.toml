@@ -1,0 +1,10 @@
+[analysis]
+cache_min_repeats = 3
+
+[finance]
+monthly_revenue_usd = 50000
+monthly_successes = 100000
+
+[gates]
+max_waste_pct = 50
+max_cost_per_success_increase_pct = 10
