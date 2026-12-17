@@ -80,7 +80,7 @@ cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/e
 ```
 
 This prints one summary line and writes `.cogsbeacon/report.json` and `.cogsbeacon/report.md` (verdict PASS: no
-baseline, so comparison gates are not configured in the default settings). Measured on 2026-12-17 on an Apple M4:
+gates are configured in the default settings). Measured on 2026-12-17 on an Apple M4:
 13.75 s for `cargo install --path . --locked` with an empty target directory, 0.73 s for the report.
 
 Add the demo's finance settings and the base-branch report as a baseline:
@@ -384,8 +384,8 @@ See [.cogsbeacon.toml.example](.cogsbeacon.toml.example) and [docs/SPEC.md](docs
 
 ## License and name
 
-Apache-2.0 (see [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)). Name and
-trademarks: the Apache license does not grant rights to the CogsBeacon name; forks must rename. See
+Apache-2.0 (see [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)).
+**Name and trademarks:** the Apache license does not grant rights to the CogsBeacon name; forks must rename. See
 [docs/NAME_CLEARANCE.md](docs/NAME_CLEARANCE.md).
 
 ## Production help
