@@ -59,7 +59,7 @@ Controls in this repository:
 - Verified reports prove internal consistency with the supplied inputs and hashes, not that the
   inputs are true, complete, or priced at current provider rates.
 - The bundled snapshot includes stale unconditional rates for 238 of 2,293 imported models; see
-  `PRICING_SKIPPED.md` and `docs/sources/H3.md`. This can misstate cost without being a security
+  `docs/dev/PRICING_SKIPPED.md` and `docs/sources/H3.md`. This can misstate cost without being a security
   breach.
 - The `workflow_run` path depends on GitHub's event and artifact delivery. A pull request whose
   head SHA changes before the comment job runs is skipped rather than commented with stale data.

@@ -25,7 +25,7 @@ setup") the lead pushed `main`, applied repository settings and ran the scratch-
 | 14 | zizmor + actionlint clean; all actions SHA-pinned; no pull_request_target; `cargo deny check` clean | `~/.local/bin/zizmor .` (1.33.1) → "No findings to report. Good job! (1 ignored, 14 suppressed)", exit 0; `~/go/bin/actionlint .github/workflows/*.yml examples/workflows/*.yml` (1.7.12) → exit 0; `cargo deny check` (0.21.0) → advisories ok, bans ok, licenses ok, sources ok; pin scan → 0 unpinned, 0 pull_request_target. |
 | 15 | E2E in a scratch repo: comment posted; second push updates the same comment; fork PR posts safely | Scratch repo https://github.com/Dalecabra/cogsbeacon-e2e: PR #1 same-repo → producer run 50118945490 + comment run 50119124421 success, bot comment 7815332483; second push → runs 50119401919 + 50119465175, still 1 comment, same id 7815332483 updated in place (17:53:19 → 17:54:49); fork PR #2 from kakashi3lite/cogsbeacon-e2e:fork-e2e → producer 50119925479 success, comment 50120041006 success, comment 7815468365; comment job steps only download-artifact + validate, no checkout. |
 | 16 | Quickstart timed <= 3 min from a clean dir | Clean CARGO_TARGET_DIR: `cargo install --path . --locked` 15.04 s + `cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl` 0.32 s = 15.36 s (≤ 180 s), exit 0 (H6 measured 14.48 s). |
-| 17 | COMPETITORS.md current; README claims match it | README-vs-COMPETITORS python3 table check → 12/12 rows identical, 0 mismatches; 27/27 relative README links resolve; COMPETITORS.md checked 2026-12-17 over 12 repositories. |
+| 17 | docs/dev/COMPETITORS.md current; README claims match it | README-vs-COMPETITORS python3 table check → 12/12 rows identical, 0 mismatches; 27/27 relative README links resolve; docs/dev/COMPETITORS.md checked 2026-12-17 over 12 repositories. |
 | 18 | Name clearance recorded; owner trademark search noted as owner action | docs/NAME_CLEARANCE.md records the checks and similar name CogBeacon, and says "the owner should run a USPTO/CIPO trademark search before wide promotion"; the own public repo HTTP 200 finding is recorded. |
 | 19 | LICENSE verbatim; NOTICE, THIRD_PARTY_LICENSES, SPDX headers, DCO docs present | `cmp LICENSE` with https://www.apache.org/licenses/LICENSE-2.0.txt → identical, 11,358 bytes, sha256 cfc7749b…; SPDX first line 50/50 .rs files; NOTICE and THIRD_PARTY_LICENSES.md present; CONTRIBUTING.md § Developer Certificate of Origin. |
 | 20 | Owner settings documented (immutable releases, release environment, crates.io trusted publisher, branch protection) | Documented in .harness/notes/H4.md line 9 and THREAT_MODEL.md line 27, repeated in .harness/notes/LEAD.md. Applied 2026-12-17: immutable releases already enabled; environment `release` (reviewer kakashi3lite, prevent_self_review=true, branch policies main + v*); branch protection main (6 CI legs + "lint and supply chain", strict, CODEOWNERS review + 1 approval, admin bypass); sha_pinning_required; Dependabot alerts + fixes. NOT applied: org "Allow GitHub Actions to create and approve pull requests" (409 org policy) and crates.io trusted publisher (owner). |
@@ -52,13 +52,13 @@ Owner-only remaining actions (not evidence gaps; detail in .harness/notes/LEAD.m
   error/status field and does not say failed invocations are logged. Not read; Bedrock records keep
   status `unknown`; status-based waste from Bedrock is NOT_AVAILABLE (also in README).
 - **H0-C36 — mizcausevic-dev/llm-cost-rollup-action**: `gh api repos/…` returned HTTP 404 on
-  2026-12-17 and only a third-party index describes it. Not assessed (`—` in COMPETITORS.md), not
+  2026-12-17 and only a third-party index describes it. Not assessed (`—` in docs/dev/COMPETITORS.md), not
   used in any claim.
 - **Pricing known limitation (decided, not a guessed fact)** — H3: 238 of 2,293 imported models
   carry an unconditional rate that a later `start_date` conditional already supersedes at the
   snapshot date (e.g. openai/gpt-5.6-luna imports $1/$6, provider page $0.20/$1.20). Kept by the
-  literal H3 card rule (lead decision 2026-12-17; do not date-resolve); list in PRICING_SKIPPED.md
-  and docs/sources/H3.md Findings. 44 LiteLLM cross-check rows differ by >1% (PRICING_DIFFS.md).
+  literal H3 card rule (lead decision 2026-12-17; do not date-resolve); list in docs/dev/PRICING_SKIPPED.md
+  and docs/sources/H3.md Findings. 44 LiteLLM cross-check rows differ by >1% (docs/dev/PRICING_DIFFS.md).
 - **H0 repository finding — owner confirmation**: public `Dalecabra/CogsBeacon` exists (HTTP 200,
   created 2026-12-17T15:35:38Z, 0 stars, license null). H0 treated it as the owner's own repo, not
   a third-party clash; no rename was done. Owner to confirm it is intentionally public. `gh auth

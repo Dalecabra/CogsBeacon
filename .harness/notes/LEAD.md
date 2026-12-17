@@ -11,7 +11,7 @@ CORE-CHANGE requests go here (newest first).
 
 ## SPEC-CHANGE F1 (2026-12-18): conditional prices resolved at the snapshot date + freshness note
 
-- SPEC 5.1: in a `prices[]` list, entries with `constraint.start_date` are resolved at the snapshot's `fetched` date — the active entry with the latest `start_date <= fetched` replaces the unconditional entry. A tie at the latest date, an unknown constraint form, or no unique active/unconditional entry omits the model (unpriced; listed with the reason in PRICING_SKIPPED.md). Time-of-day constraints (`start_time`/`end_time`) are not date-resolvable and stay listed as ignored (they do not replace the unconditional entry).
+- SPEC 5.1: in a `prices[]` list, entries with `constraint.start_date` are resolved at the snapshot's `fetched` date — the active entry with the latest `start_date <= fetched` replaces the unconditional entry. A tie at the latest date, an unknown constraint form, or no unique active/unconditional entry omits the model (unpriced; listed with the reason in docs/dev/PRICING_SKIPPED.md). Time-of-day constraints (`start_time`/`end_time`) are not date-resolvable and stay listed as ignored (they do not replace the unconditional entry).
 - SPEC 5.1: when the newest usage record's UTC date is more than 45 days after `snapshot.fetched`, the report details carry the deterministic sentence `prices were fetched N days before the newest usage` (N = UTC date difference in whole days; dates from data only, never a clock). Not a gate; no output change when N <= 45.
 
 ## GitHub setup follow-up (lead, 2026-12-17, after owner said "get it properly setup")
@@ -26,7 +26,7 @@ CORE-CHANGE requests go here (newest first).
 - E2E (#15) DONE on scratch repo https://github.com/Dalecabra/cogsbeacon-e2e (public, created for this test; workflows pinned to `dalecabra/cogsbeacon@8e80a3c…`):
   - Same-repo PR #1 (https://github.com/Dalecabra/cogsbeacon-e2e/pull/1): push 1 producer run 50118945490 success + comment run 50119124421 success → one github-actions bot comment id 7815332483 starting `<!-- cogsbeacon:v1 -->` (3,061 chars). Second push: producer 50119401919 + comment 50119465175 → still exactly one marker comment, same id 7815332483, updated_at 17:53:19 → 17:54:49; log "updated sticky comment 7815332483 on PR #1".
   - Fork PR #2 (https://github.com/Dalecabra/cogsbeacon-e2e/pull/2; head repo kakashi3lite/cogsbeacon-e2e, branch fork-e2e): producer run 50119925479 success from the fork, comment run 50120041006 success → bot comment id 7815468365. The comment job ran only "Download the report artifact" + "Validate the artifact and upsert the sticky comment"; the workflow has no checkout step (only actions/download-artifact).
-- After this follow-up, .harness/notes/LEAD.md and RELEASE_CHECKLIST.md updates were committed and pushed (a0ab44d); its main CI run 50120318942 is success, CodeQL and Scorecard success too. The checklist #2 evidence cites the earlier 8e80a3c CI run 50112862686, also success.
+- After this follow-up, .harness/notes/LEAD.md and docs/dev/RELEASE_CHECKLIST.md updates were committed and pushed (a0ab44d); its main CI run 50120318942 is success, CodeQL and Scorecard success too. The checklist #2 evidence cites the earlier 8e80a3c CI run 50112862686, also success.
 
 ## CORE-CHANGE H7-CI (2026-12-17) — approved and applied by lead
 
@@ -40,20 +40,20 @@ CORE-CHANGE requests go here (newest first).
 - CORE-CHANGE requests: none were filed during the run. No core change was applied in H7; the
   golden files are unchanged since the L0 review (`git diff --stat 0fd101c HEAD -- tests/golden` is
   empty), so CHANGELOG needs no golden entry. No SPEC-CHANGE.
-- Checklist: 18 of 20 lines have evidence in `RELEASE_CHECKLIST.md`; #2 (CI matrix green) and #15
+- Checklist: 18 of 20 lines have evidence in `docs/dev/RELEASE_CHECKLIST.md`; #2 (CI matrix green) and #15
   (E2E on GitHub) are "Waiting for owner" because pushing is a hard stop for the lead. The 20
   requirement is documented but the settings themselves are still for the owner to enable.
   (Superseded by the GitHub setup follow-up above: #2 and #15 are now DONE and most settings are applied.)
 - Decisions carried through: H3 stale conditional prices — keep the literal card rule (take the
   unconditional `prices` entry; do not date-resolve). 238 of 2,293 imported models have a later
-  `start_date` entry already active at the snapshot date; list in `PRICING_SKIPPED.md`, sources in
+  `start_date` entry already active at the snapshot date; list in `docs/dev/PRICING_SKIPPED.md`, sources in
   `docs/sources/H3.md` Findings. H0: `gh api repos/dalecabra/cogsbeacon` returned HTTP 200 — the
   public repo exists in the project's own org, created 2026-12-17T15:35:38Z, 0 stars, license
   null, description matches the product; treated as the owner's own repo, not a third-party clash,
   so no rename and H6 proceeded. Owner to confirm it is intentionally public. `gh auth status`
   reported the default token invalid, so H0's API reads were unauthenticated. At H7
   `git ls-remote https://github.com/Dalecabra/CogsBeacon.git` returned no refs (empty repo).
-- UNCONFIRMED: see `RELEASE_CHECKLIST.md` — S-H2a-20 (Bedrock failed calls / error fields; status
+- UNCONFIRMED: see `docs/dev/RELEASE_CHECKLIST.md` — S-H2a-20 (Bedrock failed calls / error fields; status
   stays `unknown`) and H0-C36 (mizcausevic-dev/llm-cost-rollup-action repo 404, only a third-party
   index describes it; not assessed).
 - `git log --oneline | head -40` = 12 commits, L0 → H0 → H2a → H2c → H2b → H3 → H5 → H4 → H6 x2;
@@ -114,7 +114,7 @@ and `examples/demo/evals-head.jsonl`.
    by `run-id`, validates schema/marker/size/head-SHA, then posts the comment; the writer never
    checks out PR code (no `checkout` step in `cogsbeacon-comment.yml`). Confirm the marker comment
    appears on the fork PR and the comment-job log only runs the validation script.
-5. Record the three run URLs, the PR/comment ids and the fork PR URL in RELEASE_CHECKLIST.md #15,
+5. Record the three run URLs, the PR/comment ids and the fork PR URL in docs/dev/RELEASE_CHECKLIST.md #15,
    and only then mark #15 done. (Tests 1-3 need no second account; step 4 does.)
 
 ### H7 evidence notes
@@ -122,7 +122,7 @@ and `examples/demo/evals-head.jsonl`.
 - Field coverage (#7): a python3 scan of the six external adapters' `.get("key")` literals against
   `docs/sources/H2a/H2b/H2c` found 91 keys, 0 missing; S-row counts are 21 / 52 / 57.
 - README-vs-COMPETITORS (#17): a python3 parse of the README comparison table and the
-  `COMPETITORS.md` matrix mapped the six shared columns for all 12 tools: 12/12 identical; all 27
+  `docs/dev/COMPETITORS.md` matrix mapped the six shared columns for all 12 tools: 12/12 identical; all 27
   relative README links resolve.
 - Evidence was collected on the working tree at 2026-12-17 with rustc 1.100.1 / cargo 1.100.1,
   Apple M4, macOS 27.3. `make check` was re-run last and is all green (fmt, clippy, test, deny,

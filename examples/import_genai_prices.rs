@@ -18,7 +18,7 @@ const REPO_URL: &str = "https://github.com/pydantic/genai-prices";
 const DATA_PATH: &str = "prices/new_data/v3/data.json";
 const OUT_PATH: &str = "data/pricing.json";
 const LOCK_PATH: &str = "pricing.lock";
-const SKIPPED_PATH: &str = "PRICING_SKIPPED.md";
+const SKIPPED_PATH: &str = "docs/dev/PRICING_SKIPPED.md";
 
 fn main() {
     if let Err(e) = run() {
@@ -755,7 +755,12 @@ fn convert(data: &Value, sha: &str, fetched: &str) -> Result<Imported, String> {
 }
 
 fn md_cell(s: &str) -> String {
-    s.replace('|', "\\|").replace(['\n', '\r'], " ").replace('`', "'")
+    s.replace('|', "\\|")
+        .replace(['\n', '\r'], " ")
+        .replace('`', "'")
+        .replace(']', "\\]")
+        .replace('[', "\\[")
+        .replace("](", "]\\(")
 }
 
 fn push_section(out: &mut String, title: &str, headers: &[&str], rows: &[(String, String, String)]) {

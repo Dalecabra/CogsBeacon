@@ -5,6 +5,15 @@ usage logs you already have, joins them with your eval results, and comments thr
 successful outcome, projected monthly AI COGS change, and gross-margin impact. Every number is labeled Measured,
 Estimated or Not available.
 
+## Status and known limits
+
+CogsBeacon is alpha software at v0.1.0. These limits are part of the evidence contract, not footnotes:
+
+- **Request-level logs are required for the waste ledger.** Billing and usage APIs are aggregate: they count toward cost totals and billing reconciliation only; retry and failed-call waste from them is NOT_AVAILABLE.
+- **Bedrock invocation logs have no documented error or status field** ([docs/sources/H2a.md](docs/sources/H2a.md), S-H2a-20): Bedrock records stay `status = unknown`, so status-based waste from them is NOT_AVAILABLE.
+- **Pricing snapshot limits (F1):** the bundled snapshot is `genai-prices-555477bbe2a5`, fetched 2026-12-16, with 2,292 models. `start_date` conditionals are resolved at that fetched date (240 models had an active dated entry: 237 imported at the dated price, one omitted for multiple price tiers, two were already skipped). `start_date` entries after the fetched date are ignored, and DeepSeek time-of-day (off-peak) windows are not modeled: the unconditional off-peak base is used and peak rates are not imported. Reports whose newest usage is more than 45 days after the fetched date print `prices were fetched N days before the newest usage`. Details: [docs/sources/F1.md](docs/sources/F1.md), [docs/dev/PRICING_SKIPPED.md](docs/dev/PRICING_SKIPPED.md).
+- **OpenTelemetry GenAI conventions are Development-stage** and may rename attributes; the `otel` adapter keeps an alias table.
+
 <details open>
 <summary>Sample comment: the head report for the bundled demo (<code>docs/sample-comment.md</code>)</summary>
 
@@ -349,11 +358,12 @@ See [SECURITY.md](SECURITY.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
 
 ## How it compares
 
-Checked 2026-12-17 against the 12 repositories in [COMPETITORS.md](COMPETITORS.md); the full matrix, definitions and
-quotes are there and in [docs/sources/H0.md](docs/sources/H0.md). No tool in that set ships cost per successful
-outcome or gross-margin points. `noah-thing/receipt` is the closest overlap: its example prints a retry count and its
-`receipt advice` targets retries that re-send everything and context re-sent without caching, with a dollar saving
-where it can be computed. That is advice, not a measured waste ledger, and it has no cost per successful outcome.
+Checked 2026-12-17 against the 12 repositories in [docs/dev/COMPETITORS.md](docs/dev/COMPETITORS.md); the full matrix, definitions and
+quotes are there and in [docs/sources/H0.md](docs/sources/H0.md). Cost per successful outcome and gross-margin points were not
+found in the READMEs checked on 2026-12-17 (the first 6,000 bytes of each README). `noah-thing/receipt` is the closest
+overlap: its example prints a retry count and its `receipt advice` targets retries that re-send everything and context
+re-sent without caching, with a dollar saving where it can be computed. That is advice, not a measured waste ledger,
+and cost per successful outcome was not found in the READMEs checked on 2026-12-17.
 
 | Tool (2026-12-17) | Cost per successful outcome | Retry/failure waste | Cache-savings opportunity | Gross-margin or finance output | Offline, no keys | Verify/reproducible reports |
 |---|---|---|---|---|---|---|
@@ -371,11 +381,12 @@ where it can be computed. That is advice, not a measured waste ledger, and it ha
 | [braintrustdata/eval-action](https://github.com/braintrustdata/eval-action) | No | No | No | No | No | No |
 | `mizcausevic-dev/llm-cost-rollup-action` | — | — | — | — | — | — |
 
-`Partial` is the limited form defined in [COMPETITORS.md](COMPETITORS.md); every Yes or Partial cell has a README
-quote and URL in [docs/sources/H0.md](docs/sources/H0.md). `CHERCED-DEV/costo-llm` is the only tool in the set with a
-report hash. `promptfoo/promptfoo-action` is the only README that mentions `pull_request_target`, with a
-checkout-credential caution; no competitor README documents a fork-safe comment workflow. The
-`mizcausevic-dev/llm-cost-rollup-action` repository returned HTTP 404 on 2026-12-17 and was not assessed.
+`Partial` is the limited form defined in [docs/dev/COMPETITORS.md](docs/dev/COMPETITORS.md); every Yes or Partial cell has a README
+quote and URL in [docs/sources/H0.md](docs/sources/H0.md). Among the READMEs checked on 2026-12-17 (the first 6,000
+bytes of each), `CHERCED-DEV/costo-llm` is the only tool with a report hash and `promptfoo/promptfoo-action` is the only
+one that mentions `pull_request_target`, with a checkout-credential caution; a fork-safe comment workflow was not found
+in those READMEs. The `mizcausevic-dev/llm-cost-rollup-action` repository returned HTTP 404 on 2026-12-17 and was not
+assessed.
 
 ## Configuration
 

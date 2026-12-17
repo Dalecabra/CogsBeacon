@@ -42,7 +42,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           gh auth setup-git
-          git add data/pricing.json pricing.lock PRICING_SKIPPED.md PRICING_DIFFS.md
+          git add data/pricing.json pricing.lock docs/dev/PRICING_SKIPPED.md docs/dev/PRICING_DIFFS.md
           if git diff --cached --quiet; then
             echo "Pricing snapshot is unchanged."
             exit 0
@@ -53,4 +53,4 @@ jobs:
           git push origin "$branch"
           gh pr create --base main --head "$branch" \
             --title "pricing: refresh genai-prices snapshot" \
-            --body "Automated weekly refresh from the latest pydantic/genai-prices main commit. Review PRICING_DIFFS.md and the spot checks in tests/pricing_snapshot.rs before merging."
+            --body "Automated weekly refresh from the latest pydantic/genai-prices main commit. Review docs/dev/PRICING_DIFFS.md and the spot checks in tests/pricing_snapshot.rs before merging."

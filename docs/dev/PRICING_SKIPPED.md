@@ -255,7 +255,7 @@ request-context `price_variants` are not imported; only the provider-wide multip
 | anthropic | claude-haiku-5-5 | regex "^claude-haiku-5-5-\\d{8}$" |
 | anthropic | claude-mythos-5-2 | regex "^claude-mythos-5-2-\\d{8}$" |
 | anthropic | claude-opus-5 | regex "^claude-opus-5-\\d{4}-\\d{2}-\\d{2}$" |
-| anthropic | claude-opus-5 | regex "^claude-opus-5[-@]\\d{8}$" |
+| anthropic | claude-opus-5 | regex "^claude-opus-5\[-@\]\\d{8}$" |
 | anthropic | claude-opus-5-5 | regex "^claude-opus-5-5-\\d{8}$" |
 | anthropic | claude-sonnet-5 | regex "^claude-sonnet-5-\\d{8}$" |
 | anthropic | claude-sonnet-5-5 | regex "^claude-sonnet-5-5-\\d{8}$" |
@@ -488,14 +488,14 @@ request-context `price_variants` are not imported; only the provider-wide multip
 | azure | o4-mini | contains "o4-mini-2025-04-16" |
 | cohere | c4ai-aya-expanse-32b | contains "aya-expanse-32b" |
 | cohere | c4ai-aya-expanse-8b | contains "aya-expanse-8b" |
-| cursor | composer-2.5 | regex "^composer-2\\.5\\[fast=false\\]$" |
-| cursor | composer-2.5-fast | regex "^composer-2\\.5\\[fast=true\\]$" |
-| cursor | grok-4.5 | regex "^grok-4\\.5\\[fast=false\\]$" |
-| cursor | grok-4.5-fast | regex "^grok-4\\.5\\[fast=true\\]$" |
-| cursor | grok-4.6 | regex "^grok-4\\.6\\[fast=false\\]$" |
-| cursor | grok-4.6-fast | regex "^grok-4\\.6\\[fast=true\\]$" |
-| cursor | grok-4.7 | regex "^grok-4\\.7\\[fast=false\\]$" |
-| cursor | grok-4.7-fast | regex "^grok-4\\.7\\[fast=true\\]$" |
+| cursor | composer-2.5 | regex "^composer-2\\.5\\\[fast=false\\\]$" |
+| cursor | composer-2.5-fast | regex "^composer-2\\.5\\\[fast=true\\\]$" |
+| cursor | grok-4.5 | regex "^grok-4\\.5\\\[fast=false\\\]$" |
+| cursor | grok-4.5-fast | regex "^grok-4\\.5\\\[fast=true\\\]$" |
+| cursor | grok-4.6 | regex "^grok-4\\.6\\\[fast=false\\\]$" |
+| cursor | grok-4.6-fast | regex "^grok-4\\.6\\\[fast=true\\\]$" |
+| cursor | grok-4.7 | regex "^grok-4\\.7\\\[fast=false\\\]$" |
+| cursor | grok-4.7-fast | regex "^grok-4\\.7\\\[fast=true\\\]$" |
 | github-copilot | gpt-5-mini | regex "^gpt-5-mini-\\d{4}-\\d{2}-\\d{2}$" |
 | github-copilot | gpt-5.3-codex | regex "^gpt-5\\.3-codex-\\d{4}-\\d{2}-\\d{2}$" |
 | github-copilot | gpt-5.4 | regex "^gpt-5\\.4-\\d{4}-\\d{2}-\\d{2}$" |
@@ -582,12 +582,12 @@ request-context `price_variants` are not imported; only the provider-wide multip
 | google | gemini-2.0-flash | contains "gemini-2.0-flash-thinking" |
 | google | gemini-2.0-flash | ends_with "gemini-2.0-flash" |
 | google | gemini-2.0-flash-lite | contains "gemini-2.0-flash-lite" |
-| google | gemini-2.5-flash-lite | unsupported match {"and":[{"starts_with":"gemini-2.5-flash-lite-preview"},{"regex":"^(?!.*-[tT][tT][sS](?:$\|-))"}]} |
+| google | gemini-2.5-flash-lite | unsupported match {"and":\[{"starts_with":"gemini-2.5-flash-lite-preview"},{"regex":"^(?!.*-\[tT\]\[tT\]\[sS\]\(?:$\|-))"}\]} |
 | google | gemini-2.5-flash-preview | contains "gemini-2.5-flash-preview-04-17" |
 | google | gemini-2.5-flash-preview | contains "gemini-2.5-flash-preview-05-20" |
-| google | gemini-2.5-pro | unsupported match {"and":[{"starts_with":"gemini-2.5-pro"},{"regex":"^(?!.*-[tT][tT][sS](?:$\|-))"}]} |
+| google | gemini-2.5-pro | unsupported match {"and":\[{"starts_with":"gemini-2.5-pro"},{"regex":"^(?!.*-\[tT\]\[tT\]\[sS\]\(?:$\|-))"}\]} |
 | google | gemini-3.5-flash | regex "^gemini-3\\.5-flash-\\d" |
-| google | gemini-3.8-flash | unsupported match {"and":[{"starts_with":"gemini-3.8-flash"},{"regex":"^(?!.*-[tT][tT][sS](?:$\|-))"}]} |
+| google | gemini-3.8-flash | unsupported match {"and":\[{"starts_with":"gemini-3.8-flash"},{"regex":"^(?!.*-\[tT\]\[tT\]\[sS\]\(?:$\|-))"}\]} |
 | google | gemini-4-argon | regex "^gemini-4-argon-\\d" |
 | google | gemini-4-carbon | regex "^gemini-4-carbon-\\d" |
 | google | gemini-4-hydrogen | regex "^gemini-4-hydrogen-\\d" |

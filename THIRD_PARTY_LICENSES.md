@@ -2,7 +2,7 @@
 
 ## Data: pydantic/genai-prices (MIT)
 
-`data/pricing.json`, `pricing.lock`, `PRICING_SKIPPED.md` and `PRICING_DIFFS.md` are derived
+`data/pricing.json`, `pricing.lock`, `docs/dev/PRICING_SKIPPED.md` and `docs/dev/PRICING_DIFFS.md` are derived
 from the pricing data in [pydantic/genai-prices](https://github.com/pydantic/genai-prices),
 file `prices/new_data/v3/data.json` at commit
 `555477bbe2a59fae337d742407d5971dcbca8df7`. The upstream data is licensed under the MIT

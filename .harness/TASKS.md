@@ -5,7 +5,7 @@ Status values: TODO, IN PROGRESS (<name>), BLOCKED, DONE. Edit only the Status c
 | ID | Title | Suggested owner | Depends on | Status |
 |---|---|---|---|---|
 | L0 | First compile: make the core build, pass clippy and tests; create reviewed golden files | lead | - | DONE |
-| H0 | Name clearance + competitor check (live) -> docs/NAME_CLEARANCE.md, COMPETITORS.md | mate-1 | L0 | DONE |
+| H0 | Name clearance + competitor check (live) -> docs/NAME_CLEARANCE.md, docs/dev/COMPETITORS.md | mate-1 | L0 | DONE |
 | H2a | Adapters: otel, bedrock (+ their sources) | mate-2 | L0 | DONE |
 | H2b | Adapters: litellm, langfuse (+ their sources) | mate-3 | L0 | DONE |
 | H2c | Adapters: openai_usage, anthropic_usage; eval reader: promptfoo | mate-4 | L0 | DONE |
