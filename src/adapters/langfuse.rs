@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Langfuse observations export adapter (GENERATION observations only).
 //!
 //! Langfuse `usageDetails` are mutually exclusive buckets: `input` excludes cache

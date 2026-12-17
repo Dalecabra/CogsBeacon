@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Anthropic legacy usage_report/messages + cost_report pages and the beta Usage and Cost
 //! Analytics API rows. Everything is an aggregate bucket.
 

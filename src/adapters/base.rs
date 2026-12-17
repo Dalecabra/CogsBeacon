@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Adapter contract and helpers (docs/API.md). Adapters import only from here and `crate::model`.
 
 use crate::error::{Error, Result};

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Calendar helpers. Timestamps are i64 microseconds since the Unix epoch, always UTC.
 
 pub const MICROS_PER_SEC: i64 = 1_000_000;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `.cogsbeacon.toml` loader. Unknown sections and keys are errors so a typo never silently disables a gate.
 
 use crate::error::{Error, Result};

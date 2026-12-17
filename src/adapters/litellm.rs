@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! LiteLLM proxy `LiteLLM_SpendLogs` export adapter (CSV or JSON).
 //!
 //! `prompt_tokens` is inclusive of cache reads and cache writes (docs/sources/H2b.md).

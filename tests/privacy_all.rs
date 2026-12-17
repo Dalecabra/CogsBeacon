@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Privacy, markdown escaping and cross-process determinism checks.
 
 mod common;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Build the report (docs/SPEC.md sections 6-9). A pure function of its inputs: no clock, no I/O.
 //!
 //! The report is a `serde_json::Value`; money is a 6-dp decimal string. Divisions always come last

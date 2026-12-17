@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Contract every usage adapter must pass. Do not edit to make an adapter pass (AGENTS.md rule 4).
 //!
 //! Per adapter, add `tests/adapter_<name>.rs`:

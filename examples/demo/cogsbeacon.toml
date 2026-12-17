@@ -1,0 +1,12 @@
+[analysis]
+window_days = 7
+
+[finance]
+monthly_revenue_usd = 250000
+monthly_successes = 200000
+monthly_requests = 1200000
+
+[gates]
+max_delta_monthly_usd = 500
+max_cost_per_success_increase_pct = 10
+max_waste_pct = 5

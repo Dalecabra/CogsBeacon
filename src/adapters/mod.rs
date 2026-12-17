@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Usage-adapter registry. Every planned adapter is pre-registered (as a stub until built), so builders
 //! never edit this file. Detection tries built adapters in registry order, `jsonl` last.
 

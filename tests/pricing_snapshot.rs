@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Checks for the bundled real pricing snapshot.
 //!
 //! The spot-check values below were read from the providers' own pricing pages

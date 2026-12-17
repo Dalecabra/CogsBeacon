@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! OTLP/JSON traces with OpenTelemetry GenAI spans (docs/SPEC.md 3.3).
 //!
 //! Message-content attributes and span events are canonical-JSON hashed in memory and dropped.

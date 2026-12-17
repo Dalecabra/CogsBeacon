@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Command line. Exit codes: 0 pass/warn, 1 gate breached (or verify failed), 2 input error, 3 unpriced gate.
 
 use crate::adapters;

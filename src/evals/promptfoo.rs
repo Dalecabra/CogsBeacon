@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! promptfoo results JSON (`promptfoo eval -o results.json`) eval reader.
 //!
 //! Accepts the full export (`results.results`) and per-result JSONL rows. Only the pass flag,

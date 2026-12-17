@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Print an adapter's records as expected.jsonl lines. Bootstrap only: check every value by hand.
 
 use cogsbeacon::adapters::{self, base::record_to_value};

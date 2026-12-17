@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Import the pydantic/genai-prices v3 feed into `cogsbeacon/pricing@1`.
 //!
 //! Usage: cargo run --example import_genai_prices -- --commit <sha|HEAD> [--date YYYY-MM-DD]

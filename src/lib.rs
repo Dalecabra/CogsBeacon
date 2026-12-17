@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! CogsBeacon: cost per correct answer, measured waste and gross-margin impact on every pull request.
 //!
 //! Offline by design: no network, no clock, no randomness. See `docs/SPEC.md`.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Load usage, billing and eval files through the registries. Paths become basenames plus SHA-256.
 
 use crate::error::{Error, Result};

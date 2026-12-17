@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Adversarial inputs for every built usage adapter.
 //!
 //! Each case is fed to the real CLI in a child process: the result must be a valid report (exit 0)

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! report.json -> report.md, the PR comment (docs/SPEC.md section 11). Deterministic, and every
 //! input-derived string is escaped so a hostile model name cannot inject links, HTML or mentions.
 

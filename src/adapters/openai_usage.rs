@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! OpenAI organization Usage (completions) and Costs API pages, aggregate buckets only.
 //!
 //! Both endpoints page shape: `{"object":"page","data":[{"start_time":..,"results":[...]}]}`.

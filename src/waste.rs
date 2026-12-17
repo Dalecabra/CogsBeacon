@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Waste ledger (docs/SPEC.md section 7). Measured waste and estimated opportunity never mix.
 //!
 //! Measured categories are mutually exclusive per record: retry_duplication takes precedence over

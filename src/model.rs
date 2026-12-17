@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Normalized data model (docs/SPEC.md sections 3 and 4). Nothing downstream sees provider shapes or text.
 
 use rust_decimal::Decimal;

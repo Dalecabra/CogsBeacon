@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Eval-reader contract. Readers yield EvalCase; they never read prompts or outputs.
 
 use crate::error::{Error, Result};

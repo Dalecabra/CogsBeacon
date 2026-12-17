@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Amazon Bedrock model invocation logs (docs/SPEC.md 3.3).
 //!
 //! Input bodies are canonical-JSON hashed in memory and dropped; output bodies are ignored.

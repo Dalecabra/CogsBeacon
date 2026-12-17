@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Base vs head comparison of two report values (docs/SPEC.md section 8). Reads quantized report numbers.
 
 use crate::config::Config;

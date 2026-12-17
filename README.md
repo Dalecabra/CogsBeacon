@@ -5,19 +5,315 @@ usage logs you already have, joins them with your eval results, and comments thr
 successful outcome, projected monthly AI COGS change, and gross-margin impact. Every number is labeled Measured,
 Estimated or Not available.
 
-<!-- H6: inline docs/sample-comment.md here inside a <details open> block -->
+<details open>
+<summary>Sample comment: the head report for the bundled demo (<code>docs/sample-comment.md</code>)</summary>
+
+<!-- cogsbeacon:v1 -->
+### cogsbeacon · FAIL
+
+| Metric | Base | This PR | Change | Evidence |
+|---|---|---|---|---|
+| Cost per successful outcome | $0.0510 | $0.0540 | +5.9% | Measured |
+| Projected monthly AI COGS | | | +$600.00/mo | Estimated |
+| Gross-margin impact | | | -0.24 pts | Estimated |
+
+**Waste ledger** (measured waste and estimated opportunities are never added together)
+
+| Finding | In window | Per month | Calls | Evidence | Fix |
+|---|---|---|---|---|---|
+| Repeated prompt prefixes with no cache hits | $0.0735–$0.1434 | $0.3149–$0.6144 | 28 | Estimated | Put the stable system prompt and tools first and enable prompt caching for this model. |
+| Outputs far above the norm for their feature | $0.0244 | $0.1046 | 1 | Estimated | Set max\_tokens per feature and ask for structured, shorter outputs. |
+| Retried or duplicated calls | $0.0136 | $0.0585 | 3 | Measured | Add idempotency keys, cap retries with backoff, and stop retrying non-retryable errors. |
+| Failed calls (billed tokens) | $0.0124 | $0.0531 | 2 | Measured | Validate inputs before calling, set max\_tokens, and fix the top error\_type. |
+| Agent runs longer than the step limit | $0.0000 | $0.0000 | 0 | Estimated | Add a step budget and a stop condition to the agent loop. |
+
+Measured waste: $0.0260 (2.1% of cost).
+
+<details><summary>Breakdown, assumptions and inputs</summary>
+
+| Summary | Value | Evidence |
+|---|---|---|
+| Total cost (window) | $1.25 | Measured |
+| Monthly run rate | $5.36 | Estimated |
+| Cost per 1k requests | $13.60 | Measured |
+| Effective cost per 1M tokens | $5.39 | Measured |
+| Cache hit ratio | 19.1% | Measured |
+| Requests | 92 | Measured |
+| Eval pass rate | 66.7% (8/12) | Measured |
+| Gap vs billed cost | — | Not available — Pass --billing (provider cost export) to reconcile against your bill. |
+| AI COGS as % of revenue | 0.0% | Estimated |
+
+| Model | Tier | Cost | Share | Requests |
+|---|---|---|---|---|
+| anthropic/claude-opus-5-5 | default | $0.9912 | 79.2% | 63 |
+| anthropic/claude-opus-4-8 | default | $0.2597 | 20.8% | 29 |
+
+**Assumptions**
+
+- Repeated prompt prefixes with no cache hits: Savings of 41-80% of the input cost of repeat calls (arXiv 2601.06007), capped at the price-book cache-read discount.
+- Outputs far above the norm for their feature: Output tokens above the 95th percentile for the same feature and model.
+- Retried or duplicated calls: Attempts linked by idempotency\_key or attempt&gt;1.
+- Failed calls (billed tokens): Token cost of calls whose status is error, timeout or rate\_limited.
+- Agent runs longer than the step limit: Calls after step 25 in a trace (analysis.max\_spans\_per\_trace).
+
+| Gate | Limit | Actual | Result |
+|---|---|---|---|
+| max\_delta\_monthly\_usd | 500 | 600 | FAIL |
+| max\_cost\_per\_success\_increase\_pct | 10 | 5.882353 | PASS |
+| max\_waste\_pct | 5 | 2.082459 | PASS |
+
+</details>
+
+<sub>cogsbeacon 0.1.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report ca2a02935095 · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
+
+</details>
+
+The 41-80% cache-savings band printed in the sample's assumptions comes from [arXiv 2601.06007](https://arxiv.org/abs/2601.06007).
 
 ## Quickstart (3 minutes)
 
+Requires Rust 1.85 or newer (`rust-version` in [Cargo.toml](Cargo.toml)). From the repository root:
+
 ```bash
+cargo install --path . --locked
 cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl
 ```
 
-<!-- H6: install instructions, base -> head example with --baseline, then the two workflow files from examples/workflows/ -->
+This prints one summary line and writes `.cogsbeacon/report.json` and `.cogsbeacon/report.md` (verdict PASS: no
+baseline, so comparison gates are not configured in the default settings). Measured on 2026-12-17 on an Apple M4:
+13.75 s for `cargo install --path . --locked` with an empty target directory, 0.73 s for the report.
+
+Add the demo's finance settings and the base-branch report as a baseline:
+
+```bash
+cogsbeacon report --usage examples/demo/usage-base.jsonl --evals examples/demo/evals-base.jsonl \
+  --config examples/demo/cogsbeacon.toml --out examples/demo/base
+cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl \
+  --config examples/demo/cogsbeacon.toml --baseline examples/demo/base/report.json --out examples/demo/head
+```
+
+The second command exits 1 because the `max_delta_monthly_usd` gate fails (`+$600.00/mo` against a `$500` limit); the
+report is still written. The head report is the [sample comment](docs/sample-comment.md) above.
+`cargo run --quiet --example make_demo` regenerates the demo inputs from constants.
+
+### GitHub Action
+
+Copy [examples/workflows/cogsbeacon.yml](examples/workflows/cogsbeacon.yml) (the `pull_request` producer, read-only
+token) and [examples/workflows/cogsbeacon-comment.yml](examples/workflows/cogsbeacon-comment.yml) (the `workflow_run`
+comment job, `actions: read` and `pull-requests: write`, no checkout) into `.github/workflows/`. In another
+repository, replace `uses: ./` with `uses: dalecabra/cogsbeacon@<40-char commit SHA> # vX.Y.Z`. Action inputs
+(`usage`, `evals`, `billing`, `baseline`, `config`, `pricing`, `fail-on-gate`, `comment`, `use-release`) and
+outputs are in [action.yml](action.yml).
+
+`examples/workflows/cogsbeacon.yml`:
+
+```yaml
+# Fork-safe report producer: the pull_request token is read-only.
+# Copy with cogsbeacon-comment.yml. In another repository replace `uses: ./`
+# with `uses: dalecabra/cogsbeacon@<40-char commit SHA> # vX.Y.Z`.
+name: CogsBeacon
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  cogsbeacon:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Record the pull request head SHA in the report directory
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p .cogsbeacon
+          printf '%s\n' "$PR_HEAD_SHA" > .cogsbeacon/head-sha.txt
+
+      - name: CogsBeacon
+        uses: ./  # zizmor: ignore[self-repository] actionlint 1.7.12 cannot parse GitHub's 2026 $/ self-repository syntax
+        with:
+          usage: |
+            examples/demo/usage-head.jsonl
+          evals: |
+            examples/demo/evals-head.jsonl
+```
+
+`examples/workflows/cogsbeacon-comment.yml`:
+
+```yaml
+# Privileged companion to cogsbeacon.yml. It never checks out or executes pull
+# request code: it only parses the report artifact and posts its report.md.
+name: CogsBeacon comment
+
+on:
+  # zizmor: ignore[dangerous-triggers] fork-safe: no checkout or execution of PR code; only a validated artifact is parsed
+  workflow_run:
+    workflows: ["CogsBeacon"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - name: Download the report artifact from the triggering run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cogsbeacon-report
+          path: artifact
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Validate the artifact and upsert the sticky comment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          artifact = Path("artifact")
+          report_file = artifact / "report.json"
+          md_file = artifact / "report.md"
+          head_file = artifact / "head-sha.txt"
+
+          def fail(message):
+              print(f"cogsbeacon comment: {message}", file=sys.stderr)
+              sys.exit(1)
+
+          if not report_file.is_file() or not md_file.is_file():
+              fail("artifact is missing report.json or report.md")
+          try:
+              report = json.loads(report_file.read_text(encoding="utf-8"))
+          except Exception as exc:
+              fail(f"report.json is not valid JSON: {exc}")
+          if not isinstance(report, dict) or report.get("schema") != "cogsbeacon/report@1":
+              fail("report.json does not have schema cogsbeacon/report@1")
+          marker = "<!-- cogsbeacon:v1 -->"
+          body = md_file.read_text(encoding="utf-8")
+          if not body.startswith(marker):
+              fail("report.md does not start with the cogsbeacon marker")
+          if len(body) > 60000:
+              fail("report.md is over the 60,000 character limit")
+          if not head_file.is_file():
+              fail("artifact is missing head-sha.txt")
+          head_sha = os.environ["HEAD_SHA"]
+          artifact_head = head_file.read_text(encoding="utf-8").strip()
+          if not re.fullmatch(r"[0-9a-f]{40}", head_sha) or artifact_head != head_sha:
+              fail("artifact head SHA does not match workflow_run.head_sha")
+
+          repo = os.environ["REPO"]
+
+          def gh(*args):
+              return subprocess.run(
+                  ["gh", *args], check=True, capture_output=True, text=True
+              ).stdout
+
+          pages = json.loads(
+              gh("api", "--paginate", "--slurp", f"repos/{repo}/pulls?state=open&per_page=100")
+          )
+          prs = [
+              pr
+              for page in pages
+              for pr in page
+              if pr.get("head", {}).get("sha") == head_sha
+          ]
+          if len(prs) != 1:
+              print(
+                  f"cogsbeacon comment: expected one open PR for {head_sha}, "
+                  f"found {len(prs)}; nothing to do"
+              )
+              sys.exit(0)
+          pr_number = prs[0]["number"]
+
+          comment_pages = json.loads(
+              gh(
+                  "api",
+                  "--paginate",
+                  "--slurp",
+                  f"repos/{repo}/issues/{pr_number}/comments?per_page=100",
+              )
+          )
+          comments = [comment for page in comment_pages for comment in page]
+          sticky = next(
+              (
+                  comment
+                  for comment in comments
+                  if comment.get("user", {}).get("login") == "github-actions[bot]"
+                  and marker in (comment.get("body") or "")
+              ),
+              None,
+          )
+          payload = Path("comment-payload.json")
+          payload.write_text(json.dumps({"body": body}), encoding="utf-8")
+          if sticky:
+              gh(
+                  "api",
+                  "--method",
+                  "PATCH",
+                  f"repos/{repo}/issues/comments/{sticky['id']}",
+                  "--input",
+                  str(payload),
+              )
+              print(f"cogsbeacon comment: updated sticky comment {sticky['id']} on PR #{pr_number}")
+          else:
+              gh(
+                  "api",
+                  "--method",
+                  "POST",
+                  f"repos/{repo}/issues/{pr_number}/comments",
+                  "--input",
+                  str(payload),
+              )
+              print(f"cogsbeacon comment: created sticky comment on PR #{pr_number}")
+          PY
+```
+
+See [examples/workflows/bedrock-oidc.yml](examples/workflows/bedrock-oidc.yml) for read-only AWS access with GitHub
+OIDC.
 
 ## What it reads
 
-<!-- H6: table from `cogsbeacon adapters`: adapter, source, request-level or aggregate, what it can measure -->
+`cogsbeacon adapters` prints the registered formats:
+
+| Adapter | Source | Level | What it can measure |
+|---|---|---|---|
+| `otel` | OTLP/JSON traces with OpenTelemetry GenAI spans | request-level | cost, waste ledger, trace-linked outcome cost |
+| `bedrock` | Amazon Bedrock model invocation logs (JSON lines or CloudWatch export) | request-level | cost and cache; status stays `unknown` (see below) |
+| `litellm` | LiteLLM proxy SpendLogs export (CSV or JSON) | request-level | cost, waste ledger, trace-linked outcome cost |
+| `langfuse` | Langfuse observations export (GENERATION observations) | request-level | cost, waste ledger, trace-linked outcome cost |
+| `openai_usage` | OpenAI organization Usage (completions) and Costs API pages (aggregate) | aggregate | cost totals and billing reconciliation; excluded from the waste ledger |
+| `anthropic_usage` | Anthropic usage and cost report pages, legacy and beta Analytics API (aggregate) | aggregate | cost totals and billing reconciliation; excluded from the waste ledger |
+| `jsonl` | Native CogsBeacon records, one JSON object per line (docs/SPEC.md 3.2) | request-level | all metrics |
+
+Eval readers: `jsonl` (`{case_id, pass, trace_id?, cost?}`) and `promptfoo` (promptfoo results JSON or JSONL rows).
+Give inputs as `[ADAPTER=]FILE` / `[READER=]FILE`; the adapter or reader is detected from the first 4,096 characters
+when the prefix is omitted. See [docs/SPEC.md](docs/SPEC.md) section 3 and 4.
+
+The bundled snapshot is `data/pricing.json` (`genai-prices-555477bbe2a5`, 2,293 models, fetched 2026-12-16) from
+[pydantic/genai-prices at commit 555477b](https://github.com/pydantic/genai-prices/blob/555477bbe2a59fae337d742407d5971dcbca8df7/prices/new_data/v3/data.json)
+(MIT). Provenance is in [pricing.lock](pricing.lock) and [docs/sources/H3.md](docs/sources/H3.md); the importer is
+[examples/import_genai_prices.rs](examples/import_genai_prices.rs).
 
 ## Evidence labels
 
@@ -31,12 +327,16 @@ cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/e
 
 - Retries and failed calls from billing or usage APIs: those reports are totals with no request ids or status. Use request-level logs.
 - OpenTelemetry GenAI conventions are still in "Development" status and may rename attributes; the `otel` adapter keeps an alias table.
-<!-- H6: add UNCONFIRMED items from docs/sources and .harness notes -->
+- Amazon Bedrock failed calls: the documented invocation-log schema has no error/status field and does not say failed invocations are logged (UNCONFIRMED). Bedrock records keep status `unknown`, so status-based waste is not available from them; see [docs/sources/H2a.md](docs/sources/H2a.md).
+- Pricing snapshot: 238 of the 2,293 imported models have a later `start_date` price already active at the snapshot date that the import ignores, so their unconditional rates can be stale. The list is in [PRICING_SKIPPED.md](PRICING_SKIPPED.md), the source in [docs/sources/H3.md](docs/sources/H3.md).
+- Latency cost, GPU/self-hosted inference, embeddings and image/audio pricing beyond token rates ([docs/SPEC.md](docs/SPEC.md) section 14).
 
 ## Verify a report
 
 ```bash
-cogsbeacon verify .cogsbeacon/report.json --usage usage.jsonl --evals evals.jsonl
+cogsbeacon verify examples/demo/head/report.json \
+  --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl \
+  --config examples/demo/cogsbeacon.toml --baseline examples/demo/base/report.json
 ```
 
 Reports record the SHA-256 of every input, the pricing snapshot and the settings. `verify` rebuilds the report and checks
@@ -49,15 +349,44 @@ See [SECURITY.md](SECURITY.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
 
 ## How it compares
 
-<!-- H6: short, factual table from COMPETITORS.md, including overlaps -->
+Checked 2026-12-17 against the 12 repositories in [COMPETITORS.md](COMPETITORS.md); the full matrix, definitions and
+quotes are there and in [docs/sources/H0.md](docs/sources/H0.md). No tool in that set ships cost per successful
+outcome or gross-margin points. `noah-thing/receipt` is the closest overlap: its example prints a retry count and its
+`receipt advice` targets retries that re-send everything and context re-sent without caching, with a dollar saving
+where it can be computed. That is advice, not a measured waste ledger, and it has no cost per successful outcome.
+
+| Tool (2026-12-17) | Cost per successful outcome | Retry/failure waste | Cache-savings opportunity | Gross-margin or finance output | Offline, no keys | Verify/reproducible reports |
+|---|---|---|---|---|---|---|
+| CogsBeacon | Yes | Yes | Yes | Yes | Yes | Yes |
+| [AiGanak/llm-cost-action](https://github.com/AiGanak/llm-cost-action) | No | No | No | Partial | Yes | No |
+| [rc397/calcis-action](https://github.com/rc397/calcis-action) | No | No | No | Partial | No | No |
+| [Jwrede/tokentoll](https://github.com/Jwrede/tokentoll) | No | No | No | Partial | Partial | No |
+| [CHERCED-DEV/costo-llm](https://github.com/CHERCED-DEV/costo-llm) | No | No | No | Partial | Yes | Yes |
+| [faraa2m/tokenometer](https://github.com/faraa2m/tokenometer) | No | No | No | No | Partial | No |
+| [CipherDriftX/plarix-scan](https://github.com/CipherDriftX/plarix-scan) | No | No | No | Partial | No | No |
+| [ollieb89/llm-cost-tracker](https://github.com/ollieb89/llm-cost-tracker) | No | No | No | Partial | Yes | No |
+| [noah-thing/receipt](https://github.com/noah-thing/receipt) | No | Partial | Yes | Partial | Yes | No |
+| [SamuelZ12/prtokens](https://github.com/SamuelZ12/prtokens) | No | No | No | No | Partial | No |
+| [promptfoo/promptfoo-action](https://github.com/promptfoo/promptfoo-action) | No | No | No | No | No | No |
+| [braintrustdata/eval-action](https://github.com/braintrustdata/eval-action) | No | No | No | No | No | No |
+| `mizcausevic-dev/llm-cost-rollup-action` | — | — | — | — | — | — |
+
+`Partial` is the limited form defined in [COMPETITORS.md](COMPETITORS.md); every Yes or Partial cell has a README
+quote and URL in [docs/sources/H0.md](docs/sources/H0.md). `CHERCED-DEV/costo-llm` is the only tool in the set with a
+report hash. `promptfoo/promptfoo-action` is the only README that mentions `pull_request_target`, with a
+checkout-credential caution; no competitor README documents a fork-safe comment workflow. The
+`mizcausevic-dev/llm-cost-rollup-action` repository returned HTTP 404 on 2026-12-17 and was not assessed.
 
 ## Configuration
 
-See [.cogsbeacon.toml.example](.cogsbeacon.toml.example) and [docs/SPEC.md](docs/SPEC.md).
+See [.cogsbeacon.toml.example](.cogsbeacon.toml.example) and [docs/SPEC.md](docs/SPEC.md). The demo's settings are
+[examples/demo/cogsbeacon.toml](examples/demo/cogsbeacon.toml).
 
 ## License and name
 
-Apache-2.0 (see LICENSE and NOTICE). The license does not grant rights to the CogsBeacon name.
+Apache-2.0 (see [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)). Name and
+trademarks: the Apache license does not grant rights to the CogsBeacon name; forks must rename. See
+[docs/NAME_CLEARANCE.md](docs/NAME_CLEARANCE.md).
 
 ## Production help
 

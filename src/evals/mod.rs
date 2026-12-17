@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Eval-reader registry. Planned readers are pre-registered as stubs.
 
 pub mod base;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Price book: per-model rates, lookup rules and the cost formula (docs/SPEC.md section 5).
 //!
 //! * Rates are USD per 1M tokens as Decimal. An explicit 0 is a real price, never a gap.

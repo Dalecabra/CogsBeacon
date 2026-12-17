@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Reference adapter: the native record format (docs/SPEC.md section 3.2). Every other adapter copies this shape.
 //!
 //! Request text is accepted only as `input_text`, hashed in memory and dropped.

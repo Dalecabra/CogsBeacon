@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Synthetic benchmark for the full report path.
 //!
 //! Usage:

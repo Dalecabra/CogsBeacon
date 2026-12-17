@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Canonical JSON, hashing and decimal formatting shared by every module.
 //!
 //! Reports are `serde_json::Value` trees whose money values are already 6-dp decimal strings, so the

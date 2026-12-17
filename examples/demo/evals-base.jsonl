@@ -1,0 +1,12 @@
+{"case_id":"triage-eval-01","pass":true,"trace_id":"triage-eval-01"}
+{"case_id":"triage-eval-02","pass":true,"trace_id":"triage-eval-02"}
+{"case_id":"triage-eval-03","pass":true,"trace_id":"triage-eval-03"}
+{"case_id":"triage-eval-04","pass":true,"trace_id":"triage-eval-04"}
+{"case_id":"triage-eval-05","pass":true,"trace_id":"triage-eval-05"}
+{"case_id":"triage-eval-06","pass":true,"trace_id":"triage-eval-06"}
+{"case_id":"triage-eval-07","pass":true,"trace_id":"triage-eval-07"}
+{"case_id":"triage-eval-08","pass":true,"trace_id":"triage-eval-08"}
+{"case_id":"triage-eval-09","pass":true,"trace_id":"triage-eval-09"}
+{"case_id":"triage-eval-10","pass":true,"trace_id":"triage-eval-10"}
+{"case_id":"triage-eval-11","pass":false,"trace_id":"triage-eval-11"}
+{"case_id":"triage-eval-12","pass":false,"trace_id":"triage-eval-12"}

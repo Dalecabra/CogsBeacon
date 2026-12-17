@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Cross-check the bundled genai-prices snapshot against LiteLLM's pricing file.
 //!
 //! Usage: cargo run --example crosscheck_litellm -- [--commit <sha>] [--data data/pricing.json]

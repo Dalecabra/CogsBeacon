@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Recompute a report from its inputs and prove it matches (docs/SPEC.md section 12).
 
 use crate::analyze::{build, report_hash};

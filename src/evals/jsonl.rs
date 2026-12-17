@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Reference eval reader: one JSON object per line `{case_id|id, pass|passed|success, trace_id?, cost?}`.
 
 use super::base::{EvalReader, to_bool};
