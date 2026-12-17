@@ -1,0 +1,37 @@
+# Example of read-only AWS access through GitHub OIDC. The role named by the
+# repository variable AWS_BEDROCK_READONLY_ROLE_ARN must trust only this
+# repository's default branch and grant read permissions (for example
+# bedrock:ListFoundationModels). No long-lived AWS keys are stored.
+name: CogsBeacon Bedrock (OIDC)
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  bedrock-readonly:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Assume the read-only Bedrock role with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_BEDROCK_READONLY_ROLE_ARN }}
+          role-session-name: cogsbeacon-bedrock-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Confirm the caller is the read-only role
+        shell: bash
+        run: aws sts get-caller-identity --query Arn --output text
+
+      - name: Exercise a read-only Bedrock API
+        shell: bash
+        run: aws bedrock list-foundation-models --query 'modelSummaries[0].modelId' --output text

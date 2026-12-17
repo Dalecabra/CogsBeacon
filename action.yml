@@ -1,0 +1,261 @@
+name: CogsBeacon
+description: Cost per successful outcome, measured waste and gross-margin impact on pull requests.
+author: Dalecabra
+branding:
+  icon: bar-chart-2
+  color: blue
+
+inputs:
+  usage:
+    description: Newline-separated usage inputs, each `[ADAPTER=]FILE`.
+    required: false
+    default: ""
+  evals:
+    description: Newline-separated eval result inputs, each `[READER=]FILE`.
+    required: false
+    default: ""
+  billing:
+    description: Newline-separated aggregate billing or cost exports.
+    required: false
+    default: ""
+  baseline:
+    description: report.json from the base branch.
+    required: false
+    default: ""
+  config:
+    description: "Settings file (default: ./.cogsbeacon.toml when present)."
+    required: false
+    default: ""
+  pricing:
+    description: "Pricing snapshot (default: the bundled snapshot)."
+    required: false
+    default: ""
+  fail-on-gate:
+    description: Fail the action when cogsbeacon exits non-zero on gates. Input/config errors (exit 2) always fail.
+    required: false
+    default: "true"
+  comment:
+    description: Append report.md to the job summary (the fork-safe comment workflow posts the sticky PR comment).
+    required: false
+    default: "true"
+  use-release:
+    description: Download and verify a signed release archive for the runner OS/arch instead of building this checkout.
+    required: false
+    default: "false"
+
+outputs:
+  verdict:
+    description: Report verdict (PASS, WARN or FAIL).
+    value: ${{ steps.report.outputs.verdict }}
+  exit-code:
+    description: Exit code from `cogsbeacon report` (0/1/2/3).
+    value: ${{ steps.report.outputs.exit_code }}
+  report-dir:
+    description: Directory containing report.json, report.md and any workflow metadata.
+    value: ${{ steps.report.outputs.report_dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Rust
+      if: ${{ inputs['use-release'] != 'true' }}
+      uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      with:
+        toolchain: stable
+        cache: false
+        build-warnings: allow
+
+    - name: Hash Cargo.lock for the cache key
+      id: lock
+      if: ${{ inputs['use-release'] != 'true' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        lock="$GITHUB_ACTION_PATH/Cargo.lock"
+        if command -v sha256sum >/dev/null 2>&1; then
+          hash="$(sha256sum "$lock" | cut -d' ' -f1)"
+        else
+          hash="$(shasum -a 256 "$lock" | cut -d' ' -f1)"
+        fi
+        echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+    - name: Cache cargo registry and target
+      if: ${{ inputs['use-release'] != 'true' }}
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ${{ github.action_path }}/target
+        key: cogsbeacon-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.lock.outputs.hash }}
+        restore-keys: |
+          cogsbeacon-build-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Build cogsbeacon from the action checkout
+      if: ${{ inputs['use-release'] != 'true' }}
+      shell: bash
+      env:
+        CARGO_TERM_COLOR: always
+      run: cargo build --release --locked --manifest-path "$GITHUB_ACTION_PATH/Cargo.toml"
+
+    - name: Resolve runner target and release tag
+      id: release
+      if: ${{ inputs['use-release'] == 'true' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+          Linux-X64) target="x86_64-unknown-linux-gnu" ;;
+          Linux-ARM64) target="aarch64-unknown-linux-gnu" ;;
+          macOS-X64) target="x86_64-apple-darwin" ;;
+          macOS-ARM64) target="aarch64-apple-darwin" ;;
+          Windows-X64) target="x86_64-pc-windows-msvc" ;;
+          *)
+            echo "cogsbeacon: no release archive is published for ${RUNNER_OS}-${RUNNER_ARCH}" >&2
+            exit 1
+            ;;
+        esac
+        version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$GITHUB_ACTION_PATH/Cargo.toml" | head -n 1)"
+        if [ -z "$version" ]; then
+          echo "cogsbeacon: could not read the crate version" >&2
+          exit 1
+        fi
+        echo "target=$target" >> "$GITHUB_OUTPUT"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Download and verify the release binary
+      if: ${{ inputs['use-release'] == 'true' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TARGET: ${{ steps.release.outputs.target }}
+        VERSION: ${{ steps.release.outputs.version }}
+        ACTION_REPO: ${{ github.action_repository }}
+      run: |
+        set -euo pipefail
+        repo="${ACTION_REPO:-dalecabra/cogsbeacon}"
+        dest="$RUNNER_TEMP/cogsbeacon-release"
+        rm -rf "$dest"
+        mkdir -p "$dest"
+        gh release download "v${VERSION}" --repo "$repo" \
+          --pattern "cogsbeacon-${TARGET}.tar.gz*" --dir "$dest"
+        cd "$dest"
+        if command -v sha256sum >/dev/null 2>&1; then
+          sha256sum -c "cogsbeacon-${TARGET}.tar.gz.sha256"
+        else
+          shasum -a 256 -c "cogsbeacon-${TARGET}.tar.gz.sha256"
+        fi
+        gh attestation verify "cogsbeacon-${TARGET}.tar.gz" --repo "$repo"
+        bin_dir="$RUNNER_TEMP/cogsbeacon-bin"
+        rm -rf "$bin_dir"
+        mkdir -p "$bin_dir"
+        tar -xzf "cogsbeacon-${TARGET}.tar.gz" -C "$bin_dir"
+        bin="$bin_dir/cogsbeacon"
+        if [ -f "${bin}.exe" ]; then
+          bin="${bin}.exe"
+        fi
+        chmod +x "$bin" 2>/dev/null || true
+
+    - name: Generate report
+      id: report
+      shell: bash
+      env:
+        CB_USE_RELEASE: ${{ inputs['use-release'] }}
+        CB_USAGE: ${{ inputs.usage }}
+        CB_EVALS: ${{ inputs.evals }}
+        CB_BILLING: ${{ inputs.billing }}
+        CB_BASELINE: ${{ inputs.baseline }}
+        CB_CONFIG: ${{ inputs.config }}
+        CB_PRICING: ${{ inputs.pricing }}
+      run: |
+        set -euo pipefail
+        report_dir="${GITHUB_WORKSPACE}/.cogsbeacon"
+        mkdir -p "$report_dir"
+        if [ "${CB_USE_RELEASE:-false}" = "true" ]; then
+          bin="$RUNNER_TEMP/cogsbeacon-bin/cogsbeacon"
+        else
+          bin="$GITHUB_ACTION_PATH/target/release/cogsbeacon"
+        fi
+        if [ "${RUNNER_OS:-}" = "Windows" ]; then
+          bin="${bin}.exe"
+        fi
+        if [ ! -x "$bin" ]; then
+          echo "cogsbeacon: executable not found at $bin" >&2
+          exit 2
+        fi
+        args=(report)
+        add_lines() {
+          local flag="$1"
+          local value="$2"
+          local line
+          while IFS= read -r line || [ -n "$line" ]; do
+            line="${line%$'\r'}"
+            if [ -n "$line" ]; then
+              args+=("$flag" "$line")
+            fi
+          done <<< "$value"
+        }
+        add_lines --usage "${CB_USAGE:-}"
+        add_lines --evals "${CB_EVALS:-}"
+        add_lines --billing "${CB_BILLING:-}"
+        if [ -n "${CB_BASELINE:-}" ]; then
+          args+=(--baseline "$CB_BASELINE")
+        fi
+        if [ -n "${CB_CONFIG:-}" ]; then
+          args+=(--config "$CB_CONFIG")
+        fi
+        if [ -n "${CB_PRICING:-}" ]; then
+          args+=(--pricing "$CB_PRICING")
+        fi
+        args+=(--out "$report_dir")
+        set +e
+        "$bin" "${args[@]}"
+        code=$?
+        set -e
+        echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+        echo "report_dir=$report_dir" >> "$GITHUB_OUTPUT"
+        verdict="UNKNOWN"
+        if [ -f "$report_dir/report.json" ] && command -v jq >/dev/null 2>&1; then
+          verdict="$(jq -r '.gates.verdict // "UNKNOWN"' "$report_dir/report.json" 2>/dev/null || echo UNKNOWN)"
+        fi
+        if [ -z "$verdict" ] || [ "$verdict" = "null" ]; then
+          verdict="UNKNOWN"
+        fi
+        echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+
+    - name: Append report to the job summary
+      if: ${{ inputs['comment'] == 'true' }}
+      shell: bash
+      env:
+        REPORT_DIR: ${{ steps.report.outputs.report_dir }}
+      run: |
+        set -euo pipefail
+        if [ -f "$REPORT_DIR/report.md" ]; then
+          cat "$REPORT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Upload report artifact
+      if: ${{ always() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: cogsbeacon-report
+        path: ${{ steps.report.outputs.report_dir }}
+        if-no-files-found: warn
+        include-hidden-files: true
+        retention-days: 14
+
+    - name: Apply fail-on-gate
+      if: ${{ always() }}
+      shell: bash
+      env:
+        FAIL_ON_GATE: ${{ inputs['fail-on-gate'] }}
+        EXIT_CODE: ${{ steps.report.outputs.exit_code }}
+      run: |
+        code="${EXIT_CODE:-0}"
+        if [ "$code" = "0" ]; then
+          exit 0
+        fi
+        if [ "$FAIL_ON_GATE" = "true" ] || [ "$code" = "2" ]; then
+          exit "$code"
+        fi
+        exit 0

@@ -1,0 +1,35 @@
+# Fork-safe report producer: the pull_request token is read-only.
+# Copy with cogsbeacon-comment.yml. In another repository replace `uses: ./`
+# with `uses: dalecabra/cogsbeacon@<40-char commit SHA> # vX.Y.Z`.
+name: CogsBeacon
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  cogsbeacon:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Record the pull request head SHA in the report directory
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p .cogsbeacon
+          printf '%s\n' "$PR_HEAD_SHA" > .cogsbeacon/head-sha.txt
+
+      - name: CogsBeacon
+        uses: ./  # zizmor: ignore[self-repository] actionlint 1.7.12 cannot parse GitHub's 2026 $/ self-repository syntax
+        with:
+          usage: |
+            examples/demo/usage-head.jsonl
+          evals: |
+            examples/demo/evals-head.jsonl
