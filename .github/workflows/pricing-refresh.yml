@@ -1,0 +1,54 @@
+name: Pricing refresh
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pricing-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh genai-prices snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Import pydantic/genai-prices at upstream HEAD
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: cargo run --locked --example import_genai_prices -- --commit HEAD
+
+      - name: Regenerate LiteLLM cross-check
+        run: cargo run --locked --example crosscheck_litellm
+
+      - name: Open pull request when the snapshot changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/pricing.json pricing.lock PRICING_SKIPPED.md PRICING_DIFFS.md
+          if git diff --cached --quiet; then
+            echo "Pricing snapshot is unchanged."
+            exit 0
+          fi
+          branch="pricing-refresh-${GITHUB_RUN_ID}"
+          git checkout -b "$branch"
+          git commit -s -m "pricing: refresh genai-prices snapshot"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "pricing: refresh genai-prices snapshot" \
+            --body "Automated weekly refresh from the latest pydantic/genai-prices main commit. Review PRICING_DIFFS.md and the spot checks in tests/pricing_snapshot.rs before merging."
