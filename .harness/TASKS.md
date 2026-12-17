@@ -13,4 +13,4 @@ Status values: TODO, IN PROGRESS (<name>), BLOCKED, DONE. Edit only the Status c
 | H4 | GitHub Action, workflows, supply chain, cargo-deny | mate-5 | H3 | DONE |
 | H5 | Performance, adversarial and privacy tests | mate-4 | H2a, H2b, H2c | DONE |
 | H6 | README, security + licensing docs, demo, sample comment | mate-1 | H0, H3, H4 | DONE |
-| H7 | Release gate (lead) | lead | all | TODO |
+| H7 | Release gate (lead) | lead | all | DONE |

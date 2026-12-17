@@ -1,3 +1,95 @@
 # Lead notes
 
 CORE-CHANGE requests go here (newest first).
+
+## H7 release gate (lead, 2026-12-17)
+
+- CORE-CHANGE requests: none were filed during the run. No core change was applied in H7; the
+  golden files are unchanged since the L0 review (`git diff --stat 0fd101c HEAD -- tests/golden` is
+  empty), so CHANGELOG needs no golden entry. No SPEC-CHANGE.
+- Checklist: 18 of 20 lines have evidence in `RELEASE_CHECKLIST.md`; #2 (CI matrix green) and #15
+  (E2E on GitHub) are "Waiting for owner" because pushing is a hard stop for the lead. The 20
+  requirement is documented but the settings themselves are still for the owner to enable.
+- Decisions carried through: H3 stale conditional prices — keep the literal card rule (take the
+  unconditional `prices` entry; do not date-resolve). 238 of 2,293 imported models have a later
+  `start_date` entry already active at the snapshot date; list in `PRICING_SKIPPED.md`, sources in
+  `docs/sources/H3.md` Findings. H0: `gh api repos/dalecabra/cogsbeacon` returned HTTP 200 — the
+  public repo exists in the project's own org, created 2026-12-17T15:35:38Z, 0 stars, license
+  null, description matches the product; treated as the owner's own repo, not a third-party clash,
+  so no rename and H6 proceeded. Owner to confirm it is intentionally public. `gh auth status`
+  reported the default token invalid, so H0's API reads were unauthenticated. At H7
+  `git ls-remote https://github.com/Dalecabra/CogsBeacon.git` returned no refs (empty repo).
+- UNCONFIRMED: see `RELEASE_CHECKLIST.md` — S-H2a-20 (Bedrock failed calls / error fields; status
+  stays `unknown`) and H0-C36 (mizcausevic-dev/llm-cost-rollup-action repo 404, only a third-party
+  index describes it; not assessed).
+- `git log --oneline | head -40` = 12 commits, L0 → H0 → H2a → H2c → H2b → H3 → H5 → H4 → H6 x2;
+  all task commits signed off with DCO. `git status` is clean after the H7 commit.
+- Not fixed (non-blocking): cargo 1.100 prints a `redundant_homepage` manifest warning for
+  `Cargo.toml`; it is not a clippy warning and `make check` is green.
+
+### Owner settings to enable (from H4's note)
+
+1. Settings → Releases → enable **immutable releases**.
+2. Create environment **`release`** with required reviewers (prevent self-review) and limit its
+   deployment branches/tags to `main` / `v*`.
+3. crates.io **trusted publisher**: repository `dalecabra/cogsbeacon`, workflow `release.yml`,
+   environment `release`.
+4. **Branch protection / ruleset** on `main` requiring the CI checks and CODEOWNERS review.
+5. Settings → Actions → General → enable **"Allow GitHub Actions to create and approve pull
+   requests"** (the weekly pricing-refresh workflow opens PRs), and allow workflow read/write as
+   org policy permits.
+
+### Push commands (owner; NOT run by the lead)
+
+The local `origin` is the bundle file; the GitHub repo is public and empty. No tags exist.
+
+```sh
+cd /Volumes/T9/GG/CurrentProjects/CogsBeacon
+git remote set-url origin https://github.com/dalecabra/cogsbeacon.git
+git push -u origin main
+# alternative transport: git remote set-url origin git@github.com:dalecabra/cogsbeacon.git
+```
+
+After the owner settings above are enabled, a release is a separate owner action (tag `v0.1.0`;
+the release workflow triggers on `v*`). The lead did not tag or publish anything.
+
+### E2E steps for checklist line 15 (owner; scratch repo, after the push)
+
+Examples already in the repo: `examples/workflows/cogsbeacon.yml` (producer), 
+`examples/workflows/cogsbeacon-comment.yml` (privileged comment writer), `examples/demo/usage-head.jsonl`
+and `examples/demo/evals-head.jsonl`.
+
+1. Create a **public** scratch repo (e.g. `Dalecabra/cogsbeacon-e2e`) with Actions enabled, and
+   clone it. Let `CB` be this checkout and `SHA=$(git -C "$CB" rev-parse HEAD)` (the pushed main
+   commit). Copy the two example workflows to `.github/workflows/` and the two demo inputs to
+   `examples/demo/`. In `cogsbeacon.yml` replace the self-reference line
+   `uses: ./  # zizmor: ignore[...]` with `uses: dalecabra/cogsbeacon@<40-char SHA>  # v0.1.0`
+   (substitute `$SHA`; a full 40-char SHA, because the action has no tag yet). Commit on `main` and push: the `workflow_run`
+   companion must exist on the default branch before PR runs.
+2. Branch `e2e-1`, change one demo byte or add a note, push and open PR #1 (same repo/owner).
+   Expected: the `CogsBeacon` `pull_request` run completes, uploads the `cogsbeacon-report`
+   artifact and the `CogsBeacon comment` `workflow_run` run posts one `github-actions[bot]`
+   comment starting `<!-- cogsbeacon:v1 -->`. Check:
+   `gh pr view 1 --comments`; count bot comments whose body starts with the marker = 1.
+3. Push a second commit to `e2e-1`. Wait for both runs, then list comments again: still exactly
+   one marker comment and its body/id is the same comment (the script PATCHes the sticky comment
+   found by marker + bot author). Record both run URLs.
+4. Fork the scratch repo to a second account or org you control, push a branch there and open a
+   PR into the scratch repo. Expected: the producer `pull_request` run gets the fork's read-only
+   token and completes; the `workflow_run` companion runs in the base repo, downloads the artifact
+   by `run-id`, validates schema/marker/size/head-SHA, then posts the comment; the writer never
+   checks out PR code (no `checkout` step in `cogsbeacon-comment.yml`). Confirm the marker comment
+   appears on the fork PR and the comment-job log only runs the validation script.
+5. Record the three run URLs, the PR/comment ids and the fork PR URL in RELEASE_CHECKLIST.md #15,
+   and only then mark #15 done. (Tests 1-3 need no second account; step 4 does.)
+
+### H7 evidence notes
+
+- Field coverage (#7): a python3 scan of the six external adapters' `.get("key")` literals against
+  `docs/sources/H2a/H2b/H2c` found 91 keys, 0 missing; S-row counts are 21 / 52 / 57.
+- README-vs-COMPETITORS (#17): a python3 parse of the README comparison table and the
+  `COMPETITORS.md` matrix mapped the six shared columns for all 12 tools: 12/12 identical; all 27
+  relative README links resolve.
+- Evidence was collected on the working tree at 2026-12-17 with rustc 1.100.1 / cargo 1.100.1,
+  Apple M4, macOS 27.3. `make check` was re-run last and is all green (fmt, clippy, test, deny,
+  budgets, safety, pins).
