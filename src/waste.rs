@@ -159,7 +159,7 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
         }
         let has_attempt = chain.iter().any(|p| p.record.attempt.unwrap_or(0) > 1);
         let prior_failure = chain[..chain.len() - 1].iter().any(|p| p.record.status.is_failure());
-        if !is_key && !(prior_failure || has_attempt) {
+        if !(*is_key || prior_failure || has_attempt) {
             continue; // identical inputs with no failure may be deliberate sampling; not counted
         }
         let keep = chain

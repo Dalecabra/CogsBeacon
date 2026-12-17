@@ -2,6 +2,13 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE H7-CI (2026-12-17) — approved and applied by lead
+
+- Failing command: `cargo +1.85.0 clippy --all-targets --locked -q -- -D warnings` — CI run 50109904997, jobs "ubuntu-latest / Rust 1.85.0" and "windows-latest / Rust 1.85.0" failed on the first push; reproduced locally on rustc 1.85.0.
+- Fix 1: `src/waste.rs:162` `if !is_key && !(prior_failure || has_attempt)` → `if !(*is_key || prior_failure || has_attempt)` (clippy::nonminimal_bool on Rust 1.85; the clippy suggestion without the deref did not type-check). Behaviour identical.
+- Fix 2: `tests/common/mod.rs:58` and `tests/privacy_all.rs:68` replaced `map(|x| format!(...)).collect()` with an equivalent fold/loop (clippy::format_collect on Rust 1.85); no assertion or expected value changed.
+- After: `cargo +1.85.0 test --locked -q` → all green; `make check` → all green; golden unchanged (`git diff --stat 0fd101c HEAD -- tests/golden` empty). Commit: `core: fix Rust 1.85 clippy lints (CORE-CHANGE H7-CI)`.
+
 ## H7 release gate (lead, 2026-12-17)
 
 - CORE-CHANGE requests: none were filed during the run. No core change was applied in H7; the

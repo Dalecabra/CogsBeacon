@@ -55,7 +55,10 @@ pub fn tmpdir() -> PathBuf {
 
 pub fn write_rows(dir: &Path, name: &str, rows: &[Value]) -> PathBuf {
     let p = dir.join(name);
-    let body: String = rows.iter().map(|r| format!("{r}\n")).collect();
+    let body: String = rows.iter().fold(String::new(), |mut body, r| {
+        body.push_str(&format!("{r}\n"));
+        body
+    });
     std::fs::write(&p, body).expect("write rows");
     p
 }

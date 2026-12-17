@@ -6,6 +6,7 @@ mod common;
 use cogsbeacon::{adapters, render};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -65,7 +66,11 @@ fn run_process(args: &[String]) -> std::process::Output {
 fn sha256_hex(path: &Path) -> String {
     let bytes = fs::read(path).expect("report bytes");
     let digest = Sha256::digest(&bytes);
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        write!(&mut hex, "{byte:02x}").expect("write hex");
+    }
+    hex
 }
 
 #[test]
