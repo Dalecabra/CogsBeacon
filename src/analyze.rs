@@ -51,7 +51,8 @@ fn pct(part: Decimal, whole: Decimal) -> Option<Decimal> {
 type UnpricedMap = BTreeMap<(String, String, String), (String, u64)>;
 
 fn price_all<'a>(usage: &[&'a LoadedInput], book: &PriceBook) -> (Vec<Priced<'a>>, UnpricedMap) {
-    let mut ordered: Vec<(i64, &str, usize, &'a Record)> = Vec::new();
+    let total_records = usage.iter().map(|i| i.records.len()).sum();
+    let mut ordered: Vec<(i64, &str, usize, &'a Record)> = Vec::with_capacity(total_records);
     for inp in usage {
         for r in &inp.records {
             ordered.push((r.ts, inp.sha256.as_str(), r.line, r));
@@ -63,7 +64,7 @@ fn price_all<'a>(usage: &[&'a LoadedInput], book: &PriceBook) -> (Vec<Priced<'a>
     for (i, (_, _, _, r)) in ordered.into_iter().enumerate() {
         let res = book.cost(r);
         if res.cost.is_none() {
-            let key = (r.provider.clone(), r.model.clone(), r.service_tier.clone());
+            let key = (r.provider.to_string(), r.model.to_string(), r.service_tier.to_string());
             let e = unpriced
                 .entry(key)
                 .or_insert_with(|| (res.reason.clone().unwrap_or_else(|| "unpriced".to_string()), 0));
@@ -264,8 +265,8 @@ fn summary(
         "effective_cost_per_1m_tokens": Value::Object(per_1m),
         "cache_hit_ratio_pct": Value::Object(hit),
         "tokens": {"uncached_input": uncached, "cache_read": cache_read, "cache_write": cache_write, "output": output, "reasoning": reasoning},
-        "by_model": breakdown(priced, |r| vec![r.provider.clone(), r.model.clone(), r.service_tier.clone()], total),
-        "by_feature": breakdown(priced, |r| vec![r.feature_tag.clone().unwrap_or_else(|| "(untagged)".to_string())], total),
+        "by_model": breakdown(priced, |r| vec![r.provider.to_string(), r.model.to_string(), r.service_tier.to_string()], total),
+        "by_feature": breakdown(priced, |r| vec![r.feature_tag.as_deref().unwrap_or("(untagged)").to_string()], total),
         "by_day": by_day.iter().map(|(d, c)| json!({"date": d, "effective_cost": dval(*c)})).collect::<Vec<_>>(),
         "unpriced": unpriced_json,
         "unpriced_records": unpriced_records,

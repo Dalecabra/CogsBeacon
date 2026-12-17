@@ -37,12 +37,12 @@ fn inclusive_cached_split_and_batch_tier() {
     );
     assert_eq!(first.output_tokens, 500);
     assert_eq!(first.request_count, 5);
-    assert_eq!(first.service_tier, "default");
+    assert_eq!(first.service_tier.as_ref(), "default");
     assert_eq!(first.feature_tag.as_deref(), Some("proj_usage_1"));
-    assert_eq!(first.provider, "openai");
+    assert_eq!(first.provider.as_ref(), "openai");
 
     let batch = &records[1];
-    assert_eq!(batch.service_tier, "batch");
+    assert_eq!(batch.service_tier.as_ref(), "batch");
     assert_eq!(batch.uncached_input_tokens, 2000);
     assert_eq!(batch.cache_read_tokens, 0);
     assert!(batch.cache_write_tokens.is_empty());
@@ -51,7 +51,7 @@ fn inclusive_cached_split_and_batch_tier() {
     let fully_cached = &records[2];
     assert_eq!(fully_cached.uncached_input_tokens, 0);
     assert_eq!(fully_cached.cache_read_tokens, 800);
-    assert_eq!(fully_cached.service_tier, "flex");
+    assert_eq!(fully_cached.service_tier.as_ref(), "flex");
     assert!(records.iter().all(|record| record.aggregate));
 }
 
@@ -59,7 +59,7 @@ fn inclusive_cached_split_and_batch_tier() {
 fn cost_rows_are_provider_reported_dollars() {
     let records = records();
     let first = &records[3];
-    assert_eq!(first.model, "gpt-5.1, input_tokens");
+    assert_eq!(first.model.as_ref(), "gpt-5.1, input_tokens");
     assert_eq!(first.provider_reported_cost, Some(Decimal::from_str("0.06").unwrap()));
     assert_eq!(first.request_count, 1);
     assert_eq!(first.feature_tag.as_deref(), Some("proj_usage_1"));
@@ -68,7 +68,7 @@ fn cost_rows_are_provider_reported_dollars() {
         0
     );
     let second = &records[4];
-    assert_eq!(second.model, "unknown");
+    assert_eq!(second.model.as_ref(), "unknown");
     assert_eq!(second.provider_reported_cost, Some(Decimal::from_str("12.34").unwrap()));
 }
 

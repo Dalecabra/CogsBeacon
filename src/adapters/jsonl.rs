@@ -38,8 +38,8 @@ pub fn record_from_native(obj: &Map<String, Value>, src: &str, line: usize, adap
     if let Some(Value::String(text)) = obj.get("input_text") {
         if !text.is_empty() {
             let (a, b) = text_hashes(text);
-            input_hash = Some(a);
-            prefix_hash = Some(b);
+            input_hash = Some(a.into());
+            prefix_hash = Some(b.into());
         }
     }
     let status = if obj.contains_key("status") {
@@ -48,13 +48,17 @@ pub fn record_from_native(obj: &Map<String, Value>, src: &str, line: usize, adap
         Status::Unknown
     };
     let mut r = Record::new(parse_ts(obj.get("ts"), src, line)?, model);
-    r.provider = to_opt_str(obj.get("provider")).unwrap_or_default().to_lowercase();
+    r.provider = Arc::from(
+        to_opt_str(obj.get("provider"))
+            .map(|s| s.to_lowercase())
+            .unwrap_or_default(),
+    );
     r.uncached_input_tokens = uncached;
     r.cache_read_tokens = read;
     r.cache_write_tokens = writes;
     r.output_tokens = to_int(obj.get("output_tokens"), "output_tokens", src, line, 0)?;
     r.reasoning_tokens = to_int(obj.get("reasoning_tokens"), "reasoning_tokens", src, line, 0)?;
-    r.service_tier = to_opt_str(obj.get("service_tier")).unwrap_or_else(|| "default".to_string());
+    r.service_tier = to_opt_str(obj.get("service_tier")).unwrap_or_else(|| Arc::from("default"));
     r.status = status;
     r.request_count = to_int(obj.get("request_count"), "request_count", src, line, 1)?;
     r.aggregate = obj.get("aggregate") == Some(&Value::Bool(true));
@@ -74,7 +78,7 @@ pub fn record_from_native(obj: &Map<String, Value>, src: &str, line: usize, adap
         obj.get("cost")
     };
     r.provider_reported_cost = to_decimal(cost, "cost", src, line)?;
-    r.source = adapter.to_string();
+    r.source = Arc::from(adapter);
     r.line = line;
     Ok(r)
 }

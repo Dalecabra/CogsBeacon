@@ -5,7 +5,9 @@ use crate::error::{Error, Result};
 use crate::jsonutil::sha256_file;
 use crate::model::{EvalCase, Record};
 use crate::{adapters, evals};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 pub struct LoadedInput {
     pub name: String,
@@ -53,7 +55,9 @@ pub fn load_usage(spec: &str) -> Result<LoadedInput> {
         Some(n) => adapters::get(&n)?,
         None => adapters::detect(&path)?,
     };
-    let records = adapter.parse(&path)?;
+    let mut records = adapter.parse(&path)?;
+    intern_record_strings(&mut records);
+    records.shrink_to_fit();
     Ok(LoadedInput {
         name: base_name(&path),
         sha256: sha256_file(&path)?,
@@ -77,4 +81,33 @@ pub fn load_evals(spec: &str) -> Result<LoadedEvals> {
         reader: reader.name().to_string(),
         cases,
     })
+}
+
+fn intern_record_strings(records: &mut [Record]) {
+    let mut pool: HashSet<Arc<str>> = HashSet::new();
+    fn intern(pool: &mut HashSet<Arc<str>>, s: &mut Arc<str>) {
+        if let Some(existing) = pool.get(s.as_ref()) {
+            *s = existing.clone();
+        } else {
+            pool.insert(s.clone());
+        }
+    }
+    fn intern_opt(pool: &mut HashSet<Arc<str>>, s: &mut Option<Arc<str>>) {
+        if let Some(v) = s.as_mut() {
+            intern(pool, v);
+        }
+    }
+    for r in records {
+        intern(&mut pool, &mut r.provider);
+        intern(&mut pool, &mut r.model);
+        intern(&mut pool, &mut r.service_tier);
+        intern(&mut pool, &mut r.source);
+        intern_opt(&mut pool, &mut r.trace_id);
+        intern_opt(&mut pool, &mut r.idempotency_key);
+        intern_opt(&mut pool, &mut r.input_hash);
+        intern_opt(&mut pool, &mut r.prefix_hash);
+        intern_opt(&mut pool, &mut r.error_type);
+        intern_opt(&mut pool, &mut r.feature_tag);
+        intern_opt(&mut pool, &mut r.region);
+    }
 }

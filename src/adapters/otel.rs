@@ -122,7 +122,7 @@ fn attrs_of(span: &Value) -> Map<String, Value> {
     attrs
 }
 
-fn str_attr(attrs: &Map<String, Value>, keys: &[&str]) -> Option<String> {
+fn str_attr(attrs: &Map<String, Value>, keys: &[&str]) -> Option<Arc<str>> {
     keys.iter().find_map(|key| to_opt_str(attrs.get(*key)))
 }
 
@@ -144,7 +144,7 @@ fn nanos(value: Option<&Value>, field: &str, src: &str, line: usize) -> Result<u
     parsed.ok_or_else(|| Error::adapter(src, line, format!("invalid or missing {field}")))
 }
 
-fn span_status(span: &Value, attrs: &Map<String, Value>) -> (Status, Option<String>) {
+fn span_status(span: &Value, attrs: &Map<String, Value>) -> (Status, Option<Arc<str>>) {
     if let Some(err) = to_opt_str(attrs.get("error.type")) {
         let low = err.to_lowercase();
         let timeout = ["timeout", "timed_out", "deadline"].iter().any(|t| low.contains(t));
@@ -209,9 +209,11 @@ fn span_record(span: &Value, src: &str, line: usize) -> Result<Option<Record>> {
     };
     let ts = i64::try_from(start / 1_000).map_err(|_| Error::adapter(src, line, "startTimeUnixNano out of range"))?;
     let mut r = Record::new(ts, model);
-    r.provider = str_attr(&attrs, &["gen_ai.provider.name", "gen_ai.system"])
-        .unwrap_or_default()
-        .to_lowercase();
+    r.provider = Arc::from(
+        str_attr(&attrs, &["gen_ai.provider.name", "gen_ai.system"])
+            .map(|s| s.to_lowercase())
+            .unwrap_or_default(),
+    );
     r.uncached_input_tokens = uncached;
     r.cache_read_tokens = read;
     if write > 0 {
@@ -225,10 +227,10 @@ fn span_record(span: &Value, src: &str, line: usize) -> Result<Option<Record>> {
     r.latency_ms = end.map(|e| e.saturating_sub(start) / 1_000_000);
     r.feature_tag = str_attr(&attrs, &["cogsbeacon.feature", "gen_ai.agent.name"]);
     if let Some((input_hash, prefix_hash)) = content_hashes(span, &attrs) {
-        r.input_hash = Some(input_hash);
-        r.prefix_hash = Some(prefix_hash);
+        r.input_hash = Some(input_hash.into());
+        r.prefix_hash = Some(prefix_hash.into());
     }
-    r.source = "otel".to_string();
+    r.source = Arc::from("otel");
     r.line = line;
     Ok(Some(r))
 }

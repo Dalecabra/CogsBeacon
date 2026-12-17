@@ -2,13 +2,14 @@
 
 ## v0.1 budget
 
-| Metric | Budget | Worst of 3 runs (1M records) | Result |
+| Metric | Budget | Worst of 3 runs after F3 (1M records) | Result |
 |---|---|---|---|
-| Full report wall time | <= 60 s | 4.43 s | PASS |
-| Peak RSS | <= 1.5 GB | 1,463,599,104 bytes = 1.464 GB = 1.363 GiB | PASS |
+| Full report wall time | <= 60 s | 3.98 s | PASS |
+| Peak RSS | <= 1.0 GB | 941,539,328 bytes = 0.942 GB = 897.9 MiB | PASS |
 
-The 1M-record run is the `examples/bench.rs` synthetic workload. Peak RSS is below 1.5 GB in
-both decimal and binary units; no profiling or `CORE-CHANGE` was needed.
+The 1M-record run is the `examples/bench.rs` synthetic workload. F3 (CORE-CHANGE F3 in
+`.harness/notes/LEAD.md`) brought peak RSS from 1,463,599,104 bytes (1.464 GB) to 941,539,328
+bytes (0.942 GB), inside the 1.0 GB target. No golden file, demo report or verify hash changed.
 
 ## Machine and build
 
@@ -16,7 +17,7 @@ both decimal and binary units; no profiling or `CORE-CHANGE` was needed.
 - macOS 27.3 (build 26C60), Darwin kernel 27.3.0
 - rustc 1.100.1 (20ddd0171 2026-11-25), cargo 1.100.1 (3acc79c0c 2026-11-05)
 - Release profile from `Cargo.toml` (`lto = "thin"`, `codegen-units = 1`)
-- Measured 2026-12-17 on the `/Volumes/T9` volume
+- Measured 2026-12-17 for the pre-F3 baseline and 2026-12-18 for the F3 runs on `/Volumes/T9`
 
 ## Command
 
@@ -40,14 +41,68 @@ provider `acme`, models `acme-large`/`acme-small` (4:1), five cycling `feature_t
 and the `batch` tier every 17th record. Records are priced with `tests/fixtures/pricing_test.json`
 so every token class goes through pricing and the full report path.
 
-## Samples
+## Samples after F3
 
-| Run | Generate | Report wall time | Peak RSS |
-|---|---|---|---|
-| 1 | 1.69 s | 4.43 s | 1,400,799,232 bytes (1,335.9 MiB) |
-| 2 | 1.60 s | 4.20 s | 1,462,992,896 bytes (1,395.2 MiB) |
-| 3 | 1.47 s | 4.24 s | 1,463,599,104 bytes (1,395.8 MiB) |
+| Run | Report wall time | Peak RSS |
+|---|---|---|
+| 1 | 3.98 s | 897,597,440 bytes (856.0 MiB) |
+| 2 | 3.84 s | 940,998,656 bytes (897.4 MiB) |
+| 3 | 3.83 s | 941,539,328 bytes (897.9 MiB) |
 
 Report wall time starts immediately before `/usr/bin/time` is spawned and ends when it exits;
-generation is timed separately and is not included. Even adding generation, every run is under
-6.2 s. Worst observed peak RSS is 1,463,599,104 bytes, comfortably inside the 1.5 GB budget.
+generation is timed separately and is not included.
+
+Pre-F3 baseline (2026-12-17, same machine): worst of 3 runs 4.43 s and 1,463,599,104 bytes
+(1,395.8 MiB); individual runs were 1,400,799,232, 1,462,992,896 and 1,463,599,104 bytes.
+
+## F3 memory profile (2026-12-18, pre-change)
+
+`sample <bench --report pid> 2 5` on a debug-symbol release build; 289 samples, top 15
+top-of-stack lines:
+
+| Count | Symbol |
+|---:|---|
+| 36 | `_platform_memcmp` |
+| 33 | `_xzm_xzone_malloc_tiny` |
+| 29 | `read` |
+| 20 | `_platform_memmove` |
+| 17 | `_dyld_start` |
+| 15 | `BTreeMap<String, Value>::insert` (serde_json Value) |
+| 14 | `_xzm_free_main` |
+| 13 | `BTreeMap<String, Value>::get` |
+| 11 | `serde_json::Value::deserialize` (StrRead) |
+| 11 | `String::from_iter<Take<Chars>>` |
+| 11 | `mach_absolute_time` |
+| 9 | `deduplicated_symbol` (malloc) |
+| 9 | `DYLD-STUB$$memcmp` |
+| 9 | `serde_json::read::SliceRead::skip_to_escape` |
+| 8 | `serde_json::de::MapAccess::next_key_seed::has_next_key` |
+
+The profile is dominated by JSON parsing, byte comparison/copy and small allocations. The
+memory-by-phase measurement showed the whole-file JSONL text buffer, per-record `String`
+allocations and the waste ledger's `Priced` group vectors were the largest contributors.
+
+## F3 changes (output-identical)
+
+- `src/adapters/base.rs`: JSONL is read line by line from a `BufReader`; a large file is never held
+  in memory next to the parsed records. Arrays and multi-line single documents keep the old path.
+- `src/model.rs` / `src/inputs.rs`: `Record` string fields are `Arc<str>` and are interned per
+  loaded usage file; records are shrunk to fit after parsing.
+- `src/waste.rs`: ledger groups store `usize` indices instead of 40-byte `Priced` values, use
+  shared `Arc<str>` keys and capacity-1 group vectors, and reuse hash-group vectors instead of
+  copying them. `ledger` no longer copies all request-level records when none are aggregate.
+- `src/analyze.rs`: `price_all` preallocates its ordering vector to the known record count.
+
+Before/after sha256 are identical (checked with `sha256sum` before and after F3):
+
+| File | sha256 |
+|---|---|
+| `tests/golden/basic/report.json` | `990cebce5b46c4defb575b358e2f1df4284d6ce17092d13c407f1c9dd88641e7` |
+| `tests/golden/basic/report.md` | `be1b333b6d16b02854553332d4a99285d6880d0e1738fe7d2357bb17fa652cbd` |
+| `examples/demo/base/report.json` | `15c5a9a00b48559417a0791f1c6f432cc4c6feb531ec81d156426d295026c505` |
+| `examples/demo/base/report.md` | `da02d7533512be8b5324bc838cc1f4d81f9546dd91047a2c31b7f9b31d108866` |
+| `examples/demo/head/report.json` | `5f629d75d0305d6776f248cee8277a954aeeb6d0fa0326e2cd1dd31657e892da` |
+| `examples/demo/head/report.md` | `c1e82c4c57867031477f94958e70f58ebfebceff6a9f3a3fe057291b1a693212` |
+
+`cogsbeacon verify examples/demo/head/report.json ...` still prints
+`ok   integrity ca2a02935095` and `ok   recomputed report is identical`.

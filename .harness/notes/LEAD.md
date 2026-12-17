@@ -2,6 +2,13 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE F3 (2026-12-18): memory headroom — approved and applied by lead
+
+- Failing measurement: `./target/release/examples/bench 1000000` → 1,450,164,224 bytes peak RSS (1.45 GB) after F1/F2; target <= 1.0 GB. Pre-change profile: 289 `sample <bench --report pid> 2 5` samples dominated by JSON parsing/allocations; memory-by-phase showed the whole-file JSONL buffer, per-record `String`s and `Priced` group vectors.
+- Changes: JSONL streamed line-by-line from `BufReader` (`adapters/base.rs`); `Record` string fields `Arc<str>` + per-load interning and `shrink_to_fit` (`model.rs`, `inputs.rs`); waste-ledger groups hold `usize` indices with `Arc<str>` keys, capacity-1 group vectors, reused hash-group vectors, and no request-level copy when all records are request-level (`waste.rs`); `price_all` preallocates (`analyze.rs`). No behavior or output change.
+- After: worst of 3 runs 3.98 s, 941,539,328 bytes = 0.942 GB = 897.9 MiB (budget 1.0 GB PASS); see docs/PERFORMANCE.md.
+- Proof of identity: before/after sha256 equal for tests/golden/basic/report.{json,md} and examples/demo/{base,head}/report.{json,md} (6 files); `verify` exits 0 with `integrity ca2a02935095` and `recomputed report is identical`; `make check` green.
+
 ## SPEC-CHANGE F1 (2026-12-18): conditional prices resolved at the snapshot date + freshness note
 
 - SPEC 5.1: in a `prices[]` list, entries with `constraint.start_date` are resolved at the snapshot's `fetched` date — the active entry with the latest `start_date <= fetched` replaces the unconditional entry. A tie at the latest date, an unknown constraint form, or no unique active/unconditional entry omits the model (unpriced; listed with the reason in PRICING_SKIPPED.md). Time-of-day constraints (`start_time`/`end_time`) are not date-resolvable and stay listed as ignored (they do not replace the unconditional entry).

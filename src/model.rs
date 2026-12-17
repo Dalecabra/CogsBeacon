@@ -2,6 +2,7 @@
 //! Normalized data model (docs/SPEC.md sections 3 and 4). Nothing downstream sees provider shapes or text.
 
 use rust_decimal::Decimal;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -67,8 +68,8 @@ impl Evidence {
 pub struct Record {
     /// Microseconds since the Unix epoch, UTC.
     pub ts: i64,
-    pub provider: String,
-    pub model: String,
+    pub provider: Arc<str>,
+    pub model: Arc<str>,
     pub uncached_input_tokens: u64,
     pub cache_read_tokens: u64,
     /// Sorted (ttl, tokens), zero entries dropped.
@@ -77,39 +78,39 @@ pub struct Record {
     pub output_tokens: u64,
     /// Informational only; already inside output_tokens.
     pub reasoning_tokens: u64,
-    pub service_tier: String,
+    pub service_tier: Arc<str>,
     pub status: Status,
     pub request_count: u64,
     pub aggregate: bool,
-    pub trace_id: Option<String>,
-    pub span_id: Option<String>,
+    pub trace_id: Option<Arc<str>>,
+    pub span_id: Option<Arc<str>>,
     pub attempt: Option<u64>,
-    pub idempotency_key: Option<String>,
-    pub input_hash: Option<String>,
-    pub prefix_hash: Option<String>,
-    pub error_type: Option<String>,
+    pub idempotency_key: Option<Arc<str>>,
+    pub input_hash: Option<Arc<str>>,
+    pub prefix_hash: Option<Arc<str>>,
+    pub error_type: Option<Arc<str>>,
     pub latency_ms: Option<u64>,
-    pub feature_tag: Option<String>,
-    pub region: Option<String>,
+    pub feature_tag: Option<Arc<str>>,
+    pub region: Option<Arc<str>>,
     pub provider_reported_cost: Option<Decimal>,
     /// Adapter name.
-    pub source: String,
+    pub source: Arc<str>,
     /// 1-based position in the source file.
     pub line: usize,
 }
 
 impl Record {
-    pub fn new(ts: i64, model: impl Into<String>) -> Self {
+    pub fn new(ts: i64, model: impl Into<Arc<str>>) -> Self {
         Record {
             ts,
-            provider: String::new(),
+            provider: Arc::from(""),
             model: model.into(),
             uncached_input_tokens: 0,
             cache_read_tokens: 0,
             cache_write_tokens: Vec::new(),
             output_tokens: 0,
             reasoning_tokens: 0,
-            service_tier: "default".to_string(),
+            service_tier: Arc::from("default"),
             status: Status::Unknown,
             request_count: 1,
             aggregate: false,
@@ -124,7 +125,7 @@ impl Record {
             feature_tag: None,
             region: None,
             provider_reported_cost: None,
-            source: String::new(),
+            source: Arc::from(""),
             line: 0,
         }
     }

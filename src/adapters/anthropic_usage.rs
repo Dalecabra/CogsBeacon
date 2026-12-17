@@ -14,7 +14,7 @@ pub static ADAPTER: AnthropicUsageAdapter = AnthropicUsageAdapter;
 
 const SRC: &str = "anthropic_usage";
 
-fn nonempty(v: Option<&Value>) -> Option<String> {
+fn nonempty(v: Option<&Value>) -> Option<Arc<str>> {
     to_opt_str(v).filter(|s| !s.is_empty())
 }
 
@@ -58,13 +58,13 @@ fn cache_creation(v: Option<&Value>, src: &str, line: usize) -> Result<Vec<(Stri
     Ok(out)
 }
 
-fn base_record(ts: i64, model: Option<String>, tier: Option<String>, line: usize) -> Record {
-    let mut r = Record::new(ts, model.unwrap_or_else(|| "unknown".to_string()));
-    r.provider = "anthropic".to_string();
-    r.service_tier = tier.unwrap_or_else(|| "default".to_string());
+fn base_record(ts: i64, model: Option<Arc<str>>, tier: Option<Arc<str>>, line: usize) -> Record {
+    let mut r = Record::new(ts, model.unwrap_or_else(|| Arc::from("unknown")));
+    r.provider = Arc::from("anthropic");
+    r.service_tier = tier.unwrap_or_else(|| Arc::from("default"));
     r.status = Status::Unknown;
     r.aggregate = true;
-    r.source = SRC.to_string();
+    r.source = Arc::from(SRC);
     r.line = line;
     r
 }
