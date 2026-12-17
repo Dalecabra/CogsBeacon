@@ -1,0 +1,141 @@
+[
+  {
+    "id": "gen-001",
+    "traceId": "trace-lf-001",
+    "type": "GENERATION",
+    "name": "summarize",
+    "startTime": "2026-02-10T09:15:00.000Z",
+    "endTime": "2026-02-10T09:15:02.500Z",
+    "model": "gpt-4o",
+    "level": "DEFAULT",
+    "statusMessage": "",
+    "usageDetails": {
+      "input": 1200,
+      "output": 300,
+      "input_cached_tokens": 800,
+      "total": 2300
+    },
+    "costDetails": {
+      "input": 0.0015,
+      "input_cached_tokens": 0.0004,
+      "output": 0.003,
+      "total": 0.0049
+    },
+    "totalCost": 0.0049,
+    "tags": [
+      "support",
+      "prod"
+    ],
+    "input": "{\"messages\":[{\"role\":\"user\",\"content\":\"CB-SECRET-MARKER Summarize this document.\"}]}",
+    "output": "{\"role\":\"assistant\",\"content\":\"Summary.\"}",
+    "metadata": {
+      "source": "support-chat"
+    }
+  },
+  {
+    "id": "gen-002",
+    "traceId": "trace-lf-002",
+    "type": "GENERATION",
+    "name": "code-review",
+    "startTime": "2026-02-10T10:00:00+02:00",
+    "endTime": "2026-02-10T10:00:01+02:00",
+    "model": "claude-sonnet-4",
+    "level": "ERROR",
+    "statusMessage": "provider error",
+    "usageDetails": {
+      "input": 100,
+      "output": 40,
+      "cache_read_input_tokens": 500,
+      "cache_creation_input_tokens": 200,
+      "output_reasoning_tokens": 10,
+      "total": 850
+    },
+    "costDetails": {
+      "input": 0.0003,
+      "cache_read_input_tokens": 0.0002,
+      "cache_creation_input_tokens": 0.0005,
+      "output": 0.0006,
+      "total": 0.0016
+    }
+  },
+  {
+    "id": "gen-003",
+    "traceId": "trace-lf-003",
+    "type": "GENERATION",
+    "name": "extract",
+    "startTime": "2026-02-10T11:00:00.000Z",
+    "model": "claude-sonnet-4",
+    "level": "DEFAULT",
+    "usageDetails": {
+      "input": 25,
+      "output": 15,
+      "input_cached_tokens": 400,
+      "input_cache_creation_5m": 300,
+      "input_cache_creation_1h": 50,
+      "input_cache_creation": 10,
+      "output_reasoning_tokens": 5,
+      "total": 805
+    }
+  },
+  {
+    "id": "gen-004",
+    "traceId": "trace-lf-004",
+    "type": "GENERATION",
+    "name": "classify",
+    "startTime": "2026-02-10T12:00:00.000Z",
+    "endTime": "2026-02-10T12:00:00.375Z",
+    "model": "amazon.nova-pro-v1:0",
+    "level": "WARNING",
+    "usageDetails": {
+      "input": 70,
+      "output": 20,
+      "input_cache_read": 30,
+      "input_cache_write": 10,
+      "total": 130
+    },
+    "totalCost": 0.00042
+  },
+  {
+    "id": "gen-005",
+    "traceId": "trace-lf-005",
+    "type": "GENERATION",
+    "name": "legacy",
+    "startTime": "2026-02-10T13:00:00.000Z",
+    "endTime": "2026-02-10T13:00:00.100Z",
+    "model": "gpt-4o-mini",
+    "tags": [
+      "batch"
+    ]
+  },
+  {
+    "id": "span-001",
+    "traceId": "trace-lf-001",
+    "type": "SPAN",
+    "name": "retrieve",
+    "startTime": "2026-02-10T09:15:00.000Z",
+    "endTime": "2026-02-10T09:15:00.200Z",
+    "level": "DEFAULT"
+  },
+  {
+    "id": "event-001",
+    "traceId": "trace-lf-001",
+    "type": "EVENT",
+    "name": "cache-hit",
+    "startTime": "2026-02-10T09:15:00.500Z",
+    "level": "DEFAULT"
+  },
+  {
+    "id": "embed-001",
+    "traceId": "trace-lf-006",
+    "type": "EMBEDDING",
+    "name": "embed",
+    "startTime": "2026-02-10T14:00:00.000Z",
+    "endTime": "2026-02-10T14:00:00.050Z",
+    "model": "text-embedding-3-small",
+    "level": "DEFAULT",
+    "usageDetails": {
+      "input": 100,
+      "total": 100
+    }
+  }
+]
