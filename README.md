@@ -310,7 +310,7 @@ Eval readers: `jsonl` (`{case_id, pass, trace_id?, cost?}`) and `promptfoo` (pro
 Give inputs as `[ADAPTER=]FILE` / `[READER=]FILE`; the adapter or reader is detected from the first 4,096 characters
 when the prefix is omitted. See [docs/SPEC.md](docs/SPEC.md) section 3 and 4.
 
-The bundled snapshot is `data/pricing.json` (`genai-prices-555477bbe2a5`, 2,293 models, fetched 2026-12-16) from
+The bundled snapshot is `data/pricing.json` (`genai-prices-555477bbe2a5`, 2,292 models, fetched 2026-12-16) from
 [pydantic/genai-prices at commit 555477b](https://github.com/pydantic/genai-prices/blob/555477bbe2a59fae337d742407d5971dcbca8df7/prices/new_data/v3/data.json)
 (MIT). Provenance is in [pricing.lock](pricing.lock) and [docs/sources/H3.md](docs/sources/H3.md); the importer is
 [examples/import_genai_prices.rs](examples/import_genai_prices.rs).
@@ -328,7 +328,7 @@ The bundled snapshot is `data/pricing.json` (`genai-prices-555477bbe2a5`, 2,293 
 - Retries and failed calls from billing or usage APIs: those reports are totals with no request ids or status. Use request-level logs.
 - OpenTelemetry GenAI conventions are still in "Development" status and may rename attributes; the `otel` adapter keeps an alias table.
 - Amazon Bedrock failed calls: the documented invocation-log schema has no error/status field and does not say failed invocations are logged (UNCONFIRMED). Bedrock records keep status `unknown`, so status-based waste is not available from them; see [docs/sources/H2a.md](docs/sources/H2a.md).
-- Pricing snapshot: 238 of the 2,293 imported models have a later `start_date` price already active at the snapshot date that the import ignores, so their unconditional rates can be stale. The list is in [PRICING_SKIPPED.md](PRICING_SKIPPED.md), the source in [docs/sources/H3.md](docs/sources/H3.md).
+- Pricing snapshot: `start_date` conditionals are resolved at the snapshot fetched date (240 models had an active dated override; 237 imported at the dated price, one omitted for multiple price tiers, two were already skipped). Time-of-day conditions (DeepSeek off-peak windows) are not date-resolved, so those models use the unconditional off-peak base and peak rates are not imported. Sources: [docs/sources/F1.md](docs/sources/F1.md).
 - Latency cost, GPU/self-hosted inference, embeddings and image/audio pricing beyond token rates ([docs/SPEC.md](docs/SPEC.md) section 14).
 
 ## Verify a report

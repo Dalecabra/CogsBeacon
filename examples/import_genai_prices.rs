@@ -107,6 +107,11 @@ fn run() -> Result<(), String> {
         imported.skipped.skipped_models.len(),
         imported.skipped.match_clauses.len()
     );
+    println!(
+        "models changed by conditional resolution: {}; ambiguous models omitted: {}",
+        imported.changed_models,
+        imported.skipped.ambiguous_models.len()
+    );
     println!("wrote {OUT_PATH}, {LOCK_PATH}, {SKIPPED_PATH}");
     Ok(())
 }
@@ -201,8 +206,10 @@ struct SkipReport {
     conditionals: Vec<(String, String, String)>,
     /// (provider, model, description)
     variants: Vec<(String, String, String)>,
-    /// Imported models whose ignored `start_date` conditional is already active at `fetched`.
-    stale_models: Vec<(String, String, String)>,
+    /// Imported models whose chosen price entry came from an active `start_date` conditional.
+    resolved_models: Vec<(String, String, String)>,
+    /// Models omitted because the active price entry could not be resolved unambiguously.
+    ambiguous_models: Vec<(String, String, String)>,
 }
 
 struct Imported {
@@ -210,6 +217,9 @@ struct Imported {
     skipped: SkipReport,
     total_models: usize,
     model_count: usize,
+    /// Models whose chosen price entry was a dated conditional (some are then skipped for
+    /// multiple tiers, but they still count as changed from the unconditional entry).
+    changed_models: usize,
 }
 
 #[derive(Clone)]
@@ -400,6 +410,7 @@ fn convert(data: &Value, sha: &str, fetched: &str) -> Result<Imported, String> {
     }
 
     let mut skipped = SkipReport::default();
+    let mut changed_models = 0usize;
     let mut entries: Vec<((String, String), Value)> = Vec::new();
     let mut exact_names: BTreeMap<(String, String), String> = BTreeMap::new();
     let mut prefix_names: BTreeMap<(String, String), String> = BTreeMap::new();
@@ -461,51 +472,97 @@ fn convert(data: &Value, sha: &str, fetched: &str) -> Result<Imported, String> {
             let Some(prices_val) = m.get("prices") else {
                 return Err(format!("{provider}/{id}: missing 'prices'"));
             };
-            let mut superseded_dates: Vec<String> = Vec::new();
-            let (price_obj, ignored_conditions): (&Map<String, Value>, Vec<String>) = match prices_val {
-                Value::Object(o) => (o, Vec::new()),
+            let mut resolved_date: Option<String> = None;
+            let mut ignored_conditions: Vec<String> = Vec::new();
+            let price_obj: &Map<String, Value> = match prices_val {
+                Value::Object(o) => o,
                 Value::Array(items) => {
-                    let mut chosen: Option<&Map<String, Value>> = None;
-                    let mut chosen_idx: Option<usize> = None;
+                    let mut unconditional: Vec<usize> = Vec::new();
+                    let mut dated: Vec<(String, usize)> = Vec::new();
+                    let mut ambiguous: Option<String> = None;
                     for (idx, item) in items.iter().enumerate() {
                         let o = item
                             .as_object()
                             .ok_or_else(|| format!("{provider}/{id}: prices[{idx}] is not an object"))?;
-                        let constraint = o.get("constraint");
-                        let unconditional = constraint.is_none() || constraint.is_some_and(Value::is_null);
-                        if unconditional && chosen.is_none() {
-                            let prices = o
-                                .get("prices")
-                                .and_then(Value::as_object)
-                                .ok_or_else(|| format!("{provider}/{id}: prices[{idx}] has no 'prices' object"))?;
-                            chosen = Some(prices);
-                            chosen_idx = Some(idx);
+                        if o.get("prices").and_then(Value::as_object).is_none() {
+                            return Err(format!("{provider}/{id}: prices[{idx}] has no 'prices' object"));
+                        }
+                        match o.get("constraint") {
+                            None | Some(Value::Null) => unconditional.push(idx),
+                            Some(Value::Object(c)) if c.len() == 1 && c.contains_key("start_date") => {
+                                let d = c.get("start_date").and_then(Value::as_str).ok_or_else(|| {
+                                    format!("{provider}/{id}: prices[{idx}].constraint.start_date is not a string")
+                                })?;
+                                if d.len() == 10 {
+                                    dated.push((d.to_string(), idx));
+                                } else {
+                                    ambiguous =
+                                        Some(format!("prices[{idx}].constraint.start_date {d:?} is not YYYY-MM-DD"));
+                                }
+                            }
+                            Some(Value::Object(c)) if c.keys().all(|k| k == "start_time" || k == "end_time") => {
+                                // Time-of-day conditions are not resolved by a snapshot date.
+                                ignored_conditions.push(option_description(o.get("constraint")));
+                            }
+                            Some(_) => {
+                                ambiguous = Some(format!(
+                                    "prices[{idx}].constraint {} is not a supported date condition",
+                                    option_description(o.get("constraint"))
+                                ));
+                            }
                         }
                     }
-                    let Some(chosen) = chosen else {
-                        skipped.skipped_models.push((
+                    if let Some(reason) = ambiguous {
+                        skipped
+                            .ambiguous_models
+                            .push((provider.clone(), id.to_string(), reason));
+                        continue;
+                    }
+                    let active: Vec<&(String, usize)> = dated.iter().filter(|(d, _)| d.as_str() <= fetched).collect();
+                    let chosen_idx = if let Some(max) = active.iter().map(|(d, _)| d.as_str()).max() {
+                        let tied: Vec<&&(String, usize)> = active.iter().filter(|(d, _)| d.as_str() == max).collect();
+                        if tied.len() != 1 {
+                            skipped.ambiguous_models.push((
+                                provider.clone(),
+                                id.to_string(),
+                                format!("{} prices share the latest active start_date {max}", tied.len()),
+                            ));
+                            continue;
+                        }
+                        resolved_date = Some(max.to_string());
+                        changed_models += 1;
+                        tied[0].1
+                    } else if unconditional.len() == 1 {
+                        unconditional[0]
+                    } else if unconditional.is_empty() {
+                        skipped.ambiguous_models.push((
                             provider.clone(),
                             id.to_string(),
-                            "no unconditional standard price entry".to_string(),
+                            format!("no price active at fetched date {fetched}"),
+                        ));
+                        continue;
+                    } else {
+                        skipped.ambiguous_models.push((
+                            provider.clone(),
+                            id.to_string(),
+                            format!("{} unconditional price entries", unconditional.len()),
                         ));
                         continue;
                     };
-                    let mut ignored = Vec::new();
                     for (idx, item) in items.iter().enumerate() {
-                        if Some(idx) == chosen_idx {
+                        if idx == chosen_idx {
                             continue;
                         }
-                        let constraint = item.as_object().and_then(|o| o.get("constraint"));
-                        if let Some(Value::Object(c)) = constraint {
-                            if let Some(Value::String(d)) = c.get("start_date") {
-                                if d.as_str() <= fetched {
-                                    superseded_dates.push(d.clone());
-                                }
+                        if let Some(c) = item.as_object().and_then(|o| o.get("constraint")) {
+                            if !c.is_null() {
+                                ignored_conditions.push(option_description(Some(c)));
                             }
                         }
-                        ignored.push(option_description(constraint));
                     }
-                    (chosen, ignored)
+                    items[chosen_idx]
+                        .get("prices")
+                        .and_then(Value::as_object)
+                        .ok_or_else(|| format!("{provider}/{id}: prices[{chosen_idx}] has no 'prices' object"))?
                 }
                 _ => return Err(format!("{provider}/{id}: 'prices' must be an object or list")),
             };
@@ -586,10 +643,10 @@ fn convert(data: &Value, sha: &str, fetched: &str) -> Result<Imported, String> {
                     format!("{n} ignored: {}", ignored_conditions.join("; ")),
                 ));
             }
-            if !superseded_dates.is_empty() {
+            if let Some(date) = &resolved_date {
                 skipped
-                    .stale_models
-                    .push((provider.clone(), id.to_string(), superseded_dates.join(", ")));
+                    .resolved_models
+                    .push((provider.clone(), id.to_string(), date.clone()));
             }
             if let Some(Value::Array(variants)) = m.get("price_variants") {
                 let mut descriptions = Vec::new();
@@ -693,6 +750,7 @@ fn convert(data: &Value, sha: &str, fetched: &str) -> Result<Imported, String> {
         skipped,
         total_models,
         model_count,
+        changed_models,
     })
 }
 
@@ -728,7 +786,7 @@ fn sorted_rows(rows: &[(String, String, String)]) -> Vec<(String, String, String
 
 fn render_skipped(imported: &Imported, sha: &str, fetched: &str) -> String {
     let mut out = String::new();
-    out.push_str("# Pricing import skips (H3)\n\n");
+    out.push_str("# Pricing import report (H3/F1)\n\n");
     let _ = writeln!(
         out,
         "Generated by `examples/import_genai_prices.rs` from `pydantic/genai-prices` commit `{sha}`, file `{DATA_PATH}`, fetched `{fetched}`.\n"
@@ -743,7 +801,8 @@ fn render_skipped(imported: &Imported, sha: &str, fetched: &str) -> String {
     let keys = sorted_rows(&imported.skipped.price_keys);
     let conds = sorted_rows(&imported.skipped.conditionals);
     let variants = sorted_rows(&imported.skipped.variants);
-    let stale = sorted_rows(&imported.skipped.stale_models);
+    let resolved = sorted_rows(&imported.skipped.resolved_models);
+    let ambiguous = sorted_rows(&imported.skipped.ambiguous_models);
 
     let no_rate = skipped_models
         .iter()
@@ -773,21 +832,26 @@ fn render_skipped(imported: &Imported, sha: &str, fetched: &str) -> String {
     let _ = writeln!(out, "- models with ignored conditional price entries: {}", conds.len());
     let _ = writeln!(
         out,
-        "- models with ignored request-context price variants: {}\n",
+        "- models with ignored request-context price variants: {}",
         variants.len()
     );
     let _ = writeln!(
         out,
-        "**Known limitation:** **{}** imported models have an ignored `start_date` conditional that is already active at the snapshot date (`{fetched}`). Their imported unconditional rates can therefore be stale against today's provider pages. This follows the card rule (take the unconditional standard price; never date-resolve); see `docs/sources/H3.md` Findings. The affected models are listed at the end of this file.\n",
-        stale.len()
+        "- models changed by conditional resolution (latest active `start_date`): {}",
+        imported.changed_models
+    );
+    let _ = writeln!(out, "- models omitted as ambiguous: {}\n", ambiguous.len());
+    let _ = writeln!(
+        out,
+        "**Conditional resolution:** a `prices[]` entry with `constraint.start_date <= {fetched}` is active; the active entry with the latest `start_date` replaces the unconditional entry (F1, SPEC 5.1). Ties, unknown constraint forms and missing unique active prices omit the model. Time-of-day constraints (`start_time`/`end_time`) are not date-resolvable and are listed as ignored. The {} imported models whose price was overridden are listed at the end of this file; a model whose dated entry is itself unsupported is listed under Skipped models.\n",
+        resolved.len()
     );
     out.push_str(
         "Policy: an upstream model id is always imported as the exact `model` name. A skipped `match`\n\
          clause only removes that matcher; a skipped price key only leaves that rate class unset.\n\
-         Models with no cogsbeacon-representable token rate were not imported. For a `prices` list the\n\
-         first entry without a `constraint` is the unconditional standard price; every other entry is\n\
-         listed below as ignored. Structured request-context `price_variants` are not imported; only\n\
-         the provider-wide multipliers in `tier_multipliers` are applied.\n\n",
+         Models with no cogsbeacon-representable token rate were not imported. Structured\n\
+         request-context `price_variants` are not imported; only the provider-wide multipliers in\n\
+         `tier_multipliers` are applied.\n\n",
     );
     push_section(
         &mut out,
@@ -821,9 +885,15 @@ fn render_skipped(imported: &Imported, sha: &str, fetched: &str) -> String {
     );
     push_section(
         &mut out,
-        "Stale unconditional entries (ignored start_date already active)",
-        &["Provider", "Model", "Active ignored start_date"],
-        &stale,
+        "Resolved start_date conditional entries (latest active start_date <= fetched)",
+        &["Provider", "Model", "Selected start_date"],
+        &resolved,
+    );
+    push_section(
+        &mut out,
+        "Omitted ambiguous price entries",
+        &["Provider", "Model", "Reason"],
+        &ambiguous,
     );
     while out.ends_with("\n\n") {
         out.pop();

@@ -2,6 +2,11 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## SPEC-CHANGE F1 (2026-12-18): conditional prices resolved at the snapshot date + freshness note
+
+- SPEC 5.1: in a `prices[]` list, entries with `constraint.start_date` are resolved at the snapshot's `fetched` date — the active entry with the latest `start_date <= fetched` replaces the unconditional entry. A tie at the latest date, an unknown constraint form, or no unique active/unconditional entry omits the model (unpriced; listed with the reason in PRICING_SKIPPED.md). Time-of-day constraints (`start_time`/`end_time`) are not date-resolvable and stay listed as ignored (they do not replace the unconditional entry).
+- SPEC 5.1: when the newest usage record's UTC date is more than 45 days after `snapshot.fetched`, the report details carry the deterministic sentence `prices were fetched N days before the newest usage` (N = UTC date difference in whole days; dates from data only, never a clock). Not a gate; no output change when N <= 45.
+
 ## GitHub setup follow-up (lead, 2026-12-17, after owner said "get it properly setup")
 
 - Pushed `main` to https://github.com/Dalecabra/CogsBeacon (origin changed from the bundle to the GitHub URL). The repo had no refs before the push. Commits: `b26eac6` (H7), then `8e80a3c` (MSRV fix). No tags, releases or publications were created.

@@ -13,7 +13,7 @@ use crate::inputs::{LoadedEvals, LoadedInput};
 use crate::jsonutil::{canonical, dval, oval, sha256_text};
 use crate::model::{Evidence, Record};
 use crate::pricing::{PriceBook, million};
-use crate::timeutil::{MICROS_PER_SEC, format_day, format_iso_secs};
+use crate::timeutil::{MICROS_PER_DAY, MICROS_PER_SEC, format_day, format_iso_secs, parse_iso};
 use crate::waste::{Item, Priced, ledger};
 use rust_decimal::Decimal;
 use serde_json::{Map, Value, json};
@@ -101,6 +101,18 @@ fn window(priced: &[Priced], cfg: &Config) -> (Value, Option<u64>) {
         json!({"start": format_iso_secs(start), "end": format_iso_secs(end), "days": days, "projection_valid": days.is_some()}),
         days,
     )
+}
+
+/// Deterministic freshness note (SPEC 5.1): newest usage UTC date minus snapshot fetched date.
+fn price_staleness(usage: &[&LoadedInput], book: &PriceBook) -> Option<String> {
+    let fetched = parse_iso(book.meta().get("fetched")?)?;
+    let newest = usage.iter().flat_map(|i| i.records.iter()).map(|r| r.ts).max()?;
+    let days = newest.div_euclid(MICROS_PER_DAY) - fetched.div_euclid(MICROS_PER_DAY);
+    if days > 45 {
+        Some(format!("prices were fetched {days} days before the newest usage"))
+    } else {
+        None
+    }
 }
 
 fn breakdown(priced: &[Priced], key: impl Fn(&Record) -> Vec<String>, total: Decimal) -> Value {
@@ -536,6 +548,9 @@ pub fn build(
         "finance": finance(cfg, s.run_rate),
         "reconciliation": Value::Object(reconcile(&priced, &billing, book)),
     });
+    if let Some(note) = price_staleness(&usage, book) {
+        report["summary"]["price_staleness"] = json!(note);
+    }
     if let Some(base) = baseline {
         let hash = base
             .get("integrity")

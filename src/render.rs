@@ -289,6 +289,10 @@ fn details(rep: &Value) -> Vec<String> {
         label(fin),
         why(fin)
     ));
+    if let Some(staleness) = get(s, "price_staleness").as_str() {
+        out.push(String::new());
+        out.push(format!("- {}", esc(staleness, 240)));
+    }
     out.push(String::new());
     out.push("| Model | Tier | Cost | Share | Requests |".to_string());
     out.push("|---|---|---|---|---|".to_string());

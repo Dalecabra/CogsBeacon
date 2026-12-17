@@ -110,6 +110,18 @@ Repeated case ids are separate cases (repeat runs).
 Rates are USD per 1M tokens, decimal strings or numbers. `0` is a real price. A missing key means "no
 rate". The bundled snapshot is `data/pricing.json` (compiled in); provenance is in `pricing.lock`.
 
+Conditional prices: in a `prices[]` list, an entry with `constraint.start_date` is active when
+`start_date <= snapshot.fetched`. The active entry with the latest `start_date` replaces the
+unconditional entry for that model. A tie at that latest date, an unknown constraint form, or no
+unique active or unconditional entry omits the model (unpriced; listed with the reason in
+`PRICING_SKIPPED.md`). Time-of-day constraints (`start_time`/`end_time`) are not resolved by date:
+they stay listed as ignored and do not replace the unconditional entry.
+
+Snapshot freshness note: when the newest usage record's UTC date is more than 45 days after
+`snapshot.fetched`, the report details include the deterministic sentence
+`prices were fetched N days before the newest usage` (N = UTC date difference in whole days, from
+data only, never a clock). It is not a gate and adds no output when N <= 45.
+
 ### 5.2 Lookup
 
 1. Provider and model are lower-cased and trimmed. Names are tried as given, then the part after the last `/`.
