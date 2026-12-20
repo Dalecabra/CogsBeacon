@@ -14,3 +14,12 @@ Status values: TODO, IN PROGRESS (<name>), BLOCKED, DONE. Edit only the Status c
 | H5 | Performance, adversarial and privacy tests | mate-4 | H2a, H2b, H2c | DONE |
 | H6 | README, security + licensing docs, demo, sample comment | mate-1 | H0, H3, H4 | DONE |
 | H7 | Release gate (lead) | lead | all | DONE |
+| X1 | E2E consolidation via owner's fork (`.github/workflows/e2e.yml`, `docs/E2E_TESTING.md`) | mate-1 | H7, F6 | DONE |
+| X2 | Release binaries / dist scripts (`scripts/install.sh`, `scripts/rehearse_release.sh`) | mate-2 | F6 | DONE |
+| X3 | SDK logging wrappers (Python + Node.js, offline, zero text stored) | mate-3 | L0 | DONE |
+| X4 | Promptfoo recipe (`examples/promptfoo/`, `examples/workflows/cogsbeacon-promptfoo.yml`) | mate-4 | H2c, H4 | DONE |
+| X5 | Auto baseline workflows & docs (`examples/workflows/cogsbeacon-*baseline.yml`, `docs/AUTO_BASELINE.md`) | mate-5 | H4 | DONE |
+| Y1 | `cogsbeacon doctor` (SPEC-CHANGE Y1) | lead | X1–X5 | TODO |
+| Y2 | What-if repricing (`cogsbeacon what-if`, SPEC-CHANGE Y2) | lead | Y1 | TODO |
+| Y3 | FOCUS export (`cogsbeacon focus`, SPEC-CHANGE Y3) | lead | Y2 | TODO |
+| Y4 | Shareable summary (`src/share.rs`, `cogsbeacon share`, SPEC-CHANGE Y4) | lead | Y3 | TODO |
