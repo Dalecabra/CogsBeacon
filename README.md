@@ -5,14 +5,36 @@ usage logs you already have, joins them with your eval results, and comments thr
 successful outcome, projected monthly AI COGS change, and gross-margin impact. Every number is labeled Measured,
 Estimated or Not available.
 
-## Status and known limits
+**Using a coding agent?** Point it at [SKILL.md](SKILL.md) (or install via [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json)).
 
-CogsBeacon is alpha software at v0.1.0. These limits are part of the evidence contract, not footnotes:
+## Quickstart (3 minutes)
 
-- **Request-level logs are required for the waste ledger.** Billing and usage APIs are aggregate: they count toward cost totals and billing reconciliation only; retry and failed-call waste from them is NOT_AVAILABLE.
-- **Bedrock invocation logs have no documented error or status field** ([docs/sources/H2a.md](docs/sources/H2a.md), S-H2a-20): Bedrock records stay `status = unknown`, so status-based waste from them is NOT_AVAILABLE.
-- **Pricing snapshot limits (F1):** the bundled snapshot is `genai-prices-555477bbe2a5`, fetched 2026-12-16, with 2,292 models. `start_date` conditionals are resolved at that fetched date (240 models had an active dated entry: 237 imported at the dated price, one omitted for multiple price tiers, two were already skipped). `start_date` entries after the fetched date are ignored, and DeepSeek time-of-day (off-peak) windows are not modeled: the unconditional off-peak base is used and peak rates are not imported. Reports whose newest usage is more than 45 days after the fetched date print `prices were fetched N days before the newest usage`. Details: [docs/sources/F1.md](docs/sources/F1.md), [docs/dev/PRICING_SKIPPED.md](docs/dev/PRICING_SKIPPED.md).
-- **OpenTelemetry GenAI conventions are Development-stage** and may rename attributes; the `otel` adapter keeps an alias table.
+One workflow: run `cogsbeacon report`, read the three headline numbers, and act on the top waste fix.
+
+Requires Rust 1.85 or newer (`rust-version` in [Cargo.toml](Cargo.toml)). From the repository root:
+
+```bash
+cargo install --path . --locked
+cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl
+```
+
+This prints one summary line and writes `.cogsbeacon/report.json`, `.cogsbeacon/report.md`, and `.cogsbeacon/report.html`
+(a static, zero-JavaScript HTML report you can open directly via `file://`). The default run exits 0 (verdict PASS:
+no gates are configured in the default settings). Measured on 2026-12-17 on an Apple M4: 13.75 s for
+`cargo install --path . --locked` with an empty target directory, 0.73 s for the report.
+
+Add the demo's finance settings and the base-branch report as a baseline to see PR deltas and gates:
+
+```bash
+cogsbeacon report --usage examples/demo/usage-base.jsonl --evals examples/demo/evals-base.jsonl \
+  --config examples/demo/cogsbeacon.toml --out examples/demo/base
+cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl \
+  --config examples/demo/cogsbeacon.toml --baseline examples/demo/base/report.json --out examples/demo/head
+```
+
+The second command exits 1 because the `max_delta_monthly_usd` gate fails (`+$600.00/mo` against a `$500` limit); the
+report is still written. The head report is the [sample comment](docs/sample-comment.md) below.
+`cargo run --quiet --example make_demo` regenerates the demo inputs from constants.
 
 <details open>
 <summary>Sample comment: the head report for the bundled demo (<code>docs/sample-comment.md</code>)</summary>
@@ -47,6 +69,7 @@ Measured waste: $0.0260 (2.1% of cost).
 | Cost per 1k requests | $13.60 | Measured |
 | Effective cost per 1M tokens | $5.39 | Measured |
 | Cache hit ratio | 19.1% | Measured |
+| Reasoning cost share | 0.0% | Estimated |
 | Requests | 92 | Measured |
 | Eval pass rate | 66.7% (8/12) | Measured |
 | Gap vs billed cost | — | Not available — Pass --billing (provider cost export) to reconcile against your bill. |
@@ -64,6 +87,7 @@ Measured waste: $0.0260 (2.1% of cost).
 - Retried or duplicated calls: Attempts linked by idempotency\_key or attempt&gt;1.
 - Failed calls (billed tokens): Token cost of calls whose status is error, timeout or rate\_limited.
 - Agent runs longer than the step limit: Calls after step 25 in a trace (analysis.max\_spans\_per\_trace).
+- Reasoning cost share: Reasoning tokens are billed as output tokens with no separate rate; attributed at each model's output rate.
 
 | Gate | Limit | Actual | Result |
 |---|---|---|---|
@@ -73,69 +97,50 @@ Measured waste: $0.0260 (2.1% of cost).
 
 </details>
 
-<sub>cogsbeacon 0.1.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report 7e84d5a69e7c · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
+<sub>cogsbeacon 0.1.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report c877444bcdcd · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
+<sub>a styled report.html is also written to this run's output directory / CI artifact</sub>
 
 </details>
 
-The 41-80% cache-savings band printed in the sample's assumptions comes from [arXiv 2601.06007](https://arxiv.org/abs/2601.06007).
+The 41-80% cache-savings band printed in the sample's assumptions comes from [arXiv 2601.06007](https://arxiv.org/abs/2601.06007);
+for independent corroboration, *Tail-Optimized Caching for LLM Inference* ([arXiv 2510.15152](https://arxiv.org/html/2510.15152))
+similarly reports 50-90% cost savings via prompt reuse.
 
-## Quickstart (3 minutes)
+## Trust and verification
 
-Requires Rust 1.85 or newer (`rust-version` in [Cargo.toml](Cargo.toml)). From the repository root:
+Other tools' numbers sometimes don't match the real invoice; this one is checkable by you, not trusted on our word.
 
-```bash
-cargo install --path . --locked
-cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl
-```
+- **Reproducible reports (`cogsbeacon verify`):** every report records the SHA-256 of each input file, the bundled pricing snapshot, and the settings, plus its own `report_sha256`. Pass `--billing` to reconcile against your provider invoice, and run `verify` to rebuild the report from the same inputs and prove it is byte-identical:
 
-This prints one summary line and writes `.cogsbeacon/report.json` and `.cogsbeacon/report.md` (verdict PASS: no
-gates are configured in the default settings). Measured on 2026-12-17 on an Apple M4:
-13.75 s for `cargo install --path . --locked` with an empty target directory, 0.73 s for the report.
+  ```bash
+  cogsbeacon verify examples/demo/head/report.json \
+    --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl \
+    --config examples/demo/cogsbeacon.toml --baseline examples/demo/base/report.json
+  ```
 
-Add the demo's finance settings and the base-branch report as a baseline:
+- **Build provenance and release attestations:** release archives are built on GitHub-hosted runners across 5 targets, published with SHA-256 checksums and SLSA build-provenance attestations (`actions/attest-build-provenance` in [.github/workflows/release.yml](.github/workflows/release.yml)). [scripts/install.sh](scripts/install.sh) verifies the archive checksum and supports `gh attestation verify` against `Dalecabra/CogsBeacon`.
+- **OpenSSF Scorecard & supply-chain posture:** [.github/workflows/scorecard.yml](.github/workflows/scorecard.yml) runs [ossf/scorecard-action](https://github.com/ossf/scorecard-action) with `publish_results: true` on `main` and on a weekly schedule. Third-party GitHub Actions are SHA-pinned, workflows are checked with `zizmor` and `actionlint`, dependencies are checked with `cargo-deny`, and the PR comment workflow never uses `pull_request_target`.
+- **Offline and zero-text:** no API keys, no telemetry, no network calls except posting the PR comment, and prompt/response text is never stored. See [SECURITY.md](SECURITY.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
 
-```bash
-cogsbeacon report --usage examples/demo/usage-base.jsonl --evals examples/demo/evals-base.jsonl \
-  --config examples/demo/cogsbeacon.toml --out examples/demo/base
-cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl \
-  --config examples/demo/cogsbeacon.toml --baseline examples/demo/base/report.json --out examples/demo/head
-```
+## Evidence labels
 
-The second command exits 1 because the `max_delta_monthly_usd` gate fails (`+$600.00/mo` against a `$500` limit); the
-report is still written. The head report is the [sample comment](docs/sample-comment.md) above.
-`cargo run --quiet --example make_demo` regenerates the demo inputs from constants.
+| Label | Meaning |
+|---|---|
+| Measured | Computed from fields in your inputs, priced at the bundled snapshot. |
+| Estimated | Depends on a stated assumption, printed next to the number. |
+| Not available | Your inputs cannot support it; the note says which input would. |
 
-### Prebuilt binaries & release rehearsal
+## Status and known limits
 
-Once a release tag (`vX.Y.Z`) is published, [scripts/install.sh](scripts/install.sh) installs the matching 5-target
-release archive with SHA-256 verification (and optional `gh attestation verify`):
+CogsBeacon is alpha software at v0.1.0. These limits are part of the evidence contract, not footnotes:
 
-```bash
-bash scripts/install.sh --dry-run --version 0.1.0
-```
+- **Request-level logs are required for the waste ledger.** Billing and usage APIs are aggregate: they count toward cost totals and billing reconciliation only; retry and failed-call waste from them is NOT_AVAILABLE.
+- **Bedrock invocation logs have no documented error or status field** ([docs/sources/H2a.md](docs/sources/H2a.md), S-H2a-20): Bedrock records stay `status = unknown`, so status-based waste from them is NOT_AVAILABLE.
+- **Pricing snapshot limits (F1):** the bundled snapshot is `genai-prices-555477bbe2a5`, fetched 2026-12-16, with 2,292 models. `start_date` conditionals are resolved at that fetched date (240 models had an active dated entry: 237 imported at the dated price, one omitted for multiple price tiers, two were already skipped). `start_date` entries after the fetched date are ignored, and DeepSeek time-of-day (off-peak) windows are not modeled: the unconditional off-peak base is used and peak rates are not imported. Reports whose newest usage is more than 45 days after the fetched date print `prices were fetched N days before the newest usage`. Details: [docs/sources/F1.md](docs/sources/F1.md), [docs/dev/PRICING_SKIPPED.md](docs/dev/PRICING_SKIPPED.md).
+- **OpenTelemetry GenAI conventions are Development-stage** and may rename attributes; the `otel` adapter keeps an alias table.
+- **Out of scope:** latency cost, GPU/self-hosted inference, embeddings and image/audio pricing beyond token rates ([docs/SPEC.md](docs/SPEC.md) section 14).
 
-To rehearse the full release build, packaging, checksums, and binary smoke tests offline before tagging, run
-`bash scripts/rehearse_release.sh` (see [docs/RELEASING.md](docs/RELEASING.md)).
-
-### CLI tools (`doctor`, `what-if`, `focus`, `share`)
-
-- **Preflight check (`doctor`)**: validates config, pricing snapshot freshness, and adapter/reader auto-detection before CI runs:
-  `cogsbeacon doctor --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl --config examples/demo/cogsbeacon.toml`
-- **Model-swap repricing (`what-if`)**: replays usage logs under one or more `--map <from>=<to>` model substitutions against the bundled snapshot:
-  `cogsbeacon what-if --usage examples/demo/usage-head.jsonl --map anthropic/claude-opus-5-5=anthropic/claude-opus-4-8`
-- **FinOps FOCUS v1.2 export (`focus`)**: exports priced usage rows as a 16-column FOCUS v1.2 CSV ([docs/sources/Y3.md](docs/sources/Y3.md)):
-  `cogsbeacon focus --usage examples/demo/usage-head.jsonl --out focus.csv`
-- **Shareable summary (`share`)**: renders a compact, zero-text Markdown or JSON summary from an existing `report.json`:
-  `cogsbeacon share examples/demo/head/report.json --format markdown`
-
-### Recipes & workflows
-
-- **Zero-text SDK loggers**: drop-in Python and Node.js wrappers that emit `jsonl` usage records without ever recording prompt or response text ([examples/sdk/README.md](examples/sdk/README.md)).
-- **Promptfoo evals**: end-to-end Promptfoo recipe and fork-safe workflow ([examples/promptfoo/README.md](examples/promptfoo/README.md), [examples/workflows/cogsbeacon-promptfoo.yml](examples/workflows/cogsbeacon-promptfoo.yml)).
-- **Fork-safe auto-baseline**: publish and consume a default-branch baseline artifact without `pull_request_target` ([docs/AUTO_BASELINE.md](docs/AUTO_BASELINE.md), [examples/workflows/cogsbeacon-baseline.yml](examples/workflows/cogsbeacon-baseline.yml), [examples/workflows/cogsbeacon-auto-baseline.yml](examples/workflows/cogsbeacon-auto-baseline.yml)).
-- **Fork-PR E2E testing**: consolidated E2E runbook using the owner's fork ([docs/E2E_TESTING.md](docs/E2E_TESTING.md)).
-
-### GitHub Action
+## GitHub Action
 
 Copy [examples/workflows/cogsbeacon.yml](examples/workflows/cogsbeacon.yml) (the `pull_request` producer, read-only
 token) and [examples/workflows/cogsbeacon-comment.yml](examples/workflows/cogsbeacon-comment.yml) (the `workflow_run`
@@ -143,6 +148,9 @@ comment job, `actions: read` and `pull-requests: write`, no checkout) into `.git
 repository, replace `uses: ./` with `uses: dalecabra/cogsbeacon@<40-char commit SHA> # vX.Y.Z`. Action inputs
 (`usage`, `evals`, `billing`, `baseline`, `config`, `pricing`, `fail-on-gate`, `comment`, `use-release`) and
 outputs are in [action.yml](action.yml).
+
+<details>
+<summary>Workflow YAML: <code>examples/workflows/cogsbeacon.yml</code> and <code>examples/workflows/cogsbeacon-comment.yml</code></summary>
 
 `examples/workflows/cogsbeacon.yml`:
 
@@ -328,17 +336,36 @@ jobs:
           PY
 ```
 
+</details>
+
 See [examples/workflows/bedrock-oidc.yml](examples/workflows/bedrock-oidc.yml) for read-only AWS access with GitHub
 OIDC.
 
-## What it reads
+## Advanced
+
+### Additional CLI commands (`doctor`, `what-if`, `focus`, `share`, `compare`, `pricing`, `adapters`)
+
+- **Preflight check (`doctor`):** validates config, pricing snapshot freshness, and adapter/reader auto-detection before CI runs:
+  `cogsbeacon doctor --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl --config examples/demo/cogsbeacon.toml`
+- **Model-swap repricing (`what-if`):** replays usage logs under one or more `--map <from>=<to>` model substitutions against the bundled snapshot:
+  `cogsbeacon what-if --usage examples/demo/usage-head.jsonl --map anthropic/claude-opus-5-5=anthropic/claude-opus-4-8`
+- **FinOps FOCUS v1.2 export (`focus`):** exports priced usage rows as a 16-column FOCUS v1.2 CSV ([docs/sources/Y3.md](docs/sources/Y3.md)):
+  `cogsbeacon focus --usage examples/demo/usage-head.jsonl --out focus.csv`
+- **Shareable summary (`share`):** renders a compact, zero-text Markdown or JSON summary from an existing `report.json`:
+  `cogsbeacon share examples/demo/head/report.json --format markdown`
+- **Compare two reports (`compare`):** prints the metric deltas between a base and head `report.json`:
+  `cogsbeacon compare examples/demo/base/report.json examples/demo/head/report.json`
+- **Inspect pricing (`pricing`):** shows the bundled snapshot provenance and model count (`cogsbeacon pricing`).
+- **List adapters (`adapters`):** prints the registered usage adapters and eval readers (`cogsbeacon adapters`).
+
+### Supported adapters and pricing snapshot
 
 `cogsbeacon adapters` prints the registered formats:
 
 | Adapter | Source | Level | What it can measure |
 |---|---|---|---|
 | `otel` | OTLP/JSON traces with OpenTelemetry GenAI spans | request-level | cost, waste ledger, trace-linked outcome cost |
-| `bedrock` | Amazon Bedrock model invocation logs (JSON lines or CloudWatch export) | request-level | cost and cache; status stays `unknown` (see below) |
+| `bedrock` | Amazon Bedrock model invocation logs (JSON lines or CloudWatch export) | request-level | cost and cache; status stays `unknown` (see limits above) |
 | `litellm` | LiteLLM proxy SpendLogs export (CSV or JSON) | request-level | cost, waste ledger, trace-linked outcome cost |
 | `langfuse` | Langfuse observations export (GENERATION observations) | request-level | cost, waste ledger, trace-linked outcome cost |
 | `openai_usage` | OpenAI organization Usage (completions) and Costs API pages (aggregate) | aggregate | cost totals and billing reconciliation; excluded from the waste ledger |
@@ -354,37 +381,29 @@ The bundled snapshot is `data/pricing.json` (`genai-prices-555477bbe2a5`, 2,292 
 (MIT). Provenance is in [pricing.lock](pricing.lock) and [docs/sources/H3.md](docs/sources/H3.md); the importer is
 [examples/import_genai_prices.rs](examples/import_genai_prices.rs).
 
-## Evidence labels
+### Recipes and workflows
 
-| Label | Meaning |
-|---|---|
-| Measured | Computed from fields in your inputs, priced at the bundled snapshot. |
-| Estimated | Depends on a stated assumption, printed next to the number. |
-| Not available | Your inputs cannot support it; the note says which input would. |
+- **Zero-text SDK loggers:** drop-in Python and Node.js wrappers that emit `jsonl` usage records without ever recording prompt or response text ([examples/sdk/README.md](examples/sdk/README.md)).
+- **Promptfoo evals:** end-to-end Promptfoo recipe and fork-safe workflow ([examples/promptfoo/README.md](examples/promptfoo/README.md), [examples/workflows/cogsbeacon-promptfoo.yml](examples/workflows/cogsbeacon-promptfoo.yml)).
+- **Fork-safe auto-baseline:** publish and consume a default-branch baseline artifact without `pull_request_target` ([docs/AUTO_BASELINE.md](docs/AUTO_BASELINE.md), [examples/workflows/cogsbeacon-baseline.yml](examples/workflows/cogsbeacon-baseline.yml), [examples/workflows/cogsbeacon-auto-baseline.yml](examples/workflows/cogsbeacon-auto-baseline.yml)).
+- **Fork-PR E2E testing:** consolidated E2E runbook using the owner's fork ([docs/E2E_TESTING.md](docs/E2E_TESTING.md)).
 
-## What this does not measure
+### Prebuilt binaries and release rehearsal
 
-- Retries and failed calls from billing or usage APIs: those reports are totals with no request ids or status. Use request-level logs.
-- OpenTelemetry GenAI conventions are still in "Development" status and may rename attributes; the `otel` adapter keeps an alias table.
-- Amazon Bedrock failed calls: the documented invocation-log schema has no error/status field and does not say failed invocations are logged (UNCONFIRMED). Bedrock records keep status `unknown`, so status-based waste is not available from them; see [docs/sources/H2a.md](docs/sources/H2a.md).
-- Pricing snapshot: `start_date` conditionals are resolved at the snapshot fetched date (240 models had an active dated override; 237 imported at the dated price, one omitted for multiple price tiers, two were already skipped). Time-of-day conditions (DeepSeek off-peak windows) are not date-resolved, so those models use the unconditional off-peak base and peak rates are not imported. Sources: [docs/sources/F1.md](docs/sources/F1.md).
-- Latency cost, GPU/self-hosted inference, embeddings and image/audio pricing beyond token rates ([docs/SPEC.md](docs/SPEC.md) section 14).
-
-## Verify a report
+Once a release tag (`vX.Y.Z`) is published, [scripts/install.sh](scripts/install.sh) installs the matching 5-target
+release archive with SHA-256 verification (and optional `gh attestation verify`):
 
 ```bash
-cogsbeacon verify examples/demo/head/report.json \
-  --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl \
-  --config examples/demo/cogsbeacon.toml --baseline examples/demo/base/report.json
+bash scripts/install.sh --dry-run --version 0.1.0
 ```
 
-Reports record the SHA-256 of every input, the pricing snapshot and the settings. `verify` rebuilds the report and checks
-it is byte-identical.
+To rehearse the full release build, packaging, checksums, and binary smoke tests offline before tagging, run
+`bash scripts/rehearse_release.sh` (see [docs/RELEASING.md](docs/RELEASING.md)).
 
-## Privacy and security
+### Configuration
 
-No API keys. No telemetry. No network calls except posting the PR comment. Prompt and response text is never stored.
-See [SECURITY.md](SECURITY.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
+See [.cogsbeacon.toml.example](.cogsbeacon.toml.example) and [docs/SPEC.md](docs/SPEC.md). The demo's settings are
+[examples/demo/cogsbeacon.toml](examples/demo/cogsbeacon.toml).
 
 ## How it compares
 
@@ -417,11 +436,6 @@ bytes of each), `CHERCED-DEV/costo-llm` is the only tool with a report hash and 
 one that mentions `pull_request_target`, with a checkout-credential caution; a fork-safe comment workflow was not found
 in those READMEs. The `mizcausevic-dev/llm-cost-rollup-action` repository returned HTTP 404 on 2026-12-17 and was not
 assessed.
-
-## Configuration
-
-See [.cogsbeacon.toml.example](.cogsbeacon.toml.example) and [docs/SPEC.md](docs/SPEC.md). The demo's settings are
-[examples/demo/cogsbeacon.toml](examples/demo/cogsbeacon.toml).
 
 ## License and name
 

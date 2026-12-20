@@ -30,7 +30,15 @@ static BUNDLED_PRICING: &[u8] = include_bytes!("../data/pricing.json");
 #[command(
     name = "cogsbeacon",
     version,
-    about = "Cost per correct answer, on every pull request."
+    about = "Cost per correct answer, on every pull request.",
+    long_about = "Cost per correct answer, on every pull request.\n\n\
+Primary workflow:\n  \
+cogsbeacon report --usage FILE --evals FILE\n  \
+1. Read the three headline numbers (cost per success, monthly AI COGS, gross-margin impact).\n  \
+2. Read the top fix in the waste ledger.\n  \
+3. Open .cogsbeacon/report.html locally or check .cogsbeacon/report.md.",
+    after_help = "Primary workflow: `cogsbeacon report --usage FILE --evals FILE` (verify with `cogsbeacon verify`).\n\
+Advanced commands: doctor, what-if, focus, share, compare, pricing, adapters."
 )]
 struct Cli {
     #[command(subcommand)]
