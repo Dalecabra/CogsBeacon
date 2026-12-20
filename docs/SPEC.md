@@ -243,3 +243,13 @@ max_spans_per_trace = 25
 * Latency cost, GPU/self-hosted inference, embeddings and image/audio pricing beyond token rates.
 * The OpenTelemetry GenAI conventions are "Development" stage and may be renamed; the `otel` adapter
   keeps an alias table.
+
+## 15. Extended CLI subcommands
+
+### 15.1 `doctor` (SPEC-CHANGE Y1)
+
+`cogsbeacon doctor [--config FILE] [--pricing FILE] [--usage ...] [--evals ...] [--billing ...] [--json]`
+runs offline, deterministic preflight checks over configuration, pricing snapshot (failing on
+`placeholder-empty` or zero models), adapter/eval registries, and any supplied inputs (unpriced
+model counts, known-status coverage, and >45-day snapshot staleness warning). Exit codes: `0`
+PASS/WARN, `2` FAIL. Never outputs prompt or response text.

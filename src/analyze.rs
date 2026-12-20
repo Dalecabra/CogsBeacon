@@ -48,7 +48,12 @@ fn pct(part: Decimal, whole: Decimal) -> Option<Decimal> {
     }
 }
 
-type UnpricedMap = BTreeMap<(String, String, String), (String, u64)>;
+pub type UnpricedMap = BTreeMap<(String, String, String), (String, u64)>;
+
+/// Price all usage records in deterministic `(ts, file_sha256, line)` order.
+pub fn price_records<'a>(usage: &[&'a LoadedInput], book: &PriceBook) -> (Vec<Priced<'a>>, UnpricedMap) {
+    price_all(usage, book)
+}
 
 fn price_all<'a>(usage: &[&'a LoadedInput], book: &PriceBook) -> (Vec<Priced<'a>>, UnpricedMap) {
     let total_records = usage.iter().map(|i| i.records.len()).sum();
@@ -104,11 +109,16 @@ fn window(priced: &[Priced], cfg: &Config) -> (Value, Option<u64>) {
     )
 }
 
-/// Deterministic freshness note (SPEC 5.1): newest usage UTC date minus snapshot fetched date.
-fn price_staleness(usage: &[&LoadedInput], book: &PriceBook) -> Option<String> {
+/// UTC date difference (whole days) between newest usage record and snapshot fetched date.
+pub fn price_staleness_days(usage: &[&LoadedInput], book: &PriceBook) -> Option<i64> {
     let fetched = parse_iso(book.meta().get("fetched")?)?;
     let newest = usage.iter().flat_map(|i| i.records.iter()).map(|r| r.ts).max()?;
-    let days = newest.div_euclid(MICROS_PER_DAY) - fetched.div_euclid(MICROS_PER_DAY);
+    Some(newest.div_euclid(MICROS_PER_DAY) - fetched.div_euclid(MICROS_PER_DAY))
+}
+
+/// Deterministic freshness note (SPEC 5.1): newest usage UTC date minus snapshot fetched date.
+fn price_staleness(usage: &[&LoadedInput], book: &PriceBook) -> Option<String> {
+    let days = price_staleness_days(usage, book)?;
     if days > 45 {
         Some(format!("prices were fetched {days} days before the newest usage"))
     } else {

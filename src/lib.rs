@@ -10,6 +10,7 @@ pub mod analyze;
 pub mod cli;
 pub mod compare;
 pub mod config;
+pub mod doctor;
 pub mod error;
 pub mod evals;
 pub mod gates;

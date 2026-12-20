@@ -2,6 +2,10 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## SPEC-CHANGE Y1 (2026-12-20): `cogsbeacon doctor`
+
+- SPEC 15.1: added offline, deterministic `cogsbeacon doctor` (`src/doctor.rs`, `src/cli.rs`, `src/analyze.rs` helpers `price_records` and `price_staleness_days`). Validates config, pricing snapshot (rejecting placeholder/empty), adapters/evals registry, and optional usage/evals/billing inputs (unpriced counts, status coverage, >45-day staleness warning). Exit 0 on PASS/WARN, 2 on FAIL. Golden files unchanged.
+
 ## CORE-CHANGE F3 (2026-12-18): memory headroom — approved and applied by lead
 
 - Failing measurement: `./target/release/examples/bench 1000000` → 1,450,164,224 bytes peak RSS (1.45 GB) after F1/F2; target <= 1.0 GB. Pre-change profile: 289 `sample <bench --report pid> 2 5` samples dominated by JSON parsing/allocations; memory-by-phase showed the whole-file JSONL buffer, per-record `String`s and `Priced` group vectors.

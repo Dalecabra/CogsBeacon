@@ -5,6 +5,7 @@ use crate::adapters;
 use crate::analyze::build;
 use crate::compare::compare;
 use crate::config::{Config, load_config};
+use crate::doctor::run_doctor;
 use crate::error::{Error, Result};
 use crate::evals;
 use crate::gates::EXIT_INPUT;
@@ -45,6 +46,8 @@ enum Cmd {
     Pricing(PricingArgs),
     /// List supported input formats
     Adapters,
+    /// Run offline preflight diagnostics on config, pricing, and optional inputs
+    Doctor(DoctorArgs),
 }
 
 #[derive(Args)]
@@ -106,6 +109,15 @@ struct PricingArgs {
     model: Option<String>,
     #[arg(long)]
     pricing: Option<String>,
+}
+
+#[derive(Args)]
+struct DoctorArgs {
+    #[command(flatten)]
+    common: Common,
+    /// Emit deterministic JSON output
+    #[arg(long)]
+    json: bool,
 }
 
 pub struct Outcome {
@@ -267,6 +279,25 @@ fn do_adapters(out: &mut String) -> Result<i32> {
     Ok(0)
 }
 
+fn do_doctor(a: &DoctorArgs, out: &mut String) -> Result<i32> {
+    let c = &a.common;
+    let rep = run_doctor(
+        c.config.as_deref(),
+        DEFAULT_CONFIG,
+        c.pricing.as_deref(),
+        BUNDLED_PRICING,
+        &c.usage,
+        &c.evals,
+        &c.billing,
+    );
+    if a.json {
+        out.push_str(&pretty(&rep.to_json()));
+    } else {
+        out.push_str(&rep.render_text());
+    }
+    Ok(if rep.has_failures() { EXIT_INPUT } else { 0 })
+}
+
 /// Run the CLI and capture its output (used by tests and by `run`).
 pub fn execute<I, T>(args: I) -> Outcome
 where
@@ -300,6 +331,7 @@ where
         Cmd::Compare(a) => do_compare(a, &mut out),
         Cmd::Pricing(a) => do_pricing(a, &mut out),
         Cmd::Adapters => do_adapters(&mut out),
+        Cmd::Doctor(a) => do_doctor(a, &mut out),
     };
     match res {
         Ok(code) => Outcome {
