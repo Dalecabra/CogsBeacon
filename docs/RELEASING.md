@@ -23,40 +23,20 @@ The release workflow's `guard` job fails unless the pushed tag is exactly `v` pl
 binary on its own OS (`cogsbeacon --version` and a demo `report`), attests the archive, and uploads
 the archive plus `.sha256` for the draft release.
 
-## Release candidate (for example v0.1.0-rc.1)
+## Tagging policy (no prerelease / `-rc` tags)
 
-1. Set `Cargo.toml` `[package] version = "0.1.0-rc.1"` and add the matching `CHANGELOG.md` entry.
-   Run `cargo check` so the `cogsbeacon` entry in `Cargo.lock` picks up the new version, then
-   `make check` until every line passes.
-   Optional rehearsal: `cargo package --list --locked` must list no `.harness/`, `.github/` or
-   `docs/dev/` files, and `cargo publish --dry-run --locked` must pass.
-2. Commit and push `main`, then create and push the tag that equals `v` + the version:
-
-   ```sh
-   git add Cargo.toml Cargo.lock CHANGELOG.md
-   git commit -s -m "Release v0.1.0-rc.1"
-   git push origin main
-   git tag -a v0.1.0-rc.1 -m "CogsBeacon v0.1.0-rc.1"
-   git push origin v0.1.0-rc.1
-   ```
-
-3. Watch the **Release** workflow. The `guard` job validates the tag, the five OS builds run their
-   smoke tests, the archives are attested, and the `release` job creates a **draft** release. The
-   `publish-crate` job waits at the `release` environment gate.
-4. In GitHub → Releases, open the draft, check the five archives and their `.sha256` files, the
-   workflow logs and the attestations. For an rc, tick **Set as a pre-release**. Click
-   **Publish release** when it is right. After that click, the assets and tag are immutable.
-5. Approve the pending `release` environment deployment (Actions → the run → Review deployments)
-   to let `publish-crate` run `cargo publish --locked`. If you do not want a crates.io
-   prerelease, do not approve it. A crates.io version cannot be overwritten; a broken one is
-   yanked, not deleted.
+CogsBeacon does not use `-rc` or other prerelease tags. Once local rehearsal and the E2E fork-PR
+test both pass, tag `v0.1.0` (or the target `vX.Y.Z`) directly. If a published release turns out to
+be bad, ship a new patch version (for example `v0.1.1`) — never reuse a tag and never publish an
+`-rc` tag.
 
 ## v0.1.0 (final)
 
-1. Set `Cargo.toml` version to `0.1.0`, update the `CHANGELOG.md` heading/date and entries, run
+1. Confirm `Cargo.toml` version is `0.1.0`, update the `CHANGELOG.md` heading/date and entries, run
    `cargo check`, then `make check`. Confirm `cargo package --list --locked` has no `.harness/`,
-   `.github/` or `docs/dev/` entries and `cargo publish --dry-run --locked` passes.
-2. Commit and push `main`; create and push the tag `v0.1.0`:
+   `.github/` or `docs/dev/` entries and `cargo publish --dry-run --locked` passes, and confirm the
+   E2E fork-PR test passes.
+2. Commit and push `main`; create and push the tag `v0.1.0` directly:
 
    ```sh
    git add Cargo.toml Cargo.lock CHANGELOG.md

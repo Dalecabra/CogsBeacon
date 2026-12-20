@@ -55,3 +55,5 @@ release workflow's tag guard for `v0.1.0-rc.1`. Re-run this verification after c
 
 Total wall time: verification stopped at pre-flight; download/extract/report timings were not
 measured (UNCONFIRMED).
+
+Status update (owner decision): NO-GO moot — project does not use prerelease tags; verified by local rehearsal and the E2E fork-PR test instead, see docs/RELEASING.md.
