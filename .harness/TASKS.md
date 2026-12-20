@@ -20,6 +20,6 @@ Status values: TODO, IN PROGRESS (<name>), BLOCKED, DONE. Edit only the Status c
 | X4 | Promptfoo recipe (`examples/promptfoo/`, `examples/workflows/cogsbeacon-promptfoo.yml`) | mate-4 | H2c, H4 | DONE |
 | X5 | Auto baseline workflows & docs (`examples/workflows/cogsbeacon-*baseline.yml`, `docs/AUTO_BASELINE.md`) | mate-5 | H4 | DONE |
 | Y1 | `cogsbeacon doctor` (SPEC-CHANGE Y1) | lead | X1–X5 | DONE |
-| Y2 | What-if repricing (`cogsbeacon what-if`, SPEC-CHANGE Y2) | lead | Y1 | TODO |
+| Y2 | What-if repricing (`cogsbeacon what-if`, SPEC-CHANGE Y2) | lead | Y1 | DONE |
 | Y3 | FOCUS export (`cogsbeacon focus`, SPEC-CHANGE Y3) | lead | Y2 | TODO |
 | Y4 | Shareable summary (`src/share.rs`, `cogsbeacon share`, SPEC-CHANGE Y4) | lead | Y3 | TODO |

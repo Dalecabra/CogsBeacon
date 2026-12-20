@@ -580,3 +580,141 @@ pub fn build(
     report["integrity"] = json!({"report_sha256": h});
     Ok(report)
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelMapping {
+    pub from_provider: Option<String>,
+    pub from_model: String,
+    pub to_provider: Option<String>,
+    pub to_model: String,
+}
+
+fn split_model_spec(raw: &str) -> Result<(Option<String>, String)> {
+    let trimmed = raw.trim().to_lowercase();
+    if trimmed.is_empty() {
+        return Err(Error::input("empty model name in --map"));
+    }
+    if let Some((prov, model)) = trimmed.split_once('/') {
+        let p = prov.trim();
+        let m = model.trim();
+        if p.is_empty() || m.is_empty() {
+            return Err(Error::input(format!("invalid provider/model in --map: '{raw}'")));
+        }
+        Ok((Some(p.to_string()), m.to_string()))
+    } else {
+        Ok((None, trimmed))
+    }
+}
+
+/// Parse `FROM=TO` where each side is `model` or `provider/model` (SPEC-CHANGE Y2).
+pub fn parse_model_mapping(spec: &str) -> Result<ModelMapping> {
+    let Some((from, to)) = spec.split_once('=') else {
+        return Err(Error::input(format!(
+            "invalid --map '{spec}': expected FROM=TO (e.g. gpt-4o=gpt-4o-mini)"
+        )));
+    };
+    let (from_provider, from_model) = split_model_spec(from)?;
+    let (to_provider, to_model) = split_model_spec(to)?;
+    Ok(ModelMapping {
+        from_provider,
+        from_model,
+        to_provider,
+        to_model,
+    })
+}
+
+/// Clone usage inputs with matching models remapped; preserves all token counts, timestamps, and hashes.
+pub fn remap_usage(usage: &[LoadedInput], mappings: &[ModelMapping]) -> (Vec<LoadedInput>, usize) {
+    let mut remapped_count = 0usize;
+    let mut out = Vec::with_capacity(usage.len());
+    for inp in usage {
+        let mut records = Vec::with_capacity(inp.records.len());
+        for r in &inp.records {
+            let mut rec = r.clone();
+            let rec_prov = rec.provider.trim().to_lowercase();
+            let rec_model = rec.model.trim().to_lowercase();
+            let rec_tail = rec_model.rsplit('/').next().unwrap_or(rec_model.as_str());
+            for m in mappings {
+                let prov_ok = m.from_provider.as_deref().is_none_or(|p| p == rec_prov);
+                let model_ok = rec_model == m.from_model || rec_tail == m.from_model;
+                if prov_ok && model_ok {
+                    if let Some(tp) = &m.to_provider {
+                        rec.provider = std::sync::Arc::from(tp.as_str());
+                    }
+                    rec.model = std::sync::Arc::from(m.to_model.as_str());
+                    remapped_count += 1;
+                    break;
+                }
+            }
+            records.push(rec);
+        }
+        out.push(LoadedInput {
+            name: inp.name.clone(),
+            sha256: inp.sha256.clone(),
+            adapter: inp.adapter.clone(),
+            request_level: inp.request_level,
+            records,
+        });
+    }
+    (out, remapped_count)
+}
+
+/// Build an offline, deterministic what-if repricing comparison (SPEC-CHANGE Y2).
+pub fn build_what_if(
+    usage: &[LoadedInput],
+    evals: &[LoadedEvals],
+    billing: &[LoadedInput],
+    book: &PriceBook,
+    cfg: &Config,
+    mappings: &[ModelMapping],
+) -> Result<Value> {
+    if mappings.is_empty() {
+        return Err(Error::input("what-if requires at least one --map FROM=TO"));
+    }
+    let base = build(usage, evals, billing, book, cfg, None)?;
+    let (remapped, remapped_records) = remap_usage(usage, mappings);
+    let head = build(&remapped, evals, billing, book, cfg, Some(&base))?;
+
+    let dec = |v: &Value| -> Decimal {
+        v.as_str()
+            .and_then(|s| s.parse::<Decimal>().ok())
+            .unwrap_or(Decimal::ZERO)
+    };
+    let base_cost = dec(&base["summary"]["effective_cost"]["value"]);
+    let proj_cost = dec(&head["summary"]["effective_cost"]["value"]);
+    let delta_cost = proj_cost - base_cost;
+    let delta_pct = pct(delta_cost, base_cost);
+
+    let map_json: Vec<Value> = mappings
+        .iter()
+        .map(|m| {
+            let from = match &m.from_provider {
+                Some(p) => format!("{p}/{}", m.from_model),
+                None => m.from_model.clone(),
+            };
+            let to = match &m.to_provider {
+                Some(p) => format!("{p}/{}", m.to_model),
+                None => m.to_model.clone(),
+            };
+            json!({"from": from, "to": to})
+        })
+        .collect();
+
+    Ok(json!({
+        "schema": "cogsbeacon/what-if@1",
+        "tool": {"name": "cogsbeacon", "version": VERSION},
+        "label": Evidence::Estimated.as_str(),
+        "assumption": "Assumes identical token counts and pass rates under remapped models.",
+        "mappings": map_json,
+        "remapped_records": remapped_records,
+        "base_effective_cost": dval(base_cost),
+        "projected_effective_cost": dval(proj_cost),
+        "delta_cost": dval(delta_cost),
+        "delta_pct": oval(delta_pct),
+        "delta_monthly_cogs": head["headline"]["delta_monthly_cogs"],
+        "gross_margin_pts": head["headline"]["gross_margin_pts"],
+        "unpriced_records": head["summary"]["unpriced_records"],
+        "base_report_sha256": base["integrity"]["report_sha256"],
+        "projected_report_sha256": head["integrity"]["report_sha256"],
+    }))
+}

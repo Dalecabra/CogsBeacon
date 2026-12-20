@@ -2,7 +2,7 @@
 //! Command line. Exit codes: 0 pass/warn, 1 gate breached (or verify failed), 2 input error, 3 unpriced gate.
 
 use crate::adapters;
-use crate::analyze::build;
+use crate::analyze::{build, build_what_if, parse_model_mapping};
 use crate::compare::compare;
 use crate::config::{Config, load_config};
 use crate::doctor::run_doctor;
@@ -48,6 +48,8 @@ enum Cmd {
     Adapters,
     /// Run offline preflight diagnostics on config, pricing, and optional inputs
     Doctor(DoctorArgs),
+    /// Estimate cost and margin impact of remapping models (what-if repricing)
+    WhatIf(WhatIfArgs),
 }
 
 #[derive(Args)]
@@ -115,6 +117,21 @@ struct PricingArgs {
 struct DoctorArgs {
     #[command(flatten)]
     common: Common,
+    /// Emit deterministic JSON output
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args)]
+struct WhatIfArgs {
+    #[command(flatten)]
+    common: Common,
+    /// Model remap `FROM=TO` (model or provider/model; repeatable)
+    #[arg(long = "map", value_name = "FROM=TO", required = true)]
+    map: Vec<String>,
+    /// Optional directory to write what-if.json
+    #[arg(long)]
+    out: Option<String>,
     /// Emit deterministic JSON output
     #[arg(long)]
     json: bool,
@@ -298,6 +315,44 @@ fn do_doctor(a: &DoctorArgs, out: &mut String) -> Result<i32> {
     Ok(if rep.has_failures() { EXIT_INPUT } else { 0 })
 }
 
+fn do_what_if(a: &WhatIfArgs, out: &mut String) -> Result<i32> {
+    let c = &a.common;
+    if c.usage.is_empty() {
+        return Err(Error::input("at least one --usage file is required"));
+    }
+    let mappings = a
+        .map
+        .iter()
+        .map(|s| parse_model_mapping(s))
+        .collect::<Result<Vec<_>>>()?;
+    let cfg = config(c.config.as_deref())?;
+    let book = pricebook(c.pricing.as_deref())?;
+    let usage = c.usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
+    let ev = c.evals.iter().map(|s| load_evals(s)).collect::<Result<Vec<_>>>()?;
+    let billing = c.billing.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
+    let rep = build_what_if(&usage, &ev, &billing, &book, &cfg, &mappings)?;
+    if let Some(dir_str) = &a.out {
+        let dir = PathBuf::from(dir_str);
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("what-if.json"), pretty(&rep))?;
+    }
+    if a.json {
+        out.push_str(&pretty(&rep));
+    } else {
+        let _ = writeln!(
+            out,
+            "what-if [{}]  remapped {} record(s)  {} -> {}  ({} / {})",
+            rep["label"].as_str().unwrap_or("ESTIMATED"),
+            rep["remapped_records"].as_u64().unwrap_or(0),
+            money(&rep["base_effective_cost"], false),
+            money(&rep["projected_effective_cost"], false),
+            money(&rep["delta_cost"], true),
+            pct(&rep["delta_pct"], true),
+        );
+    }
+    Ok(0)
+}
+
 /// Run the CLI and capture its output (used by tests and by `run`).
 pub fn execute<I, T>(args: I) -> Outcome
 where
@@ -332,6 +387,7 @@ where
         Cmd::Pricing(a) => do_pricing(a, &mut out),
         Cmd::Adapters => do_adapters(&mut out),
         Cmd::Doctor(a) => do_doctor(a, &mut out),
+        Cmd::WhatIf(a) => do_what_if(a, &mut out),
     };
     match res {
         Ok(code) => Outcome {

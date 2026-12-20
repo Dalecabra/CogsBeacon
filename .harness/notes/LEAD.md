@@ -2,6 +2,10 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## SPEC-CHANGE Y2 (2026-12-20): what-if repricing (`cogsbeacon what-if`)
+
+- SPEC 15.2: added offline, deterministic `cogsbeacon what-if --usage ... --map FROM=TO` (`src/analyze.rs` helpers `parse_model_mapping`, `remap_usage`, `build_what_if`; `src/cli.rs` `Cmd::WhatIf`). Projects base vs remapped effective cost, monthly COGS delta, and gross margin impact under the explicit `ESTIMATED` assumption of constant token counts and pass rates. Golden files unchanged.
+
 ## SPEC-CHANGE Y1 (2026-12-20): `cogsbeacon doctor`
 
 - SPEC 15.1: added offline, deterministic `cogsbeacon doctor` (`src/doctor.rs`, `src/cli.rs`, `src/analyze.rs` helpers `price_records` and `price_staleness_days`). Validates config, pricing snapshot (rejecting placeholder/empty), adapters/evals registry, and optional usage/evals/billing inputs (unpriced counts, status coverage, >45-day staleness warning). Exit 0 on PASS/WARN, 2 on FAIL. Golden files unchanged.

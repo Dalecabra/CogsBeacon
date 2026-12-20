@@ -253,3 +253,12 @@ runs offline, deterministic preflight checks over configuration, pricing snapsho
 `placeholder-empty` or zero models), adapter/eval registries, and any supplied inputs (unpriced
 model counts, known-status coverage, and >45-day snapshot staleness warning). Exit codes: `0`
 PASS/WARN, `2` FAIL. Never outputs prompt or response text.
+
+### 15.2 `what-if` (SPEC-CHANGE Y2)
+
+`cogsbeacon what-if --usage FILE --map FROM=TO [--map ...] [--evals ...] [--billing ...] [--config ...] [--pricing ...] [--out DIR] [--json]`
+computes an offline, deterministic repricing comparison (`schema: cogsbeacon/what-if@1`). Each
+`FROM=TO` rule accepts `model` or `provider/model` (case-insensitive), remapping matching records
+while keeping token counts, timestamps, status, and hashes unchanged. All projected deltas are
+labeled `ESTIMATED` with the explicit assumption that token counts and pass rates remain constant.
+Exit codes: `0` success, `2` invalid mapping or input/pricing error.
