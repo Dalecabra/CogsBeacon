@@ -141,7 +141,12 @@ rate makes the record UNPRICED (excluded from cost, listed with the reason). Nev
 
 `effective_cost` (MEASURED), `monthly_run_rate` (ESTIMATED, window scaled to 30 days),
 `cost_per_1k_requests`, `effective_cost_per_1m_tokens` (FOCUS-style), `cache_hit_ratio_pct`
-(cache_read / all input tokens), breakdowns by model+tier, feature and UTC day, `unpriced` list,
+(cache_read / all input tokens), `reasoning_cost_share_pct` (ESTIMATED: reasoning-token-attributable
+cost divided by `effective_cost`, where reasoning tokens are billed as output tokens with no separate
+rate and attributed at each model's effective output rate x tier multiplier; NOT_AVAILABLE when
+`effective_cost` is zero; surfaced in `report.md`'s details block, never the headline — motivated by
+test-time compute scaling in arXiv:2604.01411 and adaptive reasoning-compute allocation in
+arXiv:2604.14853), breakdowns by model+tier, feature and UTC day, `unpriced` list,
 `provider_reported` cross-check. Window: `analysis.window_days` if set; else ceil(span / 24h) when
 span >= 23 hours; else no projection (NOT_AVAILABLE).
 

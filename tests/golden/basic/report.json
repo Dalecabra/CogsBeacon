@@ -50,7 +50,7 @@
     }
   },
   "integrity": {
-    "report_sha256": "7f3c316f1a1fff5e14a7fce49be3c6ffe32c3aaa1910ce7c9c79dde7961f0a8f"
+    "report_sha256": "2f9df9274b68ce8fa3a0cfdd0d9e7e9ab1019f470f2f0fd5125ffbb7c3fe074e"
   },
   "outcomes": {
     "cases": 3,
@@ -216,6 +216,11 @@
       "value": "0.447429"
     },
     "provider_reported": null,
+    "reasoning_cost_share_pct": {
+      "label": "ESTIMATED",
+      "note": "Reasoning tokens are billed as output tokens with no separate rate; attributed at each model's output rate.",
+      "value": "0.000000"
+    },
     "records": 12,
     "requests": 12,
     "tokens": {

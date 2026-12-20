@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (v0.2.0-dev)
+
+- Reasoning-token cost share (`SPEC-CHANGE S4`): added `summary.reasoning_cost_share_pct` (`ESTIMATED`, reasoning tokens attributed at each model's effective output rate with no separate rate; `NOT_AVAILABLE` when total cost is zero), surfaced in `report.md`'s `<details>` block (never the headline). Golden fixture `tests/golden/basic/report.{json,md}` updated: `reasoning_cost_share_pct` added (`before`: absent; `after`: `0.000000` / `0.0%` `ESTIMATED` on `usage_basic.jsonl`, `report_sha256` `7f3c316f1a1f` → `2f9df9274b68`; all other metrics unchanged).
+
 ## 0.1.0 (unreleased)
 
 - Core engine: pricing with cache TTLs, service tiers, long-context bands and prefix matching; cost per successful outcome; waste ledger with evidence labels; base vs head comparison; gates; deterministic report and `verify`.

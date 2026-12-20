@@ -15,6 +15,7 @@ Rates are fake test rates (acme-large: in 3.00, out 15.00, cache read 0.30, writ
 | Cost per 1k requests | $9.49 | 0.1044 x 1000 / 11 priced requests |
 | Effective cost per 1M tokens | $2.48 | 0.1044 x 1e6 / 42,110 priced tokens |
 | Cache hit ratio | 19.9% | 8,000 / 40,200 input tokens |
+| Reasoning cost share | 0.0% (ESTIMATED) | 0 reasoning tokens attributed at each model's output rate / $0.1044 total cost |
 | Eval pass rate | 66.7% (2/3) | |
 | Cost per successful outcome | $0.012375 (MEASURED, trace_join) | (0.009 + 0.00225 + 0.0135) / 2 |
 | Retry duplication | $0.004125, 2 calls, ESTIMATED; measured part $0.003 | key chain k1 (0.003, measured) + hash chain h-same (0.001125, estimated) |

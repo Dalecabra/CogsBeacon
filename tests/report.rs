@@ -52,12 +52,66 @@ fn hand_computed_numbers() {
     assert_eq!(rep["window"]["days"], 7);
     assert_eq!(rep["summary"]["unpriced_records"], 1);
     assert_eq!(rep["gates"]["verdict"], "WARN");
+    assert_eq!(rep["summary"]["reasoning_cost_share_pct"]["label"], "ESTIMATED");
+    assert_eq!(val(&rep["summary"]["reasoning_cost_share_pct"]["value"]), d("0"));
     let items = rep["waste"]["items"].as_array().unwrap();
     assert_eq!(items[0]["id"], "cache_opportunity");
     assert_eq!(
         (val(&items[0]["low"]), val(&items[0]["high"])),
         (d("0.01845"), d("0.036"))
     );
+}
+
+#[test]
+fn reasoning_cost_share_nonzero_and_zero_cost() {
+    let dir = tmpdir();
+    // acme-large: input $3/M, output $15/M.
+    // 1000 in ($0.003) + 1000 out ($0.015) = $0.018; 600 reasoning tokens -> $0.009 -> 50.0%
+    let u = write_rows(
+        &dir,
+        "reasoning.jsonl",
+        &[json!({
+            "ts": "2026-01-05T10:00:00Z",
+            "provider": "acme",
+            "model": "acme-large",
+            "input_tokens": 1000,
+            "output_tokens": 1000,
+            "reasoning_tokens": 600,
+            "status": "ok"
+        })],
+    );
+    let rep = report_for(&[&u], &[], &Config::default(), None, &[]);
+    let rcs = &rep["summary"]["reasoning_cost_share_pct"];
+    assert_eq!(rcs["label"], "ESTIMATED");
+    assert_eq!(val(&rcs["value"]), d("50"));
+    assert!(rcs["note"].as_str().unwrap_or("").contains("no separate rate"));
+    let md = render(&rep);
+    assert!(md.contains("| Reasoning cost share | 50.0% | Estimated |"));
+    // Must appear inside <details>, never in the headline table.
+    let details_idx = md.find("<details>").unwrap();
+    let rcs_idx = md.find("Reasoning cost share").unwrap();
+    assert!(rcs_idx > details_idx);
+
+    // Zero-cost model -> NOT_AVAILABLE
+    let u_free = write_rows(
+        &dir,
+        "free.jsonl",
+        &[json!({
+            "ts": "2026-01-05T10:00:00Z",
+            "provider": "globex",
+            "model": "globex-free",
+            "input_tokens": 1000,
+            "output_tokens": 500,
+            "reasoning_tokens": 200,
+            "status": "ok"
+        })],
+    );
+    let rep_free = report_for(&[&u_free], &[], &Config::default(), None, &[]);
+    assert_eq!(
+        rep_free["summary"]["reasoning_cost_share_pct"]["label"],
+        "NOT_AVAILABLE"
+    );
+    assert!(rep_free["summary"]["reasoning_cost_share_pct"]["value"].is_null());
 }
 
 #[test]
