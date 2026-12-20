@@ -6,12 +6,11 @@ rust-version = "1.85"
 description = "Cost per correct answer, measured waste and gross-margin impact on every pull request. Offline."
 license = "Apache-2.0"
 repository = "https://github.com/dalecabra/cogsbeacon"
-homepage = "https://github.com/dalecabra/cogsbeacon"
 readme = "README.md"
 authors = ["Dalecabra"]
 keywords = ["llm", "finops", "cogs", "ci", "cost"]
 categories = ["command-line-utilities", "development-tools"]
-exclude = [".harness/", ".github/", "docs/dev/", "reference/"]
+exclude = [".harness/", ".github/", "docs/dev/", "reference/", "site/"]
 
 [lib]
 name = "cogsbeacon"
