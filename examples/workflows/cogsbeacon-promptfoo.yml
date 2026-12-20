@@ -1,0 +1,39 @@
+# Fork-safe Promptfoo + CogsBeacon producer workflow.
+# Pair with examples/workflows/cogsbeacon-comment.yml for sticky PR comments.
+# In another repository replace `uses: ./` with
+# `uses: dalecabra/cogsbeacon@<40-char commit SHA> # v0.1.0`.
+name: CogsBeacon
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  eval-and-report:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Record the pull request head SHA in the report directory
+        shell: bash
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p .cogsbeacon
+          printf '%s\n' "$PR_HEAD_SHA" > .cogsbeacon/head-sha.txt
+
+      # Replace this comment with your own Promptfoo eval command that writes
+      # eval-results.json and request-level usage logs (with matching trace_id).
+      - name: CogsBeacon (Promptfoo evals + usage)
+        uses: ./  # zizmor: ignore[self-repository] actionlint 1.7.12 cannot parse GitHub's 2026 $/ self-repository syntax
+        with:
+          usage: |
+            examples/promptfoo/sample-usage.jsonl
+          evals: |
+            promptfoo=examples/promptfoo/sample-results.json
