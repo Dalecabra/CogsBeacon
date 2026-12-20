@@ -246,12 +246,13 @@ fn details(rep: &Value) -> Vec<String> {
     ];
     out.push("| Summary | Value | Evidence |".to_string());
     out.push("|---|---|---|".to_string());
-    let rows: [(&str, &str, bool); 5] = [
+    let rows: [(&str, &str, bool); 6] = [
         ("effective_cost", "Total cost (window)", true),
         ("monthly_run_rate", "Monthly run rate", true),
         ("cost_per_1k_requests", "Cost per 1k requests", true),
         ("effective_cost_per_1m_tokens", "Effective cost per 1M tokens", true),
         ("cache_hit_ratio_pct", "Cache hit ratio", false),
+        ("reasoning_cost_share_pct", "Reasoning cost share", false),
     ];
     for (key, title, is_money) in rows {
         let node = get(s, key);
@@ -352,6 +353,12 @@ fn details(rep: &Value) -> Vec<String> {
             ));
         }
     }
+    let rcs = get(s, "reasoning_cost_share_pct");
+    if let Some(rcs_note) = get(rcs, "note").as_str() {
+        if !rcs_note.is_empty() && label(rcs) == "Estimated" {
+            out.push(format!("- Reasoning cost share: {}", esc(rcs_note, 240)));
+        }
+    }
     let note = text_of(get(o, "note"));
     if !get(o, "note").is_null() && !note.is_empty() {
         let method = if get(o, "method").is_null() {
@@ -408,6 +415,7 @@ fn footer(rep: &Value) -> Vec<String> {
             esc(&text_of(get(p, "snapshot_id")), 80),
             esc(&text_of(get(p, "fetched")), 80)
         ),
+        "<sub>a styled report.html is also written to this run's output directory / CI artifact</sub>".to_string(),
     ]
 }
 

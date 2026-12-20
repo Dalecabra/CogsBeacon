@@ -10,6 +10,7 @@ use crate::error::{Error, Result};
 use crate::evals;
 use crate::focus::export_focus_csv;
 use crate::gates::EXIT_INPUT;
+use crate::html::render_html;
 use crate::inputs::{load_evals, load_usage};
 use crate::jsonutil::pretty;
 use crate::pricing::{PriceBook, load_pricebook, load_pricebook_bytes};
@@ -29,7 +30,15 @@ static BUNDLED_PRICING: &[u8] = include_bytes!("../data/pricing.json");
 #[command(
     name = "cogsbeacon",
     version,
-    about = "Cost per correct answer, on every pull request."
+    about = "Cost per correct answer, on every pull request.",
+    long_about = "Cost per correct answer, on every pull request.\n\n\
+Primary workflow:\n  \
+cogsbeacon report --usage FILE --evals FILE\n  \
+1. Read the three headline numbers (cost per success, monthly AI COGS, gross-margin impact).\n  \
+2. Read the top fix in the waste ledger.\n  \
+3. Open .cogsbeacon/report.html locally or check .cogsbeacon/report.md.",
+    after_help = "Primary workflow: `cogsbeacon report --usage FILE --evals FILE` (verify with `cogsbeacon verify`).\n\
+Advanced commands: doctor, what-if, focus, share, compare, pricing, adapters."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -38,7 +47,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Build report.json and report.md
+    /// Build report.json, report.md, and report.html
     Report(ReportArgs),
     /// Recompute a report from its inputs and check it is identical
     Verify(VerifyArgs),
@@ -217,6 +226,7 @@ fn do_report(a: &ReportArgs, out: &mut String) -> Result<i32> {
     std::fs::create_dir_all(&dir)?;
     std::fs::write(dir.join("report.json"), pretty(&rep))?;
     std::fs::write(dir.join("report.md"), render(&rep))?;
+    std::fs::write(dir.join("report.html"), render_html(&rep))?;
     let g = &rep["gates"];
     let _ = writeln!(
         out,

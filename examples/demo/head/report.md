@@ -28,6 +28,7 @@ Measured waste: $0.0260 (2.1% of cost).
 | Cost per 1k requests | $13.60 | Measured |
 | Effective cost per 1M tokens | $5.39 | Measured |
 | Cache hit ratio | 19.1% | Measured |
+| Reasoning cost share | 0.0% | Estimated |
 | Requests | 92 | Measured |
 | Eval pass rate | 66.7% (8/12) | Measured |
 | Gap vs billed cost | — | Not available — Pass --billing (provider cost export) to reconcile against your bill. |
@@ -45,6 +46,7 @@ Measured waste: $0.0260 (2.1% of cost).
 - Retried or duplicated calls: Attempts linked by idempotency\_key or attempt&gt;1.
 - Failed calls (billed tokens): Token cost of calls whose status is error, timeout or rate\_limited.
 - Agent runs longer than the step limit: Calls after step 25 in a trace (analysis.max\_spans\_per\_trace).
+- Reasoning cost share: Reasoning tokens are billed as output tokens with no separate rate; attributed at each model's output rate.
 
 | Gate | Limit | Actual | Result |
 |---|---|---|---|
@@ -54,4 +56,5 @@ Measured waste: $0.0260 (2.1% of cost).
 
 </details>
 
-<sub>cogsbeacon 0.1.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report 7e84d5a69e7c · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
+<sub>cogsbeacon 0.1.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report c877444bcdcd · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
+<sub>a styled report.html is also written to this run's output directory / CI artifact</sub>

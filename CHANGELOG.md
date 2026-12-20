@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased (v0.2.0-dev)
+
+- Surface simplification & trust docs (S1, S2, S3, S5, S6): simplified `README.md` and `cogsbeacon --help` to lead with the single `cogsbeacon report` workflow and moved secondary commands under `## Advanced`; added root `SKILL.md` and `.claude-plugin/marketplace.json` with verified Claude Code schema sources (`docs/sources/S2.md`); added `## Trust and verification` with OpenSSF Scorecard badge, build-attestation story, and `cogsbeacon verify`; added *Tail-Optimized Caching for LLM Inference* (`arXiv:2510.15152`, 50–90% savings) alongside `arXiv:2601.06007` in `README.md` and `docs/SPEC.md` §7.3; added `docs/SPEC.md` §16 future research roadmap citing EcoAgent-Bench (`arXiv:2608.05519`) and *Three Types of Cost-Aware LLM Routing* (`arXiv:2612.07500`).
+- Static offline HTML report (`SPEC-CHANGE S7`): added `src/html.rs`; `cogsbeacon report` now writes a deterministic, zero-JavaScript, zero-network `report.html` (verdict badge, three headline stat blocks, ranked waste ledger with inline-SVG bars, native `<details>` breakdowns, HTML-escaped with dedicated `esc_html()`). `report.md` footer adds one line pointing to `report.html` in the output directory / CI artifact; golden `tests/golden/basic/report.html` added and `tests/golden/basic/report.md` footer updated.
+- Reasoning-token cost share (`SPEC-CHANGE S4`): added `summary.reasoning_cost_share_pct` (`ESTIMATED`, reasoning tokens attributed at each model's effective output rate with no separate rate; `NOT_AVAILABLE` when total cost is zero), surfaced in `report.md`'s `<details>` block (never the headline). Golden fixture `tests/golden/basic/report.{json,md}` updated: `reasoning_cost_share_pct` added (`before`: absent; `after`: `0.000000` / `0.0%` `ESTIMATED` on `usage_basic.jsonl`, `report_sha256` `7f3c316f1a1f` → `2f9df9274b68`; all other metrics unchanged).
+
 ## 0.1.0 (unreleased)
 
 - Core engine: pricing with cache TTLs, service tiers, long-context bands and prefix matching; cost per successful outcome; waste ledger with evidence labels; base vs head comparison; gates; deterministic report and `verify`.

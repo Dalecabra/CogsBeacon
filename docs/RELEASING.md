@@ -34,8 +34,8 @@ be bad, ship a new patch version (for example `v0.1.1`) — never reuse a tag an
 
 1. Confirm `Cargo.toml` version is `0.1.0`, update the `CHANGELOG.md` heading/date and entries, run
    `cargo check`, then `make check`. Confirm `cargo package --list --locked` has no `.harness/`,
-   `.github/` or `docs/dev/` entries and `cargo publish --dry-run --locked` passes, and confirm the
-   E2E fork-PR test passes.
+   `.github/`, `docs/dev/`, or `site/` entries and `cargo publish --dry-run --locked` passes, and
+   confirm the E2E fork-PR test passes.
 2. Commit and push `main`; create and push the tag `v0.1.0` directly:
 
    ```sh
@@ -48,11 +48,17 @@ be bad, ship a new patch version (for example `v0.1.1`) — never reuse a tag an
 
 3. Watch the Release workflow: `guard` (tag == `v0.1.0`), five builds with per-OS smoke tests,
    attestations, then the draft GitHub Release. Approve nothing yet.
-4. Review the draft release, its five archives, five checksums and the attestations. Click
-   **Publish release** (leave it unmarked as pre-release, and publish it as the latest release).
+4. Review the draft release, its five archives, five checksums and the attestations. Check
+   **"Publish this Action to the GitHub Marketplace"** (`action.yml` already sets `name`,
+   `description`, `author`, and `branding` with `bar-chart-2`/`blue`), pick a category (e.g.
+   *Continuous integration* or *Code quality*), leave it unmarked as pre-release, and click
+   **Publish release**.
 5. Approve the `release` environment deployment so `publish-crate` runs `cargo publish --locked`.
    Check the run is green, the crate version exists (`cargo info cogsbeacon@0.1.0`), and the
    published GitHub release shows the five archives.
+6. Keep `site/demo.html` synced with `examples/demo/head/report.html` whenever report rendering
+   changes; Cloudflare Pages (output directory `site`, no build command) or GitHub Pages serves
+   the static landing page and live demo report directly from `main`.
 
 ## Rollback
 

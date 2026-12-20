@@ -174,6 +174,7 @@ struct Summary {
 fn summary(
     priced: &[Priced],
     unpriced: &BTreeMap<(String, String, String), (String, u64)>,
+    book: &PriceBook,
     days: Option<u64>,
 ) -> Summary {
     let recs: Vec<&Record> = priced.iter().map(|p| p.record).collect();
@@ -265,6 +266,28 @@ fn summary(
     } else {
         cell(Evidence::NotAvailable, Value::Null, "No input tokens.")
     };
+    let reasoning_cost_scaled: Decimal = priced
+        .iter()
+        .filter(|p| p.cost.is_some() && p.record.reasoning_tokens > 0)
+        .filter_map(|p| {
+            let rt = p.record.reasoning_tokens.min(p.record.output_tokens);
+            if rt == 0 {
+                return None;
+            }
+            let (rates, mult) = book.rates_for(p.record)?;
+            let out_rate = rates.output?;
+            Some(Decimal::from(rt) * out_rate * mult)
+        })
+        .sum();
+    let reasoning_share = if !total.is_zero() {
+        cell(
+            Evidence::Estimated,
+            dval(reasoning_cost_scaled * hundred() / (total * million())),
+            "Reasoning tokens are billed as output tokens with no separate rate; attributed at each model's output rate.",
+        )
+    } else {
+        cell(Evidence::NotAvailable, Value::Null, "Total priced cost is zero.")
+    };
 
     let mut unpriced_rows: Vec<(String, String, String, String, u64)> = unpriced
         .iter()
@@ -285,6 +308,7 @@ fn summary(
         "cost_per_1k_requests": Value::Object(per_1k),
         "effective_cost_per_1m_tokens": Value::Object(per_1m),
         "cache_hit_ratio_pct": Value::Object(hit),
+        "reasoning_cost_share_pct": Value::Object(reasoning_share),
         "tokens": {"uncached_input": uncached, "cache_read": cache_read, "cache_write": cache_write, "output": output, "reasoning": reasoning},
         "by_model": breakdown(priced, |r| vec![r.provider.to_string(), r.model.to_string(), r.service_tier.to_string()], total),
         "by_feature": breakdown(priced, |r| vec![r.feature_tag.as_deref().unwrap_or("(untagged)").to_string()], total),
@@ -537,7 +561,7 @@ pub fn build(
 
     let (priced, unpriced) = price_all(&usage, book);
     let (window_json, days) = window(&priced, cfg);
-    let s = summary(&priced, &unpriced, days);
+    let s = summary(&priced, &unpriced, book, days);
     let items = ledger(&priced, book, cfg);
     let measured: Decimal = items.iter().map(|i| i.measured_part).sum();
 

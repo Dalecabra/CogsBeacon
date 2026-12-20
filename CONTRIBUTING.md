@@ -40,8 +40,8 @@ cargo run -q --example dump_records -- ADAPTER FILE
 
 ## Adapter and fixture rules
 
-- Adapters live in `src/adapters/<name>.rs` and eval readers in `src/evals/<name>.rs`. Replace
-  your own stub; never edit a `mod.rs`. `cogsbeacon adapters` lists the registered formats.
+- Adapters live in `src/adapters/<name>.rs` and eval readers in `src/evals/<name>.rs`, registered
+  in their respective `mod.rs`. `cogsbeacon adapters` lists the registered formats.
 - Keep an adapter or reader file at or below 220 non-blank, non-comment lines.
 - `sniff` reads at most the first 4,096 characters, is cheap, and must not claim another
   adapter's fixture. The contract tests check every pair.
@@ -70,7 +70,8 @@ cargo run -q --example dump_records -- ADAPTER FILE
 
 - Keep one change per pull request and prefix commits with the task id, for example
   `H2b: add litellm adapter`.
-- Add a [CHANGELOG.md](CHANGELOG.md) line for user-visible changes and update the affected docs
-  and sources.
+- Add a [CHANGELOG.md](CHANGELOG.md) line for user-visible changes, update the affected docs and
+  sources, and keep `examples/demo/`, `docs/sample-comment.md`, and `site/demo.html` in sync when
+  report rendering changes.
 - Report suspected vulnerabilities through [SECURITY.md](SECURITY.md), not in a public issue.
 - New `.rs` files start with `// SPDX-License-Identifier: Apache-2.0`.

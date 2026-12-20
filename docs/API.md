@@ -47,9 +47,10 @@ impl Adapter for LitellmAdapter {
 }
 ```
 
-Every planned adapter is already registered in `src/adapters/mod.rs` as a stub (`built() == false`).
-You replace your stub file wholesale; you never edit `mod.rs`. Eval readers work the same way in
-`src/evals/` (`pub static READER`, trait `EvalReader`).
+All seven v0.1 usage adapters (`jsonl`, `otel`, `bedrock`, `litellm`, `langfuse`, `openai_usage`,
+`anthropic_usage`) and two eval readers (`jsonl`, `promptfoo`) are implemented and registered in
+`src/adapters/mod.rs` and `src/evals/mod.rs`. New adapters implement `Adapter` (`pub static ADAPTER`)
+and register in `src/adapters/mod.rs`; eval readers implement `EvalReader` (`pub static READER`).
 
 ## Helpers (`crate::adapters::base`)
 
@@ -73,8 +74,8 @@ You replace your stub file wholesale; you never edit `mod.rs`. Eval readers work
 ## Rules
 
 * Never store request or response text anywhere, including error messages.
-* CSV adapters: add the `csv` crate with `cargo add csv` (the only allowed new runtime dependency, and
-  only if no adapter can do without it); line numbers are data rows starting at 2.
+* CSV adapters: use the `csv` crate already declared in `Cargo.toml`; line numbers are data rows
+  starting at 2.
 * Keep each adapter at or below 220 non-blank, non-comment lines (`scripts/check.sh` enforces it).
 * `sniff` must not claim another adapter's fixture (the contract test checks every pair).
 * No `unwrap()` or `expect()` on input-derived data; return `Error::adapter`.

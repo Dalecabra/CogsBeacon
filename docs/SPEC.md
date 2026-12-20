@@ -141,7 +141,12 @@ rate makes the record UNPRICED (excluded from cost, listed with the reason). Nev
 
 `effective_cost` (MEASURED), `monthly_run_rate` (ESTIMATED, window scaled to 30 days),
 `cost_per_1k_requests`, `effective_cost_per_1m_tokens` (FOCUS-style), `cache_hit_ratio_pct`
-(cache_read / all input tokens), breakdowns by model+tier, feature and UTC day, `unpriced` list,
+(cache_read / all input tokens), `reasoning_cost_share_pct` (ESTIMATED: reasoning-token-attributable
+cost divided by `effective_cost`, where reasoning tokens are billed as output tokens with no separate
+rate and attributed at each model's effective output rate x tier multiplier; NOT_AVAILABLE when
+`effective_cost` is zero; surfaced in `report.md`'s details block, never the headline — motivated by
+test-time compute scaling in arXiv:2604.01411 and adaptive reasoning-compute allocation in
+arXiv:2604.14853), breakdowns by model+tier, feature and UTC day, `unpriced` list,
 `provider_reported` cross-check. Window: `analysis.window_days` if set; else ceil(span / 24h) when
 span >= 23 hours; else no projection (NOT_AVAILABLE).
 
@@ -161,7 +166,9 @@ retry_duplication is never counted under failed_calls.
 * **7.3 cache_opportunity.** Groups by `(provider, model, tier, prefix_hash)` of calls with zero cache
   reads and `uncached >= cache_min_input_tokens`; groups need `cache_min_repeats` calls. For the repeat
   calls (all but the first): range = [low, high] x their input cost, each capped at
-  tokens x (input - cache_read rate). Defaults 41%-80% (arXiv 2601.06007). ESTIMATED.
+  tokens x (input - cache_read rate). Defaults 41%-80% (arXiv:2601.06007; see also *Tail-Optimized
+  Caching for LLM Inference*, https://arxiv.org/html/2510.15152, reporting 50%-90% cost savings via
+  prompt reuse). ESTIMATED.
 * **7.4 output_bloat.** Per `(feature_tag, provider, model)` with >= `bloat_min_group` calls: output
   tokens above the nearest-rank p95, priced at the output rate. ESTIMATED.
 * **7.5 agent_loops.** Calls after step `max_spans_per_trace` within a trace. ESTIMATED.
@@ -200,9 +207,20 @@ failed (and `verify` mismatch), `2` input/config/pricing error, `3` unpriced rec
 ## 11. PR comment (`report.md`)
 
 First line is the marker `<!-- cogsbeacon:v1 -->`. Then the verdict, the headline table, the top-5 waste
-ledger, a `<details>` block, and a footer with version, snapshot, report hash and the verify command. No
-sales copy. All input-derived text is escaped (`|`, `<`, `>`, backticks, brackets, `*`, `_`, `#`, `@`,
-backslash). Hard limit 60,000 characters: drop details first, then truncate.
+ledger, a `<details>` block, and a footer with version, snapshot, report hash, the verify command, and a
+line pointing to `report.html` in the output directory / CI artifact. No sales copy. All input-derived
+text is escaped (`|`, `<`, `>`, backticks, brackets, `*`, `_`, `#`, `@`, backslash). Hard limit 60,000
+characters: drop details first, then truncate.
+
+### 11.1 Static HTML report (`report.html`, SPEC-CHANGE S7)
+
+Whenever `cogsbeacon report` writes to `--out` (default `.cogsbeacon`), it also writes `report.html`
+alongside `report.json` and `report.md`. It is a deterministic, offline, zero-JavaScript, zero-network
+HTML5 page using system fonts, inline CSS only, inline SVG bars sized by Decimal dollar amount, and native
+`<details>/<summary>` elements for collapsible breakdowns (no `<script>` tag, no external fonts, no CDN
+links). Every input-derived string passes through `esc_html()` (`&`, `<`, `>`, `"`, `'`), never Markdown
+escaping. `report.html` is never embedded in the PR comment or job summary; `report.md`'s footer directs
+readers to the output directory / CI artifact.
 
 ## 12. Determinism and verify
 
@@ -280,3 +298,24 @@ deterministic, privacy-safe summary (`schema: cogsbeacon/share@1` in JSON mode) 
 `cogsbeacon/report@1` file. Includes verdict, headline metrics with evidence labels, top-3 waste
 items, top-3 models, pricing snapshot ID, and integrity verification status. All input-derived text
 is escaped in Markdown, local file paths are omitted, and output is capped at 16,000 characters.
+
+## 16. Future research roadmap (not built in v0.2)
+
+These two research-grounded directions are documented for future consideration and are intentionally
+not implemented in the current release:
+
+1. **Economic-consistency waste signal (EcoAgent-Bench, https://arxiv.org/abs/2608.05519).**
+   EcoAgent-Bench (*Evaluating Economic Decision-Making in Budget-Constrained LLM Agents*, Wu et al.,
+   Aug 2026) introduces an economic-consistency diagnostic — the minimum accuracy across
+   upgrade-oriented and save-oriented task families — exposing one-sided escalation or over-spending
+   policies hidden by plain average accuracy. **Why not built now:** computing economic consistency
+   requires task-family labels (upgrade vs. save strata) and per-action budget/evidence metadata that
+   standard request logs and `evals` files (`{case_id, pass, trace_id}`) do not carry. Adding it
+   today would either guess task strata (violating SPEC section 1.1) or force a custom eval schema.
+2. **Aggregate-cost-routing mode for `what-if` (*Three Types of Cost-Aware LLM Routing*, https://arxiv.org/abs/2612.07500).**
+   Lai et al. (Dec 2026) distinguish marginal-cost routing (MCR), individual-cost routing (ICR), and
+   aggregate-cost routing (ACR), where ACR allocates a shared total budget across queries to maximize
+   quality gain. **Why not built now:** ACR requires per-query quality predictors across candidate
+   models to decide which queries receive the larger model under a shared budget. CogsBeacon is an
+   offline log analyzer with no model execution or quality predictor; `what-if` therefore stays
+   scoped to explicit deterministic `--map FROM=TO` repricing under constant-pass-rate assumptions.

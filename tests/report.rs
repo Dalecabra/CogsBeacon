@@ -3,6 +3,7 @@ mod common;
 
 use cogsbeacon::analyze::build;
 use cogsbeacon::config::{Config, Gates};
+use cogsbeacon::html::{esc_html, render_html};
 use cogsbeacon::jsonutil::{dec, pretty};
 use cogsbeacon::render::{LIMIT, MARKER, render};
 use common::*;
@@ -52,6 +53,8 @@ fn hand_computed_numbers() {
     assert_eq!(rep["window"]["days"], 7);
     assert_eq!(rep["summary"]["unpriced_records"], 1);
     assert_eq!(rep["gates"]["verdict"], "WARN");
+    assert_eq!(rep["summary"]["reasoning_cost_share_pct"]["label"], "ESTIMATED");
+    assert_eq!(val(&rep["summary"]["reasoning_cost_share_pct"]["value"]), d("0"));
     let items = rep["waste"]["items"].as_array().unwrap();
     assert_eq!(items[0]["id"], "cache_opportunity");
     assert_eq!(
@@ -61,18 +64,121 @@ fn hand_computed_numbers() {
 }
 
 #[test]
+fn reasoning_cost_share_nonzero_and_zero_cost() {
+    let dir = tmpdir();
+    // acme-large: input $3/M, output $15/M.
+    // 1000 in ($0.003) + 1000 out ($0.015) = $0.018; 600 reasoning tokens -> $0.009 -> 50.0%
+    let u = write_rows(
+        &dir,
+        "reasoning.jsonl",
+        &[json!({
+            "ts": "2026-01-05T10:00:00Z",
+            "provider": "acme",
+            "model": "acme-large",
+            "input_tokens": 1000,
+            "output_tokens": 1000,
+            "reasoning_tokens": 600,
+            "status": "ok"
+        })],
+    );
+    let rep = report_for(&[&u], &[], &Config::default(), None, &[]);
+    let rcs = &rep["summary"]["reasoning_cost_share_pct"];
+    assert_eq!(rcs["label"], "ESTIMATED");
+    assert_eq!(val(&rcs["value"]), d("50"));
+    assert!(rcs["note"].as_str().unwrap_or("").contains("no separate rate"));
+    let md = render(&rep);
+    assert!(md.contains("| Reasoning cost share | 50.0% | Estimated |"));
+    // Must appear inside <details>, never in the headline table.
+    let details_idx = md.find("<details>").unwrap();
+    let rcs_idx = md.find("Reasoning cost share").unwrap();
+    assert!(rcs_idx > details_idx);
+
+    // Zero-cost model -> NOT_AVAILABLE
+    let u_free = write_rows(
+        &dir,
+        "free.jsonl",
+        &[json!({
+            "ts": "2026-01-05T10:00:00Z",
+            "provider": "globex",
+            "model": "globex-free",
+            "input_tokens": 1000,
+            "output_tokens": 500,
+            "reasoning_tokens": 200,
+            "status": "ok"
+        })],
+    );
+    let rep_free = report_for(&[&u_free], &[], &Config::default(), None, &[]);
+    assert_eq!(
+        rep_free["summary"]["reasoning_cost_share_pct"]["label"],
+        "NOT_AVAILABLE"
+    );
+    assert!(rep_free["summary"]["reasoning_cost_share_pct"]["value"].is_null());
+}
+
+#[test]
 fn golden_files_match() {
     let rep = basic_report();
-    let (json_path, md_path) = (golden().join("basic/report.json"), golden().join("basic/report.md"));
+    let (json_path, md_path, html_path) = (
+        golden().join("basic/report.json"),
+        golden().join("basic/report.md"),
+        golden().join("basic/report.html"),
+    );
     if std::env::var("COGSBEACON_UPDATE_GOLDEN").is_ok() {
         std::fs::create_dir_all(golden().join("basic")).unwrap();
         std::fs::write(&json_path, pretty(&rep)).unwrap();
         std::fs::write(&md_path, render(&rep)).unwrap();
+        std::fs::write(&html_path, render_html(&rep)).unwrap();
     }
     let want_json = std::fs::read_to_string(&json_path)
         .expect("golden missing: run once with COGSBEACON_UPDATE_GOLDEN=1, review against docs/EXPECTED_NUMBERS.md");
     assert_eq!(pretty(&rep), want_json);
     assert_eq!(render(&rep), std::fs::read_to_string(&md_path).unwrap());
+    assert_eq!(render_html(&rep), std::fs::read_to_string(&html_path).unwrap());
+}
+
+#[test]
+fn html_report_offline_escaped_and_deterministic() {
+    let rep = basic_report();
+    let html1 = render_html(&rep);
+    let html2 = render_html(&rep);
+    assert_eq!(html1, html2);
+    assert!(!html1.to_lowercase().contains("<script"));
+    assert!(!html1.contains("http://"));
+    assert!(!html1.contains("https://"));
+    assert!(html1.contains("badge-warn"));
+    assert!(html1.contains("Reasoning cost share"));
+    assert!(html1.contains("<svg "));
+    assert!(html1.contains("<details "));
+    assert_eq!(esc_html("a&b<c>d\"e'f"), "a&amp;b&lt;c&gt;d&quot;e&#39;f");
+
+    // Hostile input-derived strings must be HTML-escaped, never Markdown backslash-escaped.
+    let dir = tmpdir();
+    let u = write_rows(
+        &dir,
+        "evil.jsonl",
+        &[json!({
+            "ts": "2026-01-05T10:00:00Z",
+            "provider": "acme",
+            "status": "error",
+            "error_type": "<img src=x onerror=alert(1)>",
+            "feature_tag": "feat'\"&<>",
+            "model": "bad_<script>alert(1)</script>",
+            "input_tokens": 100
+        })],
+    );
+    let evil_rep = report_for(&[&u], &[], &Config::default(), None, &[]);
+    let evil_html = render_html(&evil_rep);
+    assert!(!evil_html.to_lowercase().contains("<script"));
+    assert!(!evil_html.contains("<img "));
+    assert!(evil_html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+
+    // CLI writes report.html alongside report.json and report.md.
+    let out_dir = tmpdir();
+    assert_eq!(cli_report(&out_dir).0, 0);
+    assert!(out_dir.join("report.json").is_file());
+    assert!(out_dir.join("report.md").is_file());
+    assert!(out_dir.join("report.html").is_file());
+    assert_eq!(std::fs::read_to_string(out_dir.join("report.html")).unwrap(), html1);
 }
 
 #[test]

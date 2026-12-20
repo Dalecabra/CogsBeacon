@@ -2,6 +2,14 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## SPEC-CHANGE S7 (2026-12-20): static offline HTML report (`src/html.rs`, `report.html`)
+
+- SPEC 11.1: added `src/html.rs` (`render_html`, `esc_html`) so `cogsbeacon report` writes an offline, deterministic, zero-JavaScript, zero-network `report.html` alongside `report.json` and `report.md`. Uses inline CSS, system font stack, inline SVG bars sized by Decimal dollar amount, and native `<details>/<summary>`. Added footer line to `report.md` pointing to the output directory / CI artifact. Added golden file `tests/golden/basic/report.html` and HTML escaping/determinism tests in `tests/report.rs`.
+
+## SPEC-CHANGE S4 (2026-12-20): reasoning-token cost share (`reasoning_cost_share_pct`)
+
+- SPEC 6: added `summary.reasoning_cost_share_pct` (`ESTIMATED`, reasoning-token-attributable cost / `effective_cost`, attributed at each model's effective output rate × tier multiplier because reasoning tokens are billed as output with no separate rate; `NOT_AVAILABLE` when `effective_cost == 0`). Surfaced in `report.md`'s `<details>` block (never headline). Cited `arXiv:2604.01411` and `arXiv:2604.14853`. Golden `tests/golden/basic/report.{json,md}` updated (`report_sha256` `7f3c316f1a1f` -> `2f9df9274b68`, value `0.000000` / `0.0%` matching `docs/EXPECTED_NUMBERS.md`).
+
 ## SPEC-CHANGE Y4 (2026-12-20): shareable summary (`src/share.rs`, `cogsbeacon share`)
 
 - SPEC 15.4: added offline, deterministic `cogsbeacon share <REPORT_JSON> [--format markdown|text|json] [--out FILE]` (`src/share.rs`, `src/cli.rs` `Cmd::Share`, `src/analyze.rs` `extract_share_summary`). Escapes input-derived Markdown, verifies report hash, omits local paths and prompt/response text, caps output at 16,000 chars. Golden files unchanged.

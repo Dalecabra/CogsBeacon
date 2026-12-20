@@ -1,0 +1,27 @@
+{
+  "name": "dalecabra-cogsbeacon",
+  "description": "Offline LLM cost-per-successful-outcome, measured waste ledger, and gross-margin impact skill for Claude Code.",
+  "version": "0.1.0",
+  "owner": {
+    "name": "Dalecabra",
+    "url": "https://github.com/Dalecabra/CogsBeacon"
+  },
+  "plugins": [
+    {
+      "name": "cogsbeacon",
+      "displayName": "CogsBeacon",
+      "source": "./",
+      "description": "Run offline LLM cost-per-successful-outcome, measured waste, and gross-margin impact reports from local usage logs and eval results.",
+      "version": "0.1.0",
+      "repository": "https://github.com/Dalecabra/CogsBeacon",
+      "license": "Apache-2.0",
+      "tags": [
+        "llm",
+        "finops",
+        "cogs",
+        "ci",
+        "cost"
+      ]
+    }
+  ]
+}

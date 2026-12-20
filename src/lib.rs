@@ -15,6 +15,7 @@ pub mod error;
 pub mod evals;
 pub mod focus;
 pub mod gates;
+pub mod html;
 pub mod inputs;
 pub mod jsonutil;
 pub mod model;
