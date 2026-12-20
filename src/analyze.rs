@@ -729,3 +729,73 @@ pub fn build_what_if(
         "projected_report_sha256": head["integrity"]["report_sha256"],
     }))
 }
+
+/// Extract a compact, privacy-safe shareable summary from a `cogsbeacon/report@1` value (SPEC-CHANGE Y4).
+pub fn extract_share_summary(report: &Value) -> Result<Value> {
+    if report.get("schema").and_then(Value::as_str) != Some(REPORT_SCHEMA) {
+        return Err(Error::input(format!("report schema must be '{REPORT_SCHEMA}'")));
+    }
+    let recorded = report
+        .get("integrity")
+        .and_then(|i| i.get("report_sha256"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let computed = report_hash(report);
+    let integrity_verified = !recorded.is_empty() && recorded == computed;
+
+    let top_waste: Vec<Value> = report["waste"]["items"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter(|it| it["label"].as_str() != Some("NOT_AVAILABLE"))
+                .take(3)
+                .map(|it| {
+                    json!({
+                        "id": it["id"],
+                        "title": it["title"],
+                        "label": it["label"],
+                        "cost": it["cost"],
+                        "low": it["low"],
+                        "high": it["high"],
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let top_models: Vec<Value> = report["summary"]["by_model"]
+        .as_array()
+        .map(|models| {
+            models
+                .iter()
+                .take(3)
+                .map(|m| {
+                    json!({
+                        "key": m["key"],
+                        "effective_cost": m["effective_cost"],
+                        "requests": m["requests"],
+                        "share_pct": m["share_pct"],
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Ok(json!({
+        "schema": "cogsbeacon/share@1",
+        "tool": {"name": "cogsbeacon", "version": VERSION},
+        "verdict": report["gates"]["verdict"],
+        "snapshot_id": report["provenance"]["pricing"]["snapshot_id"],
+        "report_sha256": if recorded.is_empty() { computed } else { recorded.to_string() },
+        "integrity_verified": integrity_verified,
+        "headline": report["headline"],
+        "effective_cost": report["summary"]["effective_cost"],
+        "monthly_run_rate": report["summary"]["monthly_run_rate"],
+        "measured_waste": report["waste"]["measured_total"],
+        "measured_waste_pct": report["waste"]["measured_pct_of_cost"],
+        "unpriced_records": report["summary"]["unpriced_records"],
+        "top_waste": top_waste,
+        "top_models": top_models,
+    }))
+}

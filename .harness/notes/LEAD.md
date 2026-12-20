@@ -2,6 +2,10 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## SPEC-CHANGE Y4 (2026-12-20): shareable summary (`src/share.rs`, `cogsbeacon share`)
+
+- SPEC 15.4: added offline, deterministic `cogsbeacon share <REPORT_JSON> [--format markdown|text|json] [--out FILE]` (`src/share.rs`, `src/cli.rs` `Cmd::Share`, `src/analyze.rs` `extract_share_summary`). Escapes input-derived Markdown, verifies report hash, omits local paths and prompt/response text, caps output at 16,000 chars. Golden files unchanged.
+
 ## SPEC-CHANGE Y3 (2026-12-20): FOCUS export (`cogsbeacon focus`)
 
 - SPEC 15.3: added offline, deterministic FinOps FOCUS v1.2 CSV export (`src/focus.rs`, `src/cli.rs` `Cmd::Focus`, `src/analyze.rs` `priced_usage`). Emits 16 verified FOCUS v1.2 columns grounded in `docs/sources/Y3.md` (S-Y3-01..S-Y3-16) using the existing `csv` crate (no new dependencies). Golden files unchanged.

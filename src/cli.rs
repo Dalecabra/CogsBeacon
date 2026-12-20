@@ -14,6 +14,7 @@ use crate::inputs::{load_evals, load_usage};
 use crate::jsonutil::pretty;
 use crate::pricing::{PriceBook, load_pricebook, load_pricebook_bytes};
 use crate::render::{money, pct, render};
+use crate::share::{ShareFormat, render_share};
 use crate::verify::{load_report, verify};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
@@ -53,6 +54,8 @@ enum Cmd {
     WhatIf(WhatIfArgs),
     /// Export priced usage records as a FinOps FOCUS v1.2 CSV
     Focus(FocusArgs),
+    /// Render a compact, privacy-safe shareable summary from report.json
+    Share(ShareArgs),
 }
 
 #[derive(Args)]
@@ -149,6 +152,25 @@ struct FocusArgs {
     #[arg(long)]
     pricing: Option<String>,
     /// Output CSV file path (omit or `-` for stdout)
+    #[arg(long)]
+    out: Option<String>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ShareFormatArg {
+    Markdown,
+    Text,
+    Json,
+}
+
+#[derive(Args)]
+struct ShareArgs {
+    /// Path to report.json
+    report: String,
+    /// Output format (markdown, text, or json)
+    #[arg(long, value_enum, default_value_t = ShareFormatArg::Markdown)]
+    format: ShareFormatArg,
+    /// Output file path (omit or `-` for stdout)
     #[arg(long)]
     out: Option<String>,
 }
@@ -398,6 +420,30 @@ fn do_focus(a: &FocusArgs, out: &mut String) -> Result<i32> {
     Ok(0)
 }
 
+fn do_share(a: &ShareArgs, out: &mut String) -> Result<i32> {
+    let rep = load_report(Path::new(&a.report))?;
+    let fmt = match a.format {
+        ShareFormatArg::Markdown => ShareFormat::Markdown,
+        ShareFormatArg::Text => ShareFormat::Text,
+        ShareFormatArg::Json => ShareFormat::Json,
+    };
+    let rendered = render_share(&rep, fmt)?;
+    match a.out.as_deref() {
+        None | Some("-") => out.push_str(&rendered),
+        Some(path) => {
+            let p = PathBuf::from(path);
+            if let Some(parent) = p.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&p, &rendered)?;
+            let _ = writeln!(out, "wrote shareable summary -> {}", p.display());
+        }
+    }
+    Ok(0)
+}
+
 /// Run the CLI and capture its output (used by tests and by `run`).
 pub fn execute<I, T>(args: I) -> Outcome
 where
@@ -434,6 +480,7 @@ where
         Cmd::Doctor(a) => do_doctor(a, &mut out),
         Cmd::WhatIf(a) => do_what_if(a, &mut out),
         Cmd::Focus(a) => do_focus(a, &mut out),
+        Cmd::Share(a) => do_share(a, &mut out),
     };
     match res {
         Ok(code) => Outcome {

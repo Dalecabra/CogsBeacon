@@ -20,6 +20,7 @@ pub mod jsonutil;
 pub mod model;
 pub mod pricing;
 pub mod render;
+pub mod share;
 pub mod timeutil;
 pub mod verify;
 pub mod waste;

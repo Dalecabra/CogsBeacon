@@ -272,3 +272,11 @@ records as a deterministic FinOps FOCUS v1.2 CSV (16 columns, every column verif
 `PricingUnit`, `ProviderName`, `ServiceCategory`, `ServiceName`, `SkuId`, `RegionId`, `Tags`).
 Costs are `rust_decimal` (6 dp, USD), timestamps are UTC ISO-8601, unpriced records are skipped
 and counted, and prompt/response text is never emitted.
+
+### 15.4 `share` (SPEC-CHANGE Y4)
+
+`cogsbeacon share <REPORT_JSON> [--format markdown|text|json] [--out FILE]` renders a compact,
+deterministic, privacy-safe summary (`schema: cogsbeacon/share@1` in JSON mode) from a validated
+`cogsbeacon/report@1` file. Includes verdict, headline metrics with evidence labels, top-3 waste
+items, top-3 models, pricing snapshot ID, and integrity verification status. All input-derived text
+is escaped in Markdown, local file paths are omitted, and output is capped at 16,000 characters.
