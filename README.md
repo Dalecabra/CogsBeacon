@@ -11,7 +11,7 @@ change**, and **gross-margin impact**. Every number is labeled **Measured**, **E
 Zero API keys. Zero telemetry. Zero prompt or response text stored.
 
 - **Using a coding agent?** Point it at [SKILL.md](SKILL.md) (or install via [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json)).
-- **Want to preview the offline HTML report?** Open [site/demo.html](site/demo.html) (or [site/index.html](site/index.html)) directly in a browser.
+- **Live preview:** [sample report](https://cogsbeacon.dalecabra.com/site/demo) · [landing page](https://cogsbeacon.dalecabra.com/site/) (deployable source: [site/demo.html](site/demo.html), [site/index.html](site/index.html)).
 
 ## Quickstart (3 minutes)
 
@@ -392,7 +392,7 @@ is [examples/import_genai_prices.rs](examples/import_genai_prices.rs).
 - **Promptfoo evals:** end-to-end Promptfoo recipe and fork-safe workflow ([examples/promptfoo/README.md](examples/promptfoo/README.md), [examples/workflows/cogsbeacon-promptfoo.yml](examples/workflows/cogsbeacon-promptfoo.yml)).
 - **Fork-safe auto-baseline:** publish and consume a default-branch baseline artifact without `pull_request_target` ([docs/AUTO_BASELINE.md](docs/AUTO_BASELINE.md), [examples/workflows/cogsbeacon-baseline.yml](examples/workflows/cogsbeacon-baseline.yml), [examples/workflows/cogsbeacon-auto-baseline.yml](examples/workflows/cogsbeacon-auto-baseline.yml)).
 - **Fork-PR E2E testing:** consolidated E2E runbook using the owner's fork ([docs/E2E_TESTING.md](docs/E2E_TESTING.md)).
-- **Static demo site (`site/`):** zero-JS landing page ([site/index.html](site/index.html)) and live sample report ([site/demo.html](site/demo.html)) ready for Cloudflare Pages or GitHub Pages.
+- **Static demo site (`site/`):** zero-JS landing page and sample report, live at [cogsbeacon.dalecabra.com/site/](https://cogsbeacon.dalecabra.com/site/) and [cogsbeacon.dalecabra.com/site/demo](https://cogsbeacon.dalecabra.com/site/demo); source files are [site/index.html](site/index.html) and [site/demo.html](site/demo.html).
 
 ### Prebuilt binaries and release rehearsal
 
