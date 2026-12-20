@@ -146,10 +146,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" dist/* --verify-tag --draft --title "$TAG" --generate-notes
+          gh release create "$TAG" dist/* --repo "$REPO" --verify-tag --draft --title "$TAG" --generate-notes
 
   publish-crate:
     needs: release
