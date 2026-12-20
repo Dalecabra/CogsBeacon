@@ -55,6 +55,17 @@ pub fn price_records<'a>(usage: &[&'a LoadedInput], book: &PriceBook) -> (Vec<Pr
     price_all(usage, book)
 }
 
+/// Deduplicate, sort inputs by SHA-256, and price all usage records deterministically.
+pub fn priced_usage<'a>(usage: &'a [LoadedInput], book: &PriceBook) -> Result<(Vec<Priced<'a>>, UnpricedMap)> {
+    let shas: Vec<&str> = usage.iter().map(|i| i.sha256.as_str()).collect();
+    if shas.iter().collect::<HashSet<_>>().len() != shas.len() {
+        return Err(Error::input("the same file was passed more than once"));
+    }
+    let mut sorted: Vec<&LoadedInput> = usage.iter().collect();
+    sorted.sort_by(|a, b| a.sha256.cmp(&b.sha256));
+    Ok(price_all(&sorted, book))
+}
+
 fn price_all<'a>(usage: &[&'a LoadedInput], book: &PriceBook) -> (Vec<Priced<'a>>, UnpricedMap) {
     let total_records = usage.iter().map(|i| i.records.len()).sum();
     let mut ordered: Vec<(i64, &str, usize, &'a Record)> = Vec::with_capacity(total_records);

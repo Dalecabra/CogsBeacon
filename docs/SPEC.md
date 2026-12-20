@@ -262,3 +262,13 @@ computes an offline, deterministic repricing comparison (`schema: cogsbeacon/wha
 while keeping token counts, timestamps, status, and hashes unchanged. All projected deltas are
 labeled `ESTIMATED` with the explicit assumption that token counts and pass rates remain constant.
 Exit codes: `0` success, `2` invalid mapping or input/pricing error.
+
+### 15.3 `focus` (SPEC-CHANGE Y3)
+
+`cogsbeacon focus --usage FILE [--usage ...] [--pricing FILE] [--out FILE]` exports priced usage
+records as a deterministic FinOps FOCUS v1.2 CSV (16 columns, every column verified in
+`docs/sources/Y3.md`: `BillingCurrency`, `BilledCost`, `EffectiveCost`, `ChargeCategory`,
+`ChargePeriodStart`, `ChargePeriodEnd`, `ConsumedQuantity`, `ConsumedUnit`, `PricingQuantity`,
+`PricingUnit`, `ProviderName`, `ServiceCategory`, `ServiceName`, `SkuId`, `RegionId`, `Tags`).
+Costs are `rust_decimal` (6 dp, USD), timestamps are UTC ISO-8601, unpriced records are skipped
+and counted, and prompt/response text is never emitted.

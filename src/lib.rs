@@ -13,6 +13,7 @@ pub mod config;
 pub mod doctor;
 pub mod error;
 pub mod evals;
+pub mod focus;
 pub mod gates;
 pub mod inputs;
 pub mod jsonutil;

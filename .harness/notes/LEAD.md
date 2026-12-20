@@ -2,6 +2,10 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## SPEC-CHANGE Y3 (2026-12-20): FOCUS export (`cogsbeacon focus`)
+
+- SPEC 15.3: added offline, deterministic FinOps FOCUS v1.2 CSV export (`src/focus.rs`, `src/cli.rs` `Cmd::Focus`, `src/analyze.rs` `priced_usage`). Emits 16 verified FOCUS v1.2 columns grounded in `docs/sources/Y3.md` (S-Y3-01..S-Y3-16) using the existing `csv` crate (no new dependencies). Golden files unchanged.
+
 ## SPEC-CHANGE Y2 (2026-12-20): what-if repricing (`cogsbeacon what-if`)
 
 - SPEC 15.2: added offline, deterministic `cogsbeacon what-if --usage ... --map FROM=TO` (`src/analyze.rs` helpers `parse_model_mapping`, `remap_usage`, `build_what_if`; `src/cli.rs` `Cmd::WhatIf`). Projects base vs remapped effective cost, monthly COGS delta, and gross margin impact under the explicit `ESTIMATED` assumption of constant token counts and pass rates. Golden files unchanged.

@@ -8,6 +8,7 @@ use crate::config::{Config, load_config};
 use crate::doctor::run_doctor;
 use crate::error::{Error, Result};
 use crate::evals;
+use crate::focus::export_focus_csv;
 use crate::gates::EXIT_INPUT;
 use crate::inputs::{load_evals, load_usage};
 use crate::jsonutil::pretty;
@@ -50,6 +51,8 @@ enum Cmd {
     Doctor(DoctorArgs),
     /// Estimate cost and margin impact of remapping models (what-if repricing)
     WhatIf(WhatIfArgs),
+    /// Export priced usage records as a FinOps FOCUS v1.2 CSV
+    Focus(FocusArgs),
 }
 
 #[derive(Args)]
@@ -135,6 +138,19 @@ struct WhatIfArgs {
     /// Emit deterministic JSON output
     #[arg(long)]
     json: bool,
+}
+
+#[derive(Args)]
+struct FocusArgs {
+    /// Request-level usage log, `[ADAPTER=]FILE` (repeatable)
+    #[arg(long)]
+    usage: Vec<String>,
+    /// Pricing snapshot (default: bundled)
+    #[arg(long)]
+    pricing: Option<String>,
+    /// Output CSV file path (omit or `-` for stdout)
+    #[arg(long)]
+    out: Option<String>,
 }
 
 pub struct Outcome {
@@ -353,6 +369,35 @@ fn do_what_if(a: &WhatIfArgs, out: &mut String) -> Result<i32> {
     Ok(0)
 }
 
+fn do_focus(a: &FocusArgs, out: &mut String) -> Result<i32> {
+    if a.usage.is_empty() {
+        return Err(Error::input("at least one --usage file is required"));
+    }
+    let book = pricebook(a.pricing.as_deref())?;
+    let usage = a.usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
+    let exp = export_focus_csv(&usage, &book)?;
+    match a.out.as_deref() {
+        None | Some("-") => out.push_str(&exp.csv),
+        Some(path) => {
+            let p = PathBuf::from(path);
+            if let Some(parent) = p.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&p, &exp.csv)?;
+            let _ = writeln!(
+                out,
+                "wrote {} FOCUS row(s) ({} unpriced skipped) -> {}",
+                exp.rows,
+                exp.unpriced_records,
+                p.display()
+            );
+        }
+    }
+    Ok(0)
+}
+
 /// Run the CLI and capture its output (used by tests and by `run`).
 pub fn execute<I, T>(args: I) -> Outcome
 where
@@ -388,6 +433,7 @@ where
         Cmd::Adapters => do_adapters(&mut out),
         Cmd::Doctor(a) => do_doctor(a, &mut out),
         Cmd::WhatIf(a) => do_what_if(a, &mut out),
+        Cmd::Focus(a) => do_focus(a, &mut out),
     };
     match res {
         Ok(code) => Outcome {

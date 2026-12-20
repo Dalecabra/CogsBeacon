@@ -17,6 +17,7 @@ and the adapter does not depend on it. This index was built by H7 from the files
 | [F1.md](sources/F1.md) | conditional price resolution at the fetched date, 20 provider-page spot checks, freshness rule | 26 | S-F1-01–S-F1-26 | `examples/import_genai_prices.rs`, `tests/pricing_snapshot.rs`, `docs/SPEC.md` 5.1 | 0 |
 | [F2.md](sources/F2.md) | `sha2` 0.11 and `toml` 1.2.3 changelogs, MSRV notes | 4 | S-F2-01–S-F2-04 | `Cargo.toml`, `Cargo.lock`, `src/jsonutil.rs` | 0 |
 | [F6.md](sources/F6.md) | immutable/draft releases, action context fields, release tooling, yanking | 10 | S-F6-01–S-F6-10 | `.github/workflows/release.yml`, `scripts/use_release.sh`, `docs/RELEASING.md` | 0 |
+| [Y3.md](sources/Y3.md) | FinOps FOCUS v1.2 Cost and Usage column names and semantics | 16 | S-Y3-01–S-Y3-16 | `src/focus.rs` | 0 |
 
 The native `jsonl` adapter and `jsonl` eval reader are the core's own contract and are defined
 in [SPEC.md](SPEC.md) sections 3.2 and 4, not in an external source file.
