@@ -1,0 +1,140 @@
+# Privileged companion to e2e.yml, copied from examples/workflows/cogsbeacon-comment.yml
+# with the trigger pointing at the E2E workflow. It never checks out or executes pull
+# request code: it only parses the report artifact and posts its report.md.
+name: CogsBeacon comment
+
+on:
+  # zizmor: ignore[dangerous-triggers] fork-safe: no checkout or execution of PR code; only a validated artifact is parsed
+  workflow_run:
+    workflows: ["E2E"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - name: Download the report artifact from the triggering run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cogsbeacon-report
+          path: artifact
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Validate the artifact and upsert the sticky comment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          artifact = Path("artifact")
+          report_file = artifact / "report.json"
+          md_file = artifact / "report.md"
+          head_file = artifact / "head-sha.txt"
+
+          def fail(message):
+              print(f"cogsbeacon comment: {message}", file=sys.stderr)
+              sys.exit(1)
+
+          if not report_file.is_file() or not md_file.is_file():
+              fail("artifact is missing report.json or report.md")
+          try:
+              report = json.loads(report_file.read_text(encoding="utf-8"))
+          except Exception as exc:
+              fail(f"report.json is not valid JSON: {exc}")
+          if not isinstance(report, dict) or report.get("schema") != "cogsbeacon/report@1":
+              fail("report.json does not have schema cogsbeacon/report@1")
+          marker = "<!-- cogsbeacon:v1 -->"
+          body = md_file.read_text(encoding="utf-8")
+          if not body.startswith(marker):
+              fail("report.md does not start with the cogsbeacon marker")
+          if len(body) > 60000:
+              fail("report.md is over the 60,000 character limit")
+          if not head_file.is_file():
+              fail("artifact is missing head-sha.txt")
+          head_sha = os.environ["HEAD_SHA"]
+          artifact_head = head_file.read_text(encoding="utf-8").strip()
+          if not re.fullmatch(r"[0-9a-f]{40}", head_sha) or artifact_head != head_sha:
+              fail("artifact head SHA does not match workflow_run.head_sha")
+
+          repo = os.environ["REPO"]
+
+          def gh(*args):
+              return subprocess.run(
+                  ["gh", *args], check=True, capture_output=True, text=True
+              ).stdout
+
+          pages = json.loads(
+              gh("api", "--paginate", "--slurp", f"repos/{repo}/pulls?state=open&per_page=100")
+          )
+          prs = [
+              pr
+              for page in pages
+              for pr in page
+              if pr.get("head", {}).get("sha") == head_sha
+          ]
+          if len(prs) != 1:
+              print(
+                  f"cogsbeacon comment: expected one open PR for {head_sha}, "
+                  f"found {len(prs)}; nothing to do"
+              )
+              sys.exit(0)
+          pr_number = prs[0]["number"]
+
+          comment_pages = json.loads(
+              gh(
+                  "api",
+                  "--paginate",
+                  "--slurp",
+                  f"repos/{repo}/issues/{pr_number}/comments?per_page=100",
+              )
+          )
+          comments = [comment for page in comment_pages for comment in page]
+          sticky = next(
+              (
+                  comment
+                  for comment in comments
+                  if comment.get("user", {}).get("login") == "github-actions[bot]"
+                  and marker in (comment.get("body") or "")
+              ),
+              None,
+          )
+          payload = Path("comment-payload.json")
+          payload.write_text(json.dumps({"body": body}), encoding="utf-8")
+          if sticky:
+              gh(
+                  "api",
+                  "--method",
+                  "PATCH",
+                  f"repos/{repo}/issues/comments/{sticky['id']}",
+                  "--input",
+                  str(payload),
+              )
+              print(f"cogsbeacon comment: updated sticky comment {sticky['id']} on PR #{pr_number}")
+          else:
+              gh(
+                  "api",
+                  "--method",
+                  "POST",
+                  f"repos/{repo}/issues/{pr_number}/comments",
+                  "--input",
+                  str(payload),
+              )
+              print(f"cogsbeacon comment: created sticky comment on PR #{pr_number}")
+          PY

@@ -8,9 +8,9 @@ comment companion uses `workflow_run` without checking out pull request code. Ne
 
 ## Prerequisites
 
-1. `main` on `Dalecabra/CogsBeacon` has `.github/workflows/e2e.yml` (producer) and, if testing
-   sticky PR comments directly on the main repo, the fork-safe companion modeled on
-   `examples/workflows/cogsbeacon-comment.yml` pointing at `workflows: ["E2E"]`.
+1. `main` on `Dalecabra/CogsBeacon` has `.github/workflows/e2e.yml` (producer) and
+   `.github/workflows/cogsbeacon-comment.yml` (the fork-safe companion, copied from
+   `examples/workflows/cogsbeacon-comment.yml`, pointing at `workflows: ["E2E"]`).
 2. Owner fork `kakashi3lite/CogsBeacon` exists and is synced with `Dalecabra/CogsBeacon:main`.
 
 ## 1. Same-repo PR + sticky comment update (two pushes)
@@ -27,8 +27,8 @@ gh pr create --repo Dalecabra/CogsBeacon --base main --head e2e/same-repo-check 
 Verify pass 1:
 - Confirm the `E2E` workflow completes green and uploads the `cogsbeacon-report` artifact
   containing `report.json`, `report.md`, and `head-sha.txt`.
-- If the sticky-comment companion workflow is enabled on `main`, confirm `gh pr view <PR> --comments`
-  shows exactly **1** `github-actions[bot]` comment starting with `<!-- cogsbeacon:v1 -->`.
+- Confirm `gh pr view <PR> --comments` shows exactly **1** `github-actions[bot]` comment starting
+  with `<!-- cogsbeacon:v1 -->`.
 
 Push a second commit to verify in-place sticky update:
 
@@ -57,7 +57,7 @@ gh pr create --repo Dalecabra/CogsBeacon --base main --head kakashi3lite:e2e/for
 Verify fork PR:
 - Confirm the `E2E` `pull_request` job succeeds with read-only `contents: read` permissions and
   uploads `cogsbeacon-report` (including `head-sha.txt` matching the fork commit SHA).
-- Confirm the companion comment workflow (when enabled) runs in `Dalecabra/CogsBeacon`, downloads
+- Confirm the `CogsBeacon comment` companion workflow runs in `Dalecabra/CogsBeacon`, downloads
   only the artifact without checking out PR code, validates schema/marker/size/SHA, and posts the
   sticky comment on the fork PR.
 - Close both temporary PRs and delete the `e2e/*` branches after recording run URLs in
