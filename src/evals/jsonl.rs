@@ -43,7 +43,9 @@ impl EvalReader for JsonlEvalReader {
             } else {
                 obj.get("id")
             };
-            let case_id = to_opt_str(id_val).ok_or_else(|| Error::adapter(&src, line, "missing case_id"))?;
+            let case_id = to_opt_str(id_val)
+                .map(|s| s.to_string())
+                .ok_or_else(|| Error::adapter(&src, line, "missing case_id"))?;
             let key = PASS_KEYS
                 .iter()
                 .find(|k| obj.contains_key(**k))
@@ -51,7 +53,7 @@ impl EvalReader for JsonlEvalReader {
             out.push(EvalCase {
                 case_id,
                 passed: to_bool(&obj[*key], key, &src, line)?,
-                trace_id: to_opt_str(obj.get("trace_id")),
+                trace_id: to_opt_str(obj.get("trace_id")).map(|s| s.to_string()),
                 cost: to_decimal(obj.get("cost"), "cost", &src, line)?,
                 source: "jsonl".to_string(),
             });

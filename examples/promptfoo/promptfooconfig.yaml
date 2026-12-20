@@ -1,0 +1,26 @@
+# Example Promptfoo configuration for CogsBeacon cost-per-success tracking.
+# Run with: promptfoo eval -c examples/promptfoo/promptfooconfig.yaml -o eval-results.json
+description: "Support ticket classifier eval"
+
+prompts:
+  - "Classify the ticket priority as P0, P1, or P2: {{ticket}}"
+
+providers:
+  - id: openai:gpt-4o-mini
+
+tests:
+  - vars:
+      ticket: "Checkout returns HTTP 500 for all users"
+    assert:
+      - type: equals
+        value: "P0"
+  - vars:
+      ticket: "Invoice PDF download is slow"
+    assert:
+      - type: equals
+        value: "P1"
+  - vars:
+      ticket: "Update footer copyright year"
+    assert:
+      - type: equals
+        value: "P2"

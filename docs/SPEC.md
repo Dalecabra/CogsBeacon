@@ -110,6 +110,18 @@ Repeated case ids are separate cases (repeat runs).
 Rates are USD per 1M tokens, decimal strings or numbers. `0` is a real price. A missing key means "no
 rate". The bundled snapshot is `data/pricing.json` (compiled in); provenance is in `pricing.lock`.
 
+Conditional prices: in a `prices[]` list, an entry with `constraint.start_date` is active when
+`start_date <= snapshot.fetched`. The active entry with the latest `start_date` replaces the
+unconditional entry for that model. A tie at that latest date, an unknown constraint form, or no
+unique active or unconditional entry omits the model (unpriced; listed with the reason in
+`docs/dev/PRICING_SKIPPED.md`). Time-of-day constraints (`start_time`/`end_time`) are not resolved by date:
+they stay listed as ignored and do not replace the unconditional entry.
+
+Snapshot freshness note: when the newest usage record's UTC date is more than 45 days after
+`snapshot.fetched`, the report details include the deterministic sentence
+`prices were fetched N days before the newest usage` (N = UTC date difference in whole days, from
+data only, never a clock). It is not a gate and adds no output when N <= 45.
+
 ### 5.2 Lookup
 
 1. Provider and model are lower-cased and trimmed. Names are tried as given, then the part after the last `/`.
@@ -231,3 +243,40 @@ max_spans_per_trace = 25
 * Latency cost, GPU/self-hosted inference, embeddings and image/audio pricing beyond token rates.
 * The OpenTelemetry GenAI conventions are "Development" stage and may be renamed; the `otel` adapter
   keeps an alias table.
+
+## 15. Extended CLI subcommands
+
+### 15.1 `doctor` (SPEC-CHANGE Y1)
+
+`cogsbeacon doctor [--config FILE] [--pricing FILE] [--usage ...] [--evals ...] [--billing ...] [--json]`
+runs offline, deterministic preflight checks over configuration, pricing snapshot (failing on
+`placeholder-empty` or zero models), adapter/eval registries, and any supplied inputs (unpriced
+model counts, known-status coverage, and >45-day snapshot staleness warning). Exit codes: `0`
+PASS/WARN, `2` FAIL. Never outputs prompt or response text.
+
+### 15.2 `what-if` (SPEC-CHANGE Y2)
+
+`cogsbeacon what-if --usage FILE --map FROM=TO [--map ...] [--evals ...] [--billing ...] [--config ...] [--pricing ...] [--out DIR] [--json]`
+computes an offline, deterministic repricing comparison (`schema: cogsbeacon/what-if@1`). Each
+`FROM=TO` rule accepts `model` or `provider/model` (case-insensitive), remapping matching records
+while keeping token counts, timestamps, status, and hashes unchanged. All projected deltas are
+labeled `ESTIMATED` with the explicit assumption that token counts and pass rates remain constant.
+Exit codes: `0` success, `2` invalid mapping or input/pricing error.
+
+### 15.3 `focus` (SPEC-CHANGE Y3)
+
+`cogsbeacon focus --usage FILE [--usage ...] [--pricing FILE] [--out FILE]` exports priced usage
+records as a deterministic FinOps FOCUS v1.2 CSV (16 columns, every column verified in
+`docs/sources/Y3.md`: `BillingCurrency`, `BilledCost`, `EffectiveCost`, `ChargeCategory`,
+`ChargePeriodStart`, `ChargePeriodEnd`, `ConsumedQuantity`, `ConsumedUnit`, `PricingQuantity`,
+`PricingUnit`, `ProviderName`, `ServiceCategory`, `ServiceName`, `SkuId`, `RegionId`, `Tags`).
+Costs are `rust_decimal` (6 dp, USD), timestamps are UTC ISO-8601, unpriced records are skipped
+and counted, and prompt/response text is never emitted.
+
+### 15.4 `share` (SPEC-CHANGE Y4)
+
+`cogsbeacon share <REPORT_JSON> [--format markdown|text|json] [--out FILE]` renders a compact,
+deterministic, privacy-safe summary (`schema: cogsbeacon/share@1` in JSON mode) from a validated
+`cogsbeacon/report@1` file. Includes verdict, headline metrics with evidence labels, top-3 waste
+items, top-3 models, pricing snapshot ID, and integrity verification status. All input-derived text
+is escaped in Markdown, local file paths are omitted, and output is capped at 16,000 characters.

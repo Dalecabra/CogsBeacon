@@ -2,7 +2,7 @@
 //! Cross-check the bundled genai-prices snapshot against LiteLLM's pricing file.
 //!
 //! Usage: cargo run --example crosscheck_litellm -- [--commit <sha>] [--data data/pricing.json]
-//!          [--out PRICING_DIFFS.md] [--file local_litellm.json]
+//!          [--out docs/dev/PRICING_DIFFS.md] [--file local_litellm.json]
 //!
 //! Defaults to the pinned LiteLLM commit referenced by docs/sources/H3.md.
 //! All rates are compared in USD per 1M tokens. An explicit 0 is a real price.
@@ -17,7 +17,7 @@ const PINNED_LITELLM_COMMIT: &str = "f2e4a55c6a76cbeaa40993bba1306af6976609c1";
 const LITELLM_REPO: &str = "https://github.com/BerriAI/litellm";
 const LITELLM_PATH: &str = "model_prices_and_context_window.json";
 const DATA_PATH: &str = "data/pricing.json";
-const OUT_PATH: &str = "PRICING_DIFFS.md";
+const OUT_PATH: &str = "docs/dev/PRICING_DIFFS.md";
 
 fn main() {
     if let Err(e) = run() {

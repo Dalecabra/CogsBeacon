@@ -62,11 +62,11 @@ fn record_from_log(obj: &Map<String, Value>, src: &str, line: usize) -> Result<R
     let ts = parse_ts(obj.get("timestamp"), src, line)?;
     let raw_model = to_opt_str(obj.get("modelId")).ok_or_else(|| Error::adapter(src, line, "missing 'modelId'"))?;
     let model = match raw_model.rsplit_once('/') {
-        Some((_, tail)) if !tail.is_empty() => tail.to_string(),
+        Some((_, tail)) if !tail.is_empty() => Arc::from(tail),
         _ => raw_model,
     };
     let mut r = Record::new(ts, model);
-    r.provider = "bedrock".to_string();
+    r.provider = Arc::from("bedrock");
     r.region = to_opt_str(obj.get("region"));
     r.span_id = to_opt_str(obj.get("requestId"));
     let input = obj.get("input").and_then(Value::as_object);
@@ -101,14 +101,14 @@ fn record_from_log(obj: &Map<String, Value>, src: &str, line: usize) -> Result<R
         if !body.is_null() {
             if let Ok(text) = serde_json::to_string(body) {
                 let (input_hash, prefix_hash) = text_hashes(&text);
-                r.input_hash = Some(input_hash);
-                r.prefix_hash = Some(prefix_hash);
+                r.input_hash = Some(input_hash.into());
+                r.prefix_hash = Some(prefix_hash.into());
             }
         }
     }
     // No error/status field is documented for invocation logs: never guess a status.
     r.status = Status::Unknown;
-    r.source = "bedrock".to_string();
+    r.source = Arc::from("bedrock");
     r.line = line;
     Ok(r)
 }

@@ -7,7 +7,6 @@ permissions: {}
 
 jobs:
   dogfood:
-    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -17,6 +16,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Record pull request head SHA for fork-safe comment validation
+        shell: bash
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p .cogsbeacon
+          printf '%s\n' "$PR_HEAD_SHA" > .cogsbeacon/head-sha.txt
+
       - name: Run the CogsBeacon action on examples/demo
         uses: ./  # zizmor: ignore[self-repository] actionlint 1.7.12 cannot parse GitHub's 2026 $/ self-repository syntax
         with:
@@ -24,3 +31,6 @@ jobs:
             examples/demo/usage-head.jsonl
           evals: |
             examples/demo/evals-head.jsonl
+          baseline: examples/demo/base/report.json
+          config: examples/demo/cogsbeacon.toml
+          fail-on-gate: "false"

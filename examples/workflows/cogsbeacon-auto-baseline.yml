@@ -1,0 +1,70 @@
+# Fork-safe PR workflow that automatically fetches the latest `main` baseline
+# report.json artifact published by cogsbeacon-baseline.yml using read-only tokens.
+# Pair with examples/workflows/cogsbeacon-comment.yml for sticky PR comments.
+# In another repository replace `uses: ./` with
+# `uses: dalecabra/cogsbeacon@<40-char commit SHA> # v0.1.0`.
+name: CogsBeacon
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  cogsbeacon:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch latest successful main baseline artifact (optional)
+        id: base
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          mkdir -p .cogsbeacon-base
+          run_id="$(gh run list \
+            --repo "$REPO" \
+            --workflow "CogsBeacon baseline" \
+            --branch "$BASE_BRANCH" \
+            --status success \
+            --limit 1 \
+            --json databaseId \
+            --jq '.[0].databaseId // ""' 2>/dev/null || true)"
+          if [ -n "$run_id" ]; then
+            if gh run download "$run_id" --repo "$REPO" --name cogsbeacon-baseline --dir .cogsbeacon-base 2>/dev/null \
+               && [ -f .cogsbeacon-base/report.json ]; then
+              echo "path=.cogsbeacon-base/report.json" >> "$GITHUB_OUTPUT"
+              echo "fetched baseline from run $run_id"
+              exit 0
+            fi
+          fi
+          echo "path=" >> "$GITHUB_OUTPUT"
+          echo "no baseline artifact found on $BASE_BRANCH; running without baseline"
+
+      - name: Record the pull request head SHA in the report directory
+        shell: bash
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p .cogsbeacon
+          printf '%s\n' "$PR_HEAD_SHA" > .cogsbeacon/head-sha.txt
+
+      - name: CogsBeacon
+        uses: ./  # zizmor: ignore[self-repository] actionlint 1.7.12 cannot parse GitHub's 2026 $/ self-repository syntax
+        with:
+          usage: |
+            examples/demo/usage-head.jsonl
+          evals: |
+            examples/demo/evals-head.jsonl
+          baseline: ${{ steps.base.outputs.path }}
+          config: examples/demo/cogsbeacon.toml

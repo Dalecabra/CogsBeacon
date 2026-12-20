@@ -8,6 +8,7 @@ use crate::error::{Error, Result};
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
 use std::io::Read;
 use std::path::Path;
 use std::str::FromStr;
@@ -47,10 +48,18 @@ pub fn dec(v: &Value) -> Option<Decimal> {
     }
 }
 
+fn hex_lower(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
 pub fn sha256_bytes(data: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(data);
-    format!("{:x}", h.finalize())
+    hex_lower(h.finalize().as_slice())
 }
 
 pub fn sha256_text(text: &str) -> String {
@@ -68,7 +77,7 @@ pub fn sha256_file(path: &Path) -> Result<String> {
         }
         h.update(&buf[..n]);
     }
-    Ok(format!("{:x}", h.finalize()))
+    Ok(hex_lower(h.finalize().as_slice()))
 }
 
 fn write_str(out: &mut String, s: &str) {

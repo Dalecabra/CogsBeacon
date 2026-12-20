@@ -2,16 +2,19 @@
 //! Command line. Exit codes: 0 pass/warn, 1 gate breached (or verify failed), 2 input error, 3 unpriced gate.
 
 use crate::adapters;
-use crate::analyze::build;
+use crate::analyze::{build, build_what_if, parse_model_mapping};
 use crate::compare::compare;
 use crate::config::{Config, load_config};
+use crate::doctor::run_doctor;
 use crate::error::{Error, Result};
 use crate::evals;
+use crate::focus::export_focus_csv;
 use crate::gates::EXIT_INPUT;
 use crate::inputs::{load_evals, load_usage};
 use crate::jsonutil::pretty;
 use crate::pricing::{PriceBook, load_pricebook, load_pricebook_bytes};
 use crate::render::{money, pct, render};
+use crate::share::{ShareFormat, render_share};
 use crate::verify::{load_report, verify};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
@@ -45,6 +48,14 @@ enum Cmd {
     Pricing(PricingArgs),
     /// List supported input formats
     Adapters,
+    /// Run offline preflight diagnostics on config, pricing, and optional inputs
+    Doctor(DoctorArgs),
+    /// Estimate cost and margin impact of remapping models (what-if repricing)
+    WhatIf(WhatIfArgs),
+    /// Export priced usage records as a FinOps FOCUS v1.2 CSV
+    Focus(FocusArgs),
+    /// Render a compact, privacy-safe shareable summary from report.json
+    Share(ShareArgs),
 }
 
 #[derive(Args)]
@@ -106,6 +117,62 @@ struct PricingArgs {
     model: Option<String>,
     #[arg(long)]
     pricing: Option<String>,
+}
+
+#[derive(Args)]
+struct DoctorArgs {
+    #[command(flatten)]
+    common: Common,
+    /// Emit deterministic JSON output
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args)]
+struct WhatIfArgs {
+    #[command(flatten)]
+    common: Common,
+    /// Model remap `FROM=TO` (model or provider/model; repeatable)
+    #[arg(long = "map", value_name = "FROM=TO", required = true)]
+    map: Vec<String>,
+    /// Optional directory to write what-if.json
+    #[arg(long)]
+    out: Option<String>,
+    /// Emit deterministic JSON output
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args)]
+struct FocusArgs {
+    /// Request-level usage log, `[ADAPTER=]FILE` (repeatable)
+    #[arg(long)]
+    usage: Vec<String>,
+    /// Pricing snapshot (default: bundled)
+    #[arg(long)]
+    pricing: Option<String>,
+    /// Output CSV file path (omit or `-` for stdout)
+    #[arg(long)]
+    out: Option<String>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ShareFormatArg {
+    Markdown,
+    Text,
+    Json,
+}
+
+#[derive(Args)]
+struct ShareArgs {
+    /// Path to report.json
+    report: String,
+    /// Output format (markdown, text, or json)
+    #[arg(long, value_enum, default_value_t = ShareFormatArg::Markdown)]
+    format: ShareFormatArg,
+    /// Output file path (omit or `-` for stdout)
+    #[arg(long)]
+    out: Option<String>,
 }
 
 pub struct Outcome {
@@ -267,6 +334,112 @@ fn do_adapters(out: &mut String) -> Result<i32> {
     Ok(0)
 }
 
+fn do_doctor(a: &DoctorArgs, out: &mut String) -> Result<i32> {
+    let c = &a.common;
+    let rep = run_doctor(
+        c.config.as_deref(),
+        DEFAULT_CONFIG,
+        c.pricing.as_deref(),
+        BUNDLED_PRICING,
+        &c.usage,
+        &c.evals,
+        &c.billing,
+    );
+    if a.json {
+        out.push_str(&pretty(&rep.to_json()));
+    } else {
+        out.push_str(&rep.render_text());
+    }
+    Ok(if rep.has_failures() { EXIT_INPUT } else { 0 })
+}
+
+fn do_what_if(a: &WhatIfArgs, out: &mut String) -> Result<i32> {
+    let c = &a.common;
+    if c.usage.is_empty() {
+        return Err(Error::input("at least one --usage file is required"));
+    }
+    let mappings = a
+        .map
+        .iter()
+        .map(|s| parse_model_mapping(s))
+        .collect::<Result<Vec<_>>>()?;
+    let cfg = config(c.config.as_deref())?;
+    let book = pricebook(c.pricing.as_deref())?;
+    let usage = c.usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
+    let ev = c.evals.iter().map(|s| load_evals(s)).collect::<Result<Vec<_>>>()?;
+    let billing = c.billing.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
+    let rep = build_what_if(&usage, &ev, &billing, &book, &cfg, &mappings)?;
+    if let Some(dir_str) = &a.out {
+        let dir = PathBuf::from(dir_str);
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("what-if.json"), pretty(&rep))?;
+    }
+    if a.json {
+        out.push_str(&pretty(&rep));
+    } else {
+        let _ = writeln!(
+            out,
+            "what-if [{}]  remapped {} record(s)  {} -> {}  ({} / {})",
+            rep["label"].as_str().unwrap_or("ESTIMATED"),
+            rep["remapped_records"].as_u64().unwrap_or(0),
+            money(&rep["base_effective_cost"], false),
+            money(&rep["projected_effective_cost"], false),
+            money(&rep["delta_cost"], true),
+            pct(&rep["delta_pct"], true),
+        );
+    }
+    Ok(0)
+}
+
+fn do_focus(a: &FocusArgs, out: &mut String) -> Result<i32> {
+    if a.usage.is_empty() {
+        return Err(Error::input("at least one --usage file is required"));
+    }
+    let book = pricebook(a.pricing.as_deref())?;
+    let usage = a.usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
+    let exp = export_focus_csv(&usage, &book)?;
+    match a.out.as_deref() {
+        None | Some("-") => out.push_str(&exp.csv),
+        Some(path) => {
+            let p = PathBuf::from(path);
+            if let Some(parent) = p.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&p, &exp.csv)?;
+            let _ = writeln!(
+                out,
+                "wrote {} FOCUS row(s) ({} unpriced skipped) -> {}",
+                exp.rows,
+                exp.unpriced_records,
+                p.display()
+            );
+        }
+    }
+    Ok(0)
+}
+
+fn do_share(a: &ShareArgs, out: &mut String) -> Result<i32> {
+    let rep = load_report(Path::new(&a.report))?;
+    let fmt = match a.format {
+        ShareFormatArg::Markdown => ShareFormat::Markdown,
+        ShareFormatArg::Text => ShareFormat::Text,
+        ShareFormatArg::Json => ShareFormat::Json,
+    };
+    let rendered = render_share(&rep, fmt)?;
+    match a.out.as_deref() {
+        None | Some("-") => out.push_str(&rendered),
+        Some(path) => {
+            let p = PathBuf::from(path);
+            if let Some(parent) = p.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&p, &rendered)?;
+            let _ = writeln!(out, "wrote shareable summary -> {}", p.display());
+        }
+    }
+    Ok(0)
+}
+
 /// Run the CLI and capture its output (used by tests and by `run`).
 pub fn execute<I, T>(args: I) -> Outcome
 where
@@ -300,6 +473,10 @@ where
         Cmd::Compare(a) => do_compare(a, &mut out),
         Cmd::Pricing(a) => do_pricing(a, &mut out),
         Cmd::Adapters => do_adapters(&mut out),
+        Cmd::Doctor(a) => do_doctor(a, &mut out),
+        Cmd::WhatIf(a) => do_what_if(a, &mut out),
+        Cmd::Focus(a) => do_focus(a, &mut out),
+        Cmd::Share(a) => do_share(a, &mut out),
     };
     match res {
         Ok(code) => Outcome {

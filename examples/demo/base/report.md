@@ -54,4 +54,4 @@ Measured waste: $0.0290 (2.1% of cost).
 
 </details>
 
-<sub>cogsbeacon 0.1.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report 5d92001f8a35 · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
+<sub>cogsbeacon 0.1.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report 383f740b925a · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>

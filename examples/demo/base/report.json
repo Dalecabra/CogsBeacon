@@ -57,7 +57,7 @@
     }
   },
   "integrity": {
-    "report_sha256": "5d92001f8a35f68d0b9c01845e202a7feb921c411099658fb37caebcac72a603"
+    "report_sha256": "383f740b925a5ac7dd4fc3d059ab6eed22843627f7ff8064bbd6fd36ff233583"
   },
   "outcomes": {
     "cases": 12,
@@ -83,7 +83,7 @@
     "pricing": {
       "currency": "USD",
       "fetched": "2026-12-16",
-      "sha256": "1aca2984fe6036d0c4e521ae1662ba45238418412a80fabfdcce3ce921a5c689",
+      "sha256": "3619d53f6ed9157ec78cfcbec0c9781086efd36fd2ee2d6118f386a6971f5ba4",
       "snapshot_id": "genai-prices-555477bbe2a5",
       "source": "https://github.com/pydantic/genai-prices/blob/555477bbe2a59fae337d742407d5971dcbca8df7/prices/new_data/v3/data.json"
     },

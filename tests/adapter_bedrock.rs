@@ -40,10 +40,10 @@ fn arn_model_id_uses_last_path_segment() {
         "modelId": "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-sonnet-4-20250514-v1:0"
     })))
     .unwrap();
-    assert_eq!(r.model, "us.anthropic.claude-sonnet-4-20250514-v1:0");
-    assert_eq!(r.provider, "bedrock");
+    assert_eq!(r.model.as_ref(), "us.anthropic.claude-sonnet-4-20250514-v1:0");
+    assert_eq!(r.provider.as_ref(), "bedrock");
     let plain = one(log(json!({}))).unwrap();
-    assert_eq!(plain.model, "m");
+    assert_eq!(plain.model.as_ref(), "m");
 }
 
 #[test]

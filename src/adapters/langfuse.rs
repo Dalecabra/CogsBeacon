@@ -106,7 +106,7 @@ fn record_from_obs(o: &Map<String, Value>, src: &str, line: usize) -> Result<Opt
     r.latency_ms = latency_ms;
     r.feature_tag = feature_tag;
     r.provider_reported_cost = cost;
-    r.source = "langfuse".to_string();
+    r.source = Arc::from("langfuse");
     r.line = line;
     Ok(Some(r))
 }

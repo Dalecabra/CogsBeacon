@@ -11,7 +11,7 @@ readme = "README.md"
 authors = ["Dalecabra"]
 keywords = ["llm", "finops", "cogs", "ci", "cost"]
 categories = ["command-line-utilities", "development-tools"]
-exclude = [".harness/", ".github/", "reference/"]
+exclude = [".harness/", ".github/", "docs/dev/", "reference/"]
 
 [lib]
 name = "cogsbeacon"
@@ -24,8 +24,8 @@ path = "src/main.rs"
 [dependencies]
 serde_json = "1"
 rust_decimal = "1"
-sha2 = "0.10"
-toml = "0.9"
+sha2 = "0.11"
+toml = "1.2"
 clap = { version = "4", features = ["derive"] }
 csv = "1.4.0"
 

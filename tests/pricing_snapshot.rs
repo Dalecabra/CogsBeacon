@@ -169,6 +169,153 @@ fn spot_checks_match_provider_pricing_pages_2026_12_17() {
 }
 
 #[test]
+fn spot_checks_2026_12_18_add_twelve_models_and_fix_luna() {
+    // Values read from the provider pages on 2026-12-18; URLs, dates and quotes are in
+    // docs/sources/F1.md. Together with the eight checks above this covers 20 models across
+    // OpenAI, Anthropic, Google, DeepSeek and AWS Bedrock-hosted models.
+    let pricebook = book();
+
+    // OpenAI, https://developers.openai.com/api/docs/pricing (accessed 2026-12-18):
+    // gpt-5.6-luna Standard $0.20 input / $1.20 output / $0.02 cached input, 30m write
+    // $0.25; above 272,000 input tokens $0.40 / $1.80 / $0.04 / $0.50. This is the F1
+    // regression: the old unconditional entry said $1 / $6.
+    let p = pricebook
+        .lookup("openai", "gpt-5.6-luna", "default")
+        .0
+        .expect("gpt-5.6-luna");
+    rate(p.rates.input, "0.2", "openai/gpt-5.6-luna input");
+    rate(p.rates.output, "1.2", "openai/gpt-5.6-luna output");
+    rate(p.rates.cache_read, "0.02", "openai/gpt-5.6-luna cache_read");
+    assert_eq!(p.rates.write_rate("default"), Some(dec("0.25")));
+    assert_eq!(p.long_context_threshold, Some(272_000));
+    let long = p.rates_for(272_001);
+    rate(long.input, "0.4", "openai/gpt-5.6-luna long input");
+    rate(long.output, "1.8", "openai/gpt-5.6-luna long output");
+    rate(long.cache_read, "0.04", "openai/gpt-5.6-luna long cache_read");
+    assert_eq!(long.write_rate("default"), Some(dec("0.5")));
+
+    // OpenAI, same page: gpt-5.4-nano $0.20 input / $1.25 output / $0.02 cached.
+    let p = pricebook
+        .lookup("openai", "gpt-5.4-nano", "default")
+        .0
+        .expect("gpt-5.4-nano");
+    rate(p.rates.input, "0.2", "openai/gpt-5.4-nano input");
+    rate(p.rates.output, "1.25", "openai/gpt-5.4-nano output");
+    rate(p.rates.cache_read, "0.02", "openai/gpt-5.4-nano cache_read");
+    assert_eq!(p.long_context_threshold, None);
+
+    // OpenAI, same page: gpt-4.1-mini $0.40 input / $1.60 output / $0.10 cached.
+    let p = pricebook
+        .lookup("openai", "gpt-4.1-mini", "default")
+        .0
+        .expect("gpt-4.1-mini");
+    rate(p.rates.input, "0.4", "openai/gpt-4.1-mini input");
+    rate(p.rates.output, "1.6", "openai/gpt-4.1-mini output");
+    rate(p.rates.cache_read, "0.1", "openai/gpt-4.1-mini cache_read");
+    assert_eq!(p.long_context_threshold, None);
+
+    // OpenAI, same page: gpt-5.2 $1.75 input / $14.00 output / $0.175 cached.
+    let p = pricebook.lookup("openai", "gpt-5.2", "default").0.expect("gpt-5.2");
+    rate(p.rates.input, "1.75", "openai/gpt-5.2 input");
+    rate(p.rates.output, "14", "openai/gpt-5.2 output");
+    rate(p.rates.cache_read, "0.175", "openai/gpt-5.2 cache_read");
+    assert_eq!(p.long_context_threshold, None);
+
+    // Anthropic, https://platform.claude.com/docs/en/about-claude/pricing (accessed
+    // 2026-12-18): Claude Sonnet 4.6 $3 / $3.75 5m / $6 1h / $0.30 hit / $15 output,
+    // standard pricing at the full 1M context (the old stale tier is gone).
+    let p = pricebook
+        .lookup("anthropic", "claude-sonnet-4-6", "default")
+        .0
+        .expect("claude-sonnet-4-6");
+    rate(p.rates.input, "3", "anthropic/claude-sonnet-4-6 input");
+    rate(p.rates.output, "15", "anthropic/claude-sonnet-4-6 output");
+    rate(p.rates.cache_read, "0.3", "anthropic/claude-sonnet-4-6 cache_read");
+    assert_eq!(p.rates.write_rate("5m"), Some(dec("3.75")));
+    assert_eq!(p.rates.write_rate("1h"), Some(dec("6")));
+    assert_eq!(p.long_context_threshold, None);
+
+    // Anthropic, same page: Claude Opus 4.6 $5 / $25 / $0.50 hit / $6.25 5m / $10 1h.
+    let p = pricebook
+        .lookup("anthropic", "claude-opus-4-6", "default")
+        .0
+        .expect("claude-opus-4-6");
+    rate(p.rates.input, "5", "anthropic/claude-opus-4-6 input");
+    rate(p.rates.output, "25", "anthropic/claude-opus-4-6 output");
+    rate(p.rates.cache_read, "0.5", "anthropic/claude-opus-4-6 cache_read");
+    assert_eq!(p.rates.write_rate("5m"), Some(dec("6.25")));
+    assert_eq!(p.rates.write_rate("1h"), Some(dec("10")));
+    assert_eq!(p.long_context_threshold, None);
+
+    // Anthropic, same page: Claude Opus 5 $5 / $25 / $0.50 hit / $6.25 5m / $10 1h.
+    let p = pricebook
+        .lookup("anthropic", "claude-opus-5", "default")
+        .0
+        .expect("claude-opus-5");
+    rate(p.rates.input, "5", "anthropic/claude-opus-5 input");
+    rate(p.rates.output, "25", "anthropic/claude-opus-5 output");
+    rate(p.rates.cache_read, "0.5", "anthropic/claude-opus-5 cache_read");
+    assert_eq!(p.rates.write_rate("5m"), Some(dec("6.25")));
+    assert_eq!(p.rates.write_rate("1h"), Some(dec("10")));
+    assert_eq!(p.long_context_threshold, None);
+
+    // Google, https://aistudio.google.com/docs/pricing (accessed 2026-12-18):
+    // Gemini 3.5 Flash-Lite $0.30 input / $2.50 output / $0.03 cache.
+    let p = pricebook
+        .lookup("google", "gemini-3.5-flash-lite", "default")
+        .0
+        .expect("gemini-3.5-flash-lite");
+    rate(p.rates.input, "0.3", "google/gemini-3.5-flash-lite input");
+    rate(p.rates.output, "2.5", "google/gemini-3.5-flash-lite output");
+    rate(p.rates.cache_read, "0.03", "google/gemini-3.5-flash-lite cache_read");
+    assert_eq!(p.long_context_threshold, None);
+
+    // Google, same page: Gemini 4 Carbon $4 input / $20 output / $0.20 cache.
+    let p = pricebook
+        .lookup("google", "gemini-4-carbon", "default")
+        .0
+        .expect("gemini-4-carbon");
+    rate(p.rates.input, "4", "google/gemini-4-carbon input");
+    rate(p.rates.output, "20", "google/gemini-4-carbon output");
+    rate(p.rates.cache_read, "0.2", "google/gemini-4-carbon cache_read");
+    assert_eq!(p.long_context_threshold, None);
+
+    // DeepSeek, https://api-docs.deepseek.com/quick_start/pricing (accessed 2026-12-18):
+    // deepseek-v4-pro OFF-PEAK cache hit $0.022, cache miss $0.66, output $1.98 per 1M.
+    let p = pricebook
+        .lookup("deepseek", "deepseek-v4-pro", "default")
+        .0
+        .expect("deepseek-v4-pro");
+    rate(p.rates.input, "0.66", "deepseek/deepseek-v4-pro input");
+    rate(p.rates.output, "1.98", "deepseek/deepseek-v4-pro output");
+    rate(p.rates.cache_read, "0.022", "deepseek/deepseek-v4-pro cache_read");
+    assert_eq!(p.long_context_threshold, None);
+
+    // AWS Bedrock Price List API (publicationDate 2026-12-11T20:40:13Z, read 2026-12-18),
+    // us-east-1 on-demand Nova Lite: input $0.00006/1K, output $0.00024/1K, cache read
+    // $0.000015/1K -> $0.06 / $0.24 / $0.015 per 1M.
+    let p = pricebook
+        .lookup("aws", "amazon.nova-lite-v1:0", "default")
+        .0
+        .expect("amazon.nova-lite-v1:0");
+    rate(p.rates.input, "0.06", "aws/amazon.nova-lite-v1:0 input");
+    rate(p.rates.output, "0.24", "aws/amazon.nova-lite-v1:0 output");
+    rate(p.rates.cache_read, "0.015", "aws/amazon.nova-lite-v1:0 cache_read");
+    assert_eq!(p.long_context_threshold, None);
+
+    // AWS, same price list: Nova Micro input $0.000035/1K, output $0.00014/1K, cache read
+    // $0.00000875/1K -> $0.035 / $0.14 / $0.00875 per 1M.
+    let p = pricebook
+        .lookup("aws", "amazon.nova-micro-v1:0", "default")
+        .0
+        .expect("amazon.nova-micro-v1:0");
+    rate(p.rates.input, "0.035", "aws/amazon.nova-micro-v1:0 input");
+    rate(p.rates.output, "0.14", "aws/amazon.nova-micro-v1:0 output");
+    rate(p.rates.cache_read, "0.00875", "aws/amazon.nova-micro-v1:0 cache_read");
+    assert_eq!(p.long_context_threshold, None);
+}
+
+#[test]
 fn only_anthropic_batch_multiplier_is_known() {
     let pricebook = book();
     let (hit, multiplier, why) = pricebook.lookup("anthropic", "claude-opus-5-5", "batch");

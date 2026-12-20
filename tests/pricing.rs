@@ -13,7 +13,7 @@ fn d(s: &str) -> Decimal {
 
 fn rec(f: impl FnOnce(&mut Record)) -> Record {
     let mut r = Record::new(1_767_225_600_000_000, "acme-large");
-    r.provider = "acme".to_string();
+    r.provider = "acme".into();
     f(&mut r);
     r
 }
@@ -145,7 +145,7 @@ fn aliases_prefixes_and_router_names() {
     );
     assert!(
         cost(|r| {
-            r.provider = String::new();
+            r.provider = "".into();
             r.model = "openrouter/acme-large".into();
             r.uncached_input_tokens = 1;
         })

@@ -57,8 +57,18 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Resolve release archive or fall back to build from source
+      id: source
+      shell: bash
+      env:
+        USE_RELEASE: ${{ inputs['use-release'] }}
+        ACTION_REPO: ${{ github.action_repository }}
+        ACTION_REF: ${{ github.action_ref }}
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/use_release.sh" decide
+
     - name: Set up Rust
-      if: ${{ inputs['use-release'] != 'true' }}
+      if: ${{ steps.source.outputs.use_release != 'true' }}
       uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       with:
         toolchain: stable
@@ -67,7 +77,7 @@ runs:
 
     - name: Hash Cargo.lock for the cache key
       id: lock
-      if: ${{ inputs['use-release'] != 'true' }}
+      if: ${{ steps.source.outputs.use_release != 'true' }}
       shell: bash
       run: |
         set -euo pipefail
@@ -80,7 +90,7 @@ runs:
         echo "hash=$hash" >> "$GITHUB_OUTPUT"
 
     - name: Cache cargo registry and target
-      if: ${{ inputs['use-release'] != 'true' }}
+      if: ${{ steps.source.outputs.use_release != 'true' }}
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -92,75 +102,27 @@ runs:
           cogsbeacon-build-${{ runner.os }}-${{ runner.arch }}-
 
     - name: Build cogsbeacon from the action checkout
-      if: ${{ inputs['use-release'] != 'true' }}
+      if: ${{ steps.source.outputs.use_release != 'true' }}
       shell: bash
       env:
         CARGO_TERM_COLOR: always
       run: cargo build --release --locked --manifest-path "$GITHUB_ACTION_PATH/Cargo.toml"
 
-    - name: Resolve runner target and release tag
-      id: release
-      if: ${{ inputs['use-release'] == 'true' }}
-      shell: bash
-      run: |
-        set -euo pipefail
-        case "${RUNNER_OS}-${RUNNER_ARCH}" in
-          Linux-X64) target="x86_64-unknown-linux-gnu" ;;
-          Linux-ARM64) target="aarch64-unknown-linux-gnu" ;;
-          macOS-X64) target="x86_64-apple-darwin" ;;
-          macOS-ARM64) target="aarch64-apple-darwin" ;;
-          Windows-X64) target="x86_64-pc-windows-msvc" ;;
-          *)
-            echo "cogsbeacon: no release archive is published for ${RUNNER_OS}-${RUNNER_ARCH}" >&2
-            exit 1
-            ;;
-        esac
-        version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$GITHUB_ACTION_PATH/Cargo.toml" | head -n 1)"
-        if [ -z "$version" ]; then
-          echo "cogsbeacon: could not read the crate version" >&2
-          exit 1
-        fi
-        echo "target=$target" >> "$GITHUB_OUTPUT"
-        echo "version=$version" >> "$GITHUB_OUTPUT"
-
     - name: Download and verify the release binary
-      if: ${{ inputs['use-release'] == 'true' }}
+      if: ${{ steps.source.outputs.use_release == 'true' }}
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        TARGET: ${{ steps.release.outputs.target }}
-        VERSION: ${{ steps.release.outputs.version }}
+        TARGET: ${{ steps.source.outputs.target }}
+        VERSION: ${{ steps.source.outputs.version }}
         ACTION_REPO: ${{ github.action_repository }}
-      run: |
-        set -euo pipefail
-        repo="${ACTION_REPO:-dalecabra/cogsbeacon}"
-        dest="$RUNNER_TEMP/cogsbeacon-release"
-        rm -rf "$dest"
-        mkdir -p "$dest"
-        gh release download "v${VERSION}" --repo "$repo" \
-          --pattern "cogsbeacon-${TARGET}.tar.gz*" --dir "$dest"
-        cd "$dest"
-        if command -v sha256sum >/dev/null 2>&1; then
-          sha256sum -c "cogsbeacon-${TARGET}.tar.gz.sha256"
-        else
-          shasum -a 256 -c "cogsbeacon-${TARGET}.tar.gz.sha256"
-        fi
-        gh attestation verify "cogsbeacon-${TARGET}.tar.gz" --repo "$repo"
-        bin_dir="$RUNNER_TEMP/cogsbeacon-bin"
-        rm -rf "$bin_dir"
-        mkdir -p "$bin_dir"
-        tar -xzf "cogsbeacon-${TARGET}.tar.gz" -C "$bin_dir"
-        bin="$bin_dir/cogsbeacon"
-        if [ -f "${bin}.exe" ]; then
-          bin="${bin}.exe"
-        fi
-        chmod +x "$bin" 2>/dev/null || true
+      run: bash "$GITHUB_ACTION_PATH/scripts/use_release.sh" download
 
     - name: Generate report
       id: report
       shell: bash
       env:
-        CB_USE_RELEASE: ${{ inputs['use-release'] }}
+        CB_USE_RELEASE: ${{ steps.source.outputs.use_release }}
         CB_USAGE: ${{ inputs.usage }}
         CB_EVALS: ${{ inputs.evals }}
         CB_BILLING: ${{ inputs.billing }}

@@ -12,6 +12,7 @@ use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
+use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub struct Item {
@@ -75,6 +76,10 @@ const T_CACHE: &str = "Repeated prompt prefixes with no cache hits";
 const T_BLOAT: &str = "Outputs far above the norm for their feature";
 const T_LOOP: &str = "Agent runs longer than the step limit";
 
+type HashKey = (Option<Arc<str>>, Arc<str>, Arc<str>, Arc<str>);
+type CacheKey = (Arc<str>, Arc<str>, Arc<str>, Arc<str>);
+type BloatKey = (Arc<str>, Arc<str>, Arc<str>);
+
 /// Insertion-ordered grouping, so sums and "first member" choices never depend on hash order.
 struct Groups<K, V> {
     idx: HashMap<K, usize>,
@@ -93,7 +98,7 @@ impl<K: Hash + Eq, V> Groups<K, V> {
         let n = self.items.len();
         let i = *self.idx.entry(key).or_insert(n);
         if i == n {
-            self.items.push(Vec::new());
+            self.items.push(Vec::with_capacity(1));
         }
         self.items[i].push(v);
     }
@@ -111,25 +116,17 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
         item.note = "Records carry no idempotency_key or input_hash, so attempts cannot be linked.".to_string();
         return (item, HashSet::new());
     }
-    let mut by_key: Groups<String, Priced> = Groups::new();
-    let mut by_hash: Groups<(String, String, String, String), Priced> = Groups::new();
-    for p in req {
+    let mut by_key: Groups<Arc<str>, usize> = Groups::new();
+    let mut by_hash: Groups<HashKey, usize> = Groups::new();
+    for (i, p) in req.iter().enumerate() {
         let r = p.record;
         if let Some(k) = &r.idempotency_key {
-            by_key.push(k.clone(), *p);
+            by_key.push(k.clone(), i);
         } else if let Some(h) = &r.input_hash {
-            by_hash.push(
-                (
-                    r.trace_id.clone().unwrap_or_default(),
-                    h.clone(),
-                    r.provider.clone(),
-                    r.model.clone(),
-                ),
-                *p,
-            );
+            by_hash.push((r.trace_id.clone(), h.clone(), r.provider.clone(), r.model.clone()), i);
         }
     }
-    let mut chains: Vec<(Vec<Priced>, bool)> = Vec::new();
+    let mut chains: Vec<(Vec<usize>, bool)> = Vec::new();
     for g in by_key.items {
         if g.len() >= 2 {
             chains.push((g, true));
@@ -137,14 +134,24 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
     }
     let window_us = i64::try_from(cfg.retry_window_seconds).unwrap_or(i64::MAX / 2_000_000) * 1_000_000;
     for g in by_hash.items {
-        let mut run: Vec<Priced> = Vec::new();
-        for p in g {
+        if g.len() < 2 {
+            continue;
+        }
+        let splits = g
+            .windows(2)
+            .any(|w| req[w[1]].record.ts - req[w[0]].record.ts > window_us);
+        if !splits {
+            chains.push((g, false));
+            continue;
+        }
+        let mut run: Vec<usize> = Vec::new();
+        for i in g {
             if let Some(last) = run.last() {
-                if p.record.ts - last.record.ts > window_us {
+                if req[i].record.ts - req[*last].record.ts > window_us {
                     chains.push((std::mem::take(&mut run), false));
                 }
             }
-            run.push(p);
+            run.push(i);
         }
         if !run.is_empty() {
             chains.push((run, false));
@@ -157,17 +164,20 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
         if chain.len() < 2 {
             continue;
         }
-        let has_attempt = chain.iter().any(|p| p.record.attempt.unwrap_or(0) > 1);
-        let prior_failure = chain[..chain.len() - 1].iter().any(|p| p.record.status.is_failure());
+        let has_attempt = chain.iter().any(|i| req[*i].record.attempt.unwrap_or(0) > 1);
+        let prior_failure = chain[..chain.len() - 1]
+            .iter()
+            .any(|i| req[*i].record.status.is_failure());
         if !(*is_key || prior_failure || has_attempt) {
             continue; // identical inputs with no failure may be deliberate sampling; not counted
         }
         let keep = chain
             .iter()
-            .filter(|p| p.record.status == crate::model::Status::Ok)
-            .map(|p| p.order)
-            .next_back();
-        for p in chain {
+            .rev()
+            .find(|i| req[**i].record.status == crate::model::Status::Ok)
+            .map(|i| req[*i].order);
+        for i in chain {
+            let p = &req[*i];
             if Some(p.order) == keep {
                 continue;
             }
@@ -235,8 +245,9 @@ fn failed(req: &[Priced], exclude: &HashSet<usize>) -> Item {
         let kind = p
             .record
             .error_type
-            .clone()
-            .unwrap_or_else(|| p.record.status.as_str().to_string());
+            .as_deref()
+            .unwrap_or(p.record.status.as_str())
+            .to_string();
         *types.entry(kind).or_insert(0) += 1;
     }
     let mut ranked: Vec<(String, u64)> = types.into_iter().collect();
@@ -256,14 +267,14 @@ fn cache(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
         item.note = "Records carry no prefix_hash, so repeated prefixes cannot be detected.".to_string();
         return item;
     }
-    let mut groups: Groups<(String, String, String, String), Priced> = Groups::new();
-    for p in req {
+    let mut groups: Groups<CacheKey, usize> = Groups::new();
+    for (i, p) in req.iter().enumerate() {
         let r = p.record;
         if let Some(h) = &r.prefix_hash {
             if r.cache_read_tokens == 0 && r.uncached_input_tokens >= cfg.cache_min_input_tokens {
                 groups.push(
                     (r.provider.clone(), r.model.clone(), r.service_tier.clone(), h.clone()),
-                    *p,
+                    i,
                 );
             }
         }
@@ -274,7 +285,7 @@ fn cache(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
         if (members.len() as u64) < cfg.cache_min_repeats {
             continue;
         }
-        let rates = match book.rates_for(members[0].record) {
+        let rates = match book.rates_for(req[members[0]].record) {
             Some((r, m)) if r.input.is_some() && r.cache_read.is_some() => (r, m),
             _ => {
                 skipped += 1;
@@ -284,7 +295,12 @@ fn cache(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
         let (r, mult) = rates;
         let (rin, rread) = (r.input.unwrap_or_default(), r.cache_read.unwrap_or_default());
         let repeats = &members[1..];
-        let tokens = Decimal::from(repeats.iter().map(|p| p.record.uncached_input_tokens).sum::<u64>());
+        let tokens = Decimal::from(
+            repeats
+                .iter()
+                .map(|i| req[*i].record.uncached_input_tokens)
+                .sum::<u64>(),
+        );
         let input_cost = tokens * rin * mult / million();
         let ceiling = tokens * (rin - rread).max(Decimal::ZERO) * mult / million();
         low += (input_cost * cfg.cache_savings_low).min(ceiling);
@@ -325,13 +341,13 @@ fn p95(values: &[u64]) -> u64 {
 
 fn bloat(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
     let mut item = Item::new("output_bloat", T_BLOAT, BLOAT_FIX);
-    let mut groups: Groups<(String, String, String), Priced> = Groups::new();
-    for p in req {
+    let mut groups: Groups<BloatKey, usize> = Groups::new();
+    for (i, p) in req.iter().enumerate() {
         if let Some(tag) = &p.record.feature_tag {
-            groups.push((tag.clone(), p.record.provider.clone(), p.record.model.clone()), *p);
+            groups.push((tag.clone(), p.record.provider.clone(), p.record.model.clone()), i);
         }
     }
-    let eligible: Vec<&Vec<Priced>> = groups
+    let eligible: Vec<&Vec<usize>> = groups
         .items
         .iter()
         .filter(|g| g.len() as u64 >= cfg.bloat_min_group)
@@ -346,9 +362,10 @@ fn bloat(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
     let mut total = Decimal::ZERO;
     let mut count = 0usize;
     for members in eligible {
-        let outs: Vec<u64> = members.iter().map(|p| p.record.output_tokens).collect();
+        let outs: Vec<u64> = members.iter().map(|i| req[*i].record.output_tokens).collect();
         let cut = p95(&outs);
-        for p in members {
+        for i in members {
+            let p = &req[*i];
             if p.record.output_tokens <= cut {
                 continue;
             }
@@ -370,10 +387,10 @@ fn bloat(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
 
 fn loops(req: &[Priced], cfg: &Config) -> Item {
     let mut item = Item::new("agent_loops", T_LOOP, LOOP_FIX);
-    let mut traces: Groups<String, Priced> = Groups::new();
-    for p in req {
+    let mut traces: Groups<Arc<str>, usize> = Groups::new();
+    for (i, p) in req.iter().enumerate() {
         if let Some(t) = &p.record.trace_id {
-            traces.push(t.clone(), *p);
+            traces.push(t.clone(), i);
         }
     }
     if traces.items.is_empty() {
@@ -381,7 +398,7 @@ fn loops(req: &[Priced], cfg: &Config) -> Item {
         return item;
     }
     let limit = usize::try_from(cfg.max_spans_per_trace).unwrap_or(usize::MAX);
-    let mut over: Vec<Priced> = Vec::new();
+    let mut over: Vec<usize> = Vec::new();
     let mut runs = 0usize;
     for members in &traces.items {
         if members.len() > limit {
@@ -390,7 +407,7 @@ fn loops(req: &[Priced], cfg: &Config) -> Item {
         }
     }
     item.label = Evidence::Estimated;
-    item.cost = sum_cost(&over);
+    item.cost = over.iter().filter_map(|i| req[*i].cost).sum();
     item.count = over.len();
     item.assumption = format!(
         "Calls after step {} in a trace (analysis.max_spans_per_trace).",
@@ -402,7 +419,13 @@ fn loops(req: &[Priced], cfg: &Config) -> Item {
 
 /// `priced` holds every usage record in global order. Aggregate rows never enter the ledger.
 pub fn ledger(priced: &[Priced], book: &PriceBook, cfg: &Config) -> Vec<Item> {
-    let req: Vec<Priced> = priced.iter().filter(|p| !p.record.aggregate).copied().collect();
+    let req_owned: Vec<Priced>;
+    let req: &[Priced] = if priced.iter().any(|p| p.record.aggregate) {
+        req_owned = priced.iter().filter(|p| !p.record.aggregate).copied().collect();
+        &req_owned
+    } else {
+        priced
+    };
     if req.is_empty() {
         let note = "Inputs contain only aggregate billing data, which cannot show individual calls.";
         return [
@@ -420,12 +443,10 @@ pub fn ledger(priced: &[Priced], book: &PriceBook, cfg: &Config) -> Vec<Item> {
         })
         .collect();
     }
-    let (r, wasted) = retry(&req, cfg);
-    vec![
-        r,
-        failed(&req, &wasted),
-        cache(&req, book, cfg),
-        bloat(&req, book, cfg),
-        loops(&req, cfg),
-    ]
+    let (r, wasted) = retry(req, cfg);
+    let f = failed(req, &wasted);
+    let c = cache(req, book, cfg);
+    let b = bloat(req, book, cfg);
+    let l = loops(req, cfg);
+    vec![r, f, c, b, l]
 }

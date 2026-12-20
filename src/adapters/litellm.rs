@@ -122,7 +122,7 @@ fn record_from_row(obj: &Map<String, Value>, src: &str, line: usize) -> Result<R
         None
     };
     let mut r = Record::new(ts, model);
-    r.provider = provider;
+    r.provider = Arc::from(provider);
     r.uncached_input_tokens = uncached;
     r.cache_read_tokens = read;
     r.cache_write_tokens = writes;
@@ -134,7 +134,7 @@ fn record_from_row(obj: &Map<String, Value>, src: &str, line: usize) -> Result<R
     r.latency_ms = latency_ms;
     r.feature_tag = feature_tag;
     r.provider_reported_cost = to_decimal(obj.get("spend"), "spend", src, line)?;
-    r.source = "litellm".to_string();
+    r.source = Arc::from("litellm");
     r.line = line;
     Ok(r)
 }

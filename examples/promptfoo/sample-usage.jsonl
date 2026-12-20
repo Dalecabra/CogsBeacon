@@ -1,0 +1,4 @@
+{"schema":"cogsbeacon/record@1"}
+{"ts":"2026-12-16T12:00:00Z","provider":"openai","model":"gpt-4o-mini","input_tokens":1200,"cache_read_tokens":400,"output_tokens":180,"status":"ok","trace_id":"pf-trace-001","feature_tag":"ticket-classifier"}
+{"ts":"2026-12-16T12:00:05Z","provider":"openai","model":"gpt-4o-mini","input_tokens":1050,"cache_read_tokens":400,"output_tokens":160,"status":"ok","trace_id":"pf-trace-002","feature_tag":"ticket-classifier"}
+{"ts":"2026-12-16T12:00:10Z","provider":"openai","model":"gpt-4o-mini","input_tokens":1400,"cache_read_tokens":0,"output_tokens":210,"status":"ok","trace_id":"pf-trace-003","feature_tag":"ticket-classifier"}

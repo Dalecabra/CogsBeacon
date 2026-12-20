@@ -29,7 +29,7 @@ fn cache_creation_is_split_by_ttl() {
     let records = records();
     assert_eq!(records.len(), 7);
     let first = &records[0];
-    assert_eq!(first.model, "claude-sonnet-4-5");
+    assert_eq!(first.model.as_ref(), "claude-sonnet-4-5");
     assert_eq!(first.uncached_input_tokens, 1500);
     assert_eq!(first.cache_read_tokens, 800);
     assert_eq!(
@@ -38,12 +38,12 @@ fn cache_creation_is_split_by_ttl() {
     );
     assert_eq!(first.output_tokens, 400);
     assert_eq!(first.request_count, 1);
-    assert_eq!(first.service_tier, "standard");
+    assert_eq!(first.service_tier.as_ref(), "standard");
     assert_eq!(first.feature_tag.as_deref(), Some("wrkspc_abc"));
-    assert_eq!(first.provider, "anthropic");
+    assert_eq!(first.provider.as_ref(), "anthropic");
 
     let batch = &records[1];
-    assert_eq!(batch.service_tier, "batch");
+    assert_eq!(batch.service_tier.as_ref(), "batch");
     assert!(batch.cache_write_tokens.is_empty());
     assert_eq!(batch.uncached_input_tokens, 1000);
     assert!(records.iter().all(|record| record.aggregate));
@@ -53,8 +53,8 @@ fn cache_creation_is_split_by_ttl() {
 fn cost_amounts_are_cents_converted_to_dollars() {
     let records = records();
     let first = &records[2];
-    assert_eq!(first.model, "claude-opus-4-1");
-    assert_eq!(first.service_tier, "standard");
+    assert_eq!(first.model.as_ref(), "claude-opus-4-1");
+    assert_eq!(first.service_tier.as_ref(), "standard");
     assert_eq!(first.provider_reported_cost, Some(Decimal::from_str("1.2345").unwrap()));
     assert_eq!(first.feature_tag.as_deref(), Some("wrkspc_abc"));
     assert_eq!(
@@ -62,7 +62,7 @@ fn cost_amounts_are_cents_converted_to_dollars() {
         0
     );
     let second = &records[3];
-    assert_eq!(second.model, "unknown");
+    assert_eq!(second.model.as_ref(), "unknown");
     assert_eq!(second.provider_reported_cost, Some(Decimal::from_str("0.50").unwrap()));
 }
 
@@ -70,8 +70,8 @@ fn cost_amounts_are_cents_converted_to_dollars() {
 fn beta_usage_keeps_requests_and_cost_units() {
     let records = records();
     let beta = &records[4];
-    assert_eq!(beta.model, "claude-opus-5-5");
-    assert_eq!(beta.service_tier, "batch");
+    assert_eq!(beta.model.as_ref(), "claude-opus-5-5");
+    assert_eq!(beta.service_tier.as_ref(), "batch");
     assert_eq!(beta.request_count, 12);
     assert_eq!(beta.uncached_input_tokens, 1000);
     assert_eq!(beta.cache_read_tokens, 200);
@@ -83,13 +83,13 @@ fn beta_usage_keeps_requests_and_cost_units() {
     assert_eq!(beta.feature_tag.as_deref(), Some("wrkspc_beta"));
 
     let missing = &records[5];
-    assert_eq!(missing.model, "unknown");
-    assert_eq!(missing.service_tier, "default");
+    assert_eq!(missing.model.as_ref(), "unknown");
+    assert_eq!(missing.service_tier.as_ref(), "default");
     assert_eq!(missing.request_count, 1);
 
     let beta_cost = &records[6];
-    assert_eq!(beta_cost.model, "claude-opus-5-5");
-    assert_eq!(beta_cost.service_tier, "batch");
+    assert_eq!(beta_cost.model.as_ref(), "claude-opus-5-5");
+    assert_eq!(beta_cost.service_tier.as_ref(), "batch");
     assert_eq!(beta_cost.request_count, 12);
     assert_eq!(
         beta_cost.provider_reported_cost,

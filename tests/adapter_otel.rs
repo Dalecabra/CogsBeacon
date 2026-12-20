@@ -48,8 +48,8 @@ fn inclusive_split_and_deprecated_aliases() {
     ]))
     .unwrap();
     assert_eq!((r.uncached_input_tokens, r.cache_read_tokens), (200, 800));
-    assert_eq!(r.provider, "openai");
-    assert_eq!(r.model, "gpt-4o");
+    assert_eq!(r.provider.as_ref(), "openai");
+    assert_eq!(r.model.as_ref(), "gpt-4o");
     assert_eq!(r.latency_ms, Some(1250));
     assert_eq!(r.status.as_str(), "ok");
 
@@ -63,7 +63,7 @@ fn inclusive_split_and_deprecated_aliases() {
         s("cogsbeacon.feature", "summarize"),
     ]))
     .unwrap();
-    assert_eq!(old.provider, "anthropic");
+    assert_eq!(old.provider.as_ref(), "anthropic");
     assert_eq!((old.uncached_input_tokens, old.cache_read_tokens), (150, 50));
     assert_eq!(old.cache_write_tokens, vec![("default".to_string(), 100)]);
     assert_eq!(old.output_tokens, 50);

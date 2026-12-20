@@ -7,8 +7,9 @@ use crate::model::{Record, Status};
 use crate::timeutil::{format_iso_micros, parse_iso};
 use rust_decimal::Decimal;
 use serde_json::{Map, Value, json};
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
+pub use std::sync::Arc;
 
 pub const PREFIX_CHARS: usize = 1024;
 pub const HEAD_CHARS: usize = 4096;
@@ -161,14 +162,18 @@ pub fn to_decimal(value: Option<&Value>, field: &str, src: &str, line: usize) ->
 }
 
 /// Trimmed string (max 200 chars). Strings and integers only; anything else, and empty, gives None.
-pub fn to_opt_str(value: Option<&Value>) -> Option<String> {
+pub fn to_opt_str(value: Option<&Value>) -> Option<Arc<str>> {
     let raw = match value {
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Number(n)) if n.is_i64() || n.is_u64() => n.to_string(),
+        Some(Value::String(s)) => s.as_str(),
+        Some(Value::Number(n)) if n.is_i64() || n.is_u64() => return to_opt_owned_str(n.to_string()),
         _ => return None,
     };
+    to_opt_owned_str(raw.to_string())
+}
+
+fn to_opt_owned_str(raw: String) -> Option<Arc<str>> {
     let s: String = raw.trim().chars().take(MAX_ID_LEN).collect();
-    if s.is_empty() { None } else { Some(s) }
+    if s.is_empty() { None } else { Some(Arc::from(s)) }
 }
 
 /// Generic status mapping. Adapters with richer semantics should map explicitly first.
@@ -256,35 +261,104 @@ pub fn cache_writes(value: Option<&Value>, src: &str, line: usize) -> Result<Vec
 }
 
 /// Calls `f(line, object)` for each record of a JSON array, one JSON document, or JSONL.
+///
+/// JSONL is streamed one line at a time so a large file is never held in memory alongside the
+/// parsed records. Arrays and multi-line single documents still take the whole-document path.
 pub fn each_json(path: &Path, src: &str, mut f: impl FnMut(usize, Value) -> Result<()>) -> Result<()> {
-    let text = std::fs::read_to_string(path).map_err(|e| Error::input(format!("{src}: {e}")))?;
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let stripped = text.trim_start();
-    if stripped.is_empty() {
-        return Ok(());
-    }
-    if stripped.starts_with('[') {
-        let items: Vec<Value> = serde_json::from_str(text)
-            .map_err(|e| Error::adapter(src, e.line().max(1), format!("invalid JSON: {e}")))?;
-        for (i, v) in items.into_iter().enumerate() {
-            f(i + 1, v)?;
+    let file = std::fs::File::open(path).map_err(|e| Error::input(format!("{src}: {e}")))?;
+    let mut reader = BufReader::new(file);
+    let mut line = String::new();
+    let mut line_no = 0usize;
+    let mut acc = String::new();
+    loop {
+        line.clear();
+        let n = reader
+            .read_line(&mut line)
+            .map_err(|e| Error::input(format!("{src}: {e}")))?;
+        if n == 0 {
+            return Ok(());
         }
-        return Ok(());
-    }
-    if stripped.starts_with('{') {
-        if let Ok(whole) = serde_json::from_str::<Value>(text) {
-            return f(1, whole);
+        line_no += 1;
+        if line_no == 1 {
+            if let Some(rest) = line.strip_prefix('\u{feff}') {
+                line = rest.to_string();
+            }
         }
+        if line.trim().is_empty() {
+            acc.push_str(&line);
+            continue;
+        }
+        let stripped = line.trim_start();
+        if stripped.starts_with('[') {
+            acc.push_str(&line);
+            reader
+                .read_to_string(&mut acc)
+                .map_err(|e| Error::input(format!("{src}: {e}")))?;
+            let items: Vec<Value> = serde_json::from_str(&acc)
+                .map_err(|e| Error::adapter(src, e.line().max(1), format!("invalid JSON: {e}")))?;
+            for (i, v) in items.into_iter().enumerate() {
+                f(i + 1, v)?;
+            }
+            return Ok(());
+        }
+        if stripped.starts_with('{') {
+            if let Ok(whole) = serde_json::from_str::<Value>(&line) {
+                // One object at EOF is the "single JSON document" path and keeps line 1; a
+                // JSONL stream keeps each record's real line number (blank lines included).
+                let no_more = reader
+                    .fill_buf()
+                    .map(|b| b.iter().all(|c| c.is_ascii_whitespace()))
+                    .unwrap_or(false);
+                f(if no_more { 1 } else { line_no }, whole)?;
+                return each_json_line_stream(&mut reader, line_no, src, &mut f);
+            }
+            acc.push_str(&line);
+            reader
+                .read_to_string(&mut acc)
+                .map_err(|e| Error::input(format!("{src}: {e}")))?;
+            if let Ok(whole) = serde_json::from_str::<Value>(&acc) {
+                return f(1, whole);
+            }
+            for (i, raw) in acc.lines().enumerate() {
+                if raw.trim().is_empty() {
+                    continue;
+                }
+                let v: Value = serde_json::from_str(raw)
+                    .map_err(|e| Error::adapter(src, i + 1, format!("invalid JSON line: {e}")))?;
+                f(i + 1, v)?;
+            }
+            return Ok(());
+        }
+        let v: Value =
+            serde_json::from_str(&line).map_err(|e| Error::adapter(src, line_no, format!("invalid JSON line: {e}")))?;
+        f(line_no, v)?;
+        return each_json_line_stream(&mut reader, line_no, src, &mut f);
     }
-    for (i, raw) in text.lines().enumerate() {
-        if raw.trim().is_empty() {
+}
+
+fn each_json_line_stream(
+    reader: &mut BufReader<std::fs::File>,
+    mut line_no: usize,
+    src: &str,
+    f: &mut impl FnMut(usize, Value) -> Result<()>,
+) -> Result<()> {
+    let mut line = String::new();
+    loop {
+        line.clear();
+        let n = reader
+            .read_line(&mut line)
+            .map_err(|e| Error::input(format!("{src}: {e}")))?;
+        if n == 0 {
+            return Ok(());
+        }
+        line_no += 1;
+        if line.trim().is_empty() {
             continue;
         }
         let v: Value =
-            serde_json::from_str(raw).map_err(|e| Error::adapter(src, i + 1, format!("invalid JSON line: {e}")))?;
-        f(i + 1, v)?;
+            serde_json::from_str(&line).map_err(|e| Error::adapter(src, line_no, format!("invalid JSON line: {e}")))?;
+        f(line_no, v)?;
     }
-    Ok(())
 }
 
 pub fn first_json_line(head: &str) -> Option<Value> {
@@ -300,28 +374,28 @@ pub fn record_to_value(r: &Record) -> Value {
     }
     json!({
         "ts": format_iso_micros(r.ts),
-        "provider": r.provider,
-        "model": r.model,
+        "provider": r.provider.as_ref(),
+        "model": r.model.as_ref(),
         "uncached_input_tokens": r.uncached_input_tokens,
         "cache_read_tokens": r.cache_read_tokens,
         "cache_write_tokens": Value::Object(writes),
         "output_tokens": r.output_tokens,
         "reasoning_tokens": r.reasoning_tokens,
-        "service_tier": r.service_tier,
+        "service_tier": r.service_tier.as_ref(),
         "status": r.status.as_str(),
         "request_count": r.request_count,
         "aggregate": r.aggregate,
-        "trace_id": r.trace_id,
-        "span_id": r.span_id,
+        "trace_id": r.trace_id.as_deref(),
+        "span_id": r.span_id.as_deref(),
         "attempt": r.attempt,
-        "idempotency_key": r.idempotency_key,
-        "input_hash": r.input_hash,
-        "prefix_hash": r.prefix_hash,
-        "error_type": r.error_type,
+        "idempotency_key": r.idempotency_key.as_deref(),
+        "input_hash": r.input_hash.as_deref(),
+        "prefix_hash": r.prefix_hash.as_deref(),
+        "error_type": r.error_type.as_deref(),
         "latency_ms": r.latency_ms,
-        "feature_tag": r.feature_tag,
-        "region": r.region,
+        "feature_tag": r.feature_tag.as_deref(),
+        "region": r.region.as_deref(),
         "provider_reported_cost": r.provider_reported_cost.map(|d| d.to_string()),
-        "source": r.source,
+        "source": r.source.as_ref(),
     })
 }

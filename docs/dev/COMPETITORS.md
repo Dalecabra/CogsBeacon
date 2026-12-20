@@ -1,13 +1,13 @@
 # Competitor check (H0)
 
 Checked 2026-12-17 (UTC) for the 12 repositories named in `.harness/tasks/H0.md`.
-Method: `gh api repos/OWNER/REPO --jq '{stars:.stargazers_count,license:.license.spdx_id,pushed:.pushed_at,archived:.archived}'` per repository, then one README read per repository with `gh api repos/OWNER/REPO/readme -H 'Accept: application/vnd.github.raw' | head -c 6000`. Every Yes/Partial has its quote and URL in [docs/sources/H0.md](docs/sources/H0.md). All `archived` values were `false`.
+Method: `gh api repos/OWNER/REPO --jq '{stars:.stargazers_count,license:.license.spdx_id,pushed:.pushed_at,archived:.archived}'` per repository, then one README read per repository with `gh api repos/OWNER/REPO/readme -H 'Accept: application/vnd.github.raw' | head -c 6000`. Every Yes/Partial has its quote and URL in [docs/sources/H0.md](../sources/H0.md). All `archived` values were `false`.
 
 ## Overlaps
 
-- **Cost per successful outcome**: no tool in this set ships it. `promptfoo/promptfoo-action` reports pass/fail counts and `braintrustdata/eval-action` reports scores and regressions; neither joins them to cost in the README excerpt read.
-- **Measured retry waste**: no tool in this set ships a measured retry-waste ledger. `noah-thing/receipt` prints a retry count (`2 retries` in its example) and its `receipt advice` targets `retries that re-send everything for no new output`, with `the dollar saving where it can be computed`. That is advice, not a measured ledger.
-- **Gross-margin points**: no tool in this set ships a revenue-linked margin output.
+- **Cost per successful outcome**: not found in the READMEs checked on 2026-12-17 (first 6,000 bytes of each). `promptfoo/promptfoo-action` reports pass/fail counts and `braintrustdata/eval-action` reports scores and regressions; neither joins them to cost in the README excerpt read.
+- **Measured retry waste**: a measured retry-waste ledger was not found in the READMEs checked on 2026-12-17 (first 6,000 bytes of each). `noah-thing/receipt` prints a retry count (`2 retries` in its example) and its `receipt advice` targets `retries that re-send everything for no new output`, with `the dollar saving where it can be computed`. That is advice, not a measured ledger.
+- **Gross-margin points**: a revenue-linked margin output was not found in the READMEs checked on 2026-12-17 (first 6,000 bytes of each).
 - **Cache-savings overlap**: `noah-thing/receipt` ranks advice `with the dollar saving where it can be computed` and shows a cache saving (`up to ~$12.15 if it cached` in its guide).
 
 ## Legend
@@ -15,14 +15,14 @@ Method: `gh api repos/OWNER/REPO --jq '{stars:.stargazers_count,license:.license
 - **Yes** = the README (or the linked doc named in docs/sources/H0.md) states that the tool does this.
 - **Partial** = the limited form described in the column line below.
 - **No** = not stated in the 6,000-byte README excerpt read.
-- **Data source**: static code / CI traffic / production logs / billing. No tool in the set states billing data; no README mentions a billing API.
+- **Data source**: static code / CI traffic / production logs / billing. Billing data and a billing API were not found in the READMEs checked on 2026-12-17 (first 6,000 bytes of each).
 - **Retry or failure waste from production logs**: measured wasted spend from retries or failed calls in request-level logs. Partial = retry counts or advice without a measured ledger.
 - **Cost per successful outcome**: pass/fail case counts joined to cost, or cost divided by passing cases.
 - **Cache-savings opportunity**: a stated dollar or percent saving from cache use. Partial = cache token/rate display without a saving.
 - **Gross-margin or finance output**: revenue-linked margin output. Partial = monthly cost projection, budget, or goal only.
 - **Offline with no keys**: analysis needs no provider key and no network. Partial = an offline path with a key-based mode, or local computation with a GitHub auth requirement for posting.
 - **Verify/reproducible reports**: emits a report hash or a verification mechanism.
-- **Fork-safe comment pattern**: README documents a PR-comment workflow that works for fork-origin PRs without a write token on contributor-controlled code. No README contains the word "fork". A `pull_request` workflow that requests `pull-requests: write` does not meet this: GitHub makes the fork token read-only. A `pull_request_target` mention counts as Partial when the README also warns about checkout credentials.
+- **Fork-safe comment pattern**: README documents a PR-comment workflow that works for fork-origin PRs without a write token on contributor-controlled code. The word "fork" was not found in the READMEs checked on 2026-12-17 (first 6,000 bytes of each). A `pull_request` workflow that requests `pull-requests: write` does not meet this: GitHub makes the fork token read-only. A `pull_request_target` mention counts as Partial when the README also warns about checkout credentials.
 
 ## Matrix
 
@@ -60,6 +60,6 @@ Method: `gh api repos/OWNER/REPO --jq '{stars:.stargazers_count,license:.license
 
 - `mizcausevic-dev/llm-cost-rollup-action`: `gh api repos/mizcausevic-dev/llm-cost-rollup-action` returned HTTP 404; `gh search repos llm-cost-rollup-action` returned no results; a full account repo listing (`users/mizcausevic-dev/repos`, 833 repos) has no name match. A third-party index page (awesome.ecosyste.ms) describes a repository of that name; it is recorded as UNCONFIRMED in docs/sources/H0.md and is not used for the matrix.
 - `CipherDriftX/plarix-scan`: GitHub API `license` is `null`; the README excerpt has no license section. Recorded as `none detected`.
-- `promptfoo/promptfoo-action`: the only README in the set that lists `pull_request_target` (as a supported event) and warns about checkout configuration and credentials. No README documents a fork-safe comment workflow.
+- `promptfoo/promptfoo-action`: among the READMEs checked on 2026-12-17 (first 6,000 bytes of each), the only one that lists `pull_request_target` (as a supported event) and warns about checkout configuration and credentials; a fork-safe comment workflow was not found in those READMEs.
 - `CHERCED-DEV/costo-llm`: README is in Spanish; the quotes in docs/sources/H0.md are verbatim Spanish.
 - `noah-thing/receipt`: the cache-saving sentence and the retry-waste sentence are in the linked `docs/GUIDE.md`; the README itself says `suggest where tokens were wasted`.

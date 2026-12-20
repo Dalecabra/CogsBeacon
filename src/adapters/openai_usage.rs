@@ -17,7 +17,7 @@ fn present(v: Option<&Value>) -> bool {
     matches!(v, Some(x) if !x.is_null())
 }
 
-fn nonempty(v: Option<&Value>) -> Option<String> {
+fn nonempty(v: Option<&Value>) -> Option<Arc<str>> {
     to_opt_str(v).filter(|s| !s.is_empty())
 }
 
@@ -77,23 +77,23 @@ fn usage_record(res: &Map<String, Value>, ts: i64, src: &str, line: usize) -> Re
     let writes = cache_writes_of(res, src, line)?;
     let write_total: u64 = writes.iter().map(|(_, n)| *n).sum();
     let uncached = uncached_from_inclusive(input, cached, write_total, src, line)?;
-    let model = nonempty(res.get("model")).unwrap_or_else(|| "unknown".to_string());
+    let model = nonempty(res.get("model")).unwrap_or_else(|| Arc::from("unknown"));
     let mut r = Record::new(ts, model);
-    r.provider = "openai".to_string();
+    r.provider = Arc::from("openai");
     r.uncached_input_tokens = uncached;
     r.cache_read_tokens = cached;
     r.cache_write_tokens = writes;
     r.output_tokens = req_int(res.get("output_tokens"), "output_tokens", src, line)?;
     r.request_count = req_int(res.get("num_model_requests"), "num_model_requests", src, line)?;
     r.service_tier = if res.get("batch") == Some(&Value::Bool(true)) {
-        "batch".to_string()
+        Arc::from("batch")
     } else {
-        nonempty(res.get("service_tier")).unwrap_or_else(|| "default".to_string())
+        nonempty(res.get("service_tier")).unwrap_or_else(|| Arc::from("default"))
     };
     r.status = Status::Unknown;
     r.aggregate = true;
     r.feature_tag = nonempty(res.get("project_id"));
-    r.source = "openai_usage".to_string();
+    r.source = Arc::from("openai_usage");
     r.line = line;
     Ok(r)
 }
@@ -106,15 +106,15 @@ fn cost_record(res: &Map<String, Value>, ts: i64, src: &str, line: usize) -> Res
     check_currency(amount.get("currency"), src, line)?;
     let value = to_decimal(amount.get("value"), "amount.value", src, line)?
         .ok_or_else(|| Error::adapter(src, line, "missing 'amount.value'"))?;
-    let model = nonempty(res.get("line_item")).unwrap_or_else(|| "unknown".to_string());
+    let model = nonempty(res.get("line_item")).unwrap_or_else(|| Arc::from("unknown"));
     let mut r = Record::new(ts, model);
-    r.provider = "openai".to_string();
+    r.provider = Arc::from("openai");
     r.request_count = 1;
     r.status = Status::Unknown;
     r.aggregate = true;
     r.provider_reported_cost = Some(value);
     r.feature_tag = nonempty(res.get("project_id"));
-    r.source = "openai_usage".to_string();
+    r.source = Arc::from("openai_usage");
     r.line = line;
     Ok(r)
 }

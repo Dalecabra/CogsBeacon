@@ -1,0 +1,32 @@
+{
+  "evalId": "eval-demo-001",
+  "results": {
+    "version": 3,
+    "results": [
+      {
+        "testIdx": 0,
+        "promptIdx": 0,
+        "success": true,
+        "score": 1.0,
+        "cost": 0.00024,
+        "traceId": "pf-trace-001"
+      },
+      {
+        "testIdx": 1,
+        "promptIdx": 0,
+        "success": true,
+        "score": 1.0,
+        "cost": 0.00021,
+        "traceId": "pf-trace-002"
+      },
+      {
+        "testIdx": 2,
+        "promptIdx": 0,
+        "success": false,
+        "score": 0.0,
+        "cost": 0.00027,
+        "traceId": "pf-trace-003"
+      }
+    ]
+  }
+}

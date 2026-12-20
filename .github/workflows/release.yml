@@ -8,7 +8,31 @@ on:
 permissions: {}
 
 jobs:
+  guard:
+    name: Check tag matches Cargo.toml version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Require tag == v + Cargo.toml version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          expected="v${version}"
+          if [ -z "$version" ] || [ "${GITHUB_REF_NAME:-}" != "$expected" ]; then
+            echo "tag '${GITHUB_REF_NAME:-}' must equal '${expected}' (v + Cargo.toml version)" >&2
+            exit 1
+          fi
+          echo "tag ${GITHUB_REF_NAME} matches Cargo.toml version ${version}"
+
   build:
+    needs: guard
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     permissions:
@@ -71,6 +95,24 @@ jobs:
             shasum -a 256 "${name}.tar.gz" > "${name}.tar.gz.sha256"
           fi
 
+      - name: Smoke test the archive on this OS
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          stage="smoke/${TARGET}"
+          rm -rf "$stage"
+          mkdir -p "$stage"
+          tar -xzf "dist/cogsbeacon-${TARGET}.tar.gz" -C "$stage"
+          bin="$stage/cogsbeacon"
+          if [ -f "${bin}.exe" ]; then
+            bin="${bin}.exe"
+          fi
+          chmod +x "$bin" 2>/dev/null || true
+          "$bin" --version
+          "$bin" report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl --out "$stage/report"
+
       - name: Attest the release archive
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -107,7 +149,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" dist/* --verify-tag --title "$TAG" --generate-notes
+          gh release create "$TAG" dist/* --verify-tag --draft --title "$TAG" --generate-notes
 
   publish-crate:
     needs: release

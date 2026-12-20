@@ -30,7 +30,7 @@ fn row_case(row: &Map<String, Value>, src: &str, line: usize) -> Result<EvalCase
     Ok(EvalCase {
         case_id: format!("test{test_idx}:prompt{prompt_idx}"),
         passed: to_bool(success, "success", src, line)?,
-        trace_id: to_opt_str(row.get("traceId")),
+        trace_id: to_opt_str(row.get("traceId")).map(|s| s.to_string()),
         cost: to_decimal(row.get("cost"), "cost", src, line)?,
         source: "promptfoo".to_string(),
     })

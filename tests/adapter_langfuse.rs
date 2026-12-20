@@ -41,7 +41,7 @@ fn non_generation_observations_are_skipped() {
     ]);
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].span_id.as_deref(), Some("g"));
-    assert_eq!(got[0].source, "langfuse");
+    assert_eq!(got[0].source.as_ref(), "langfuse");
 }
 
 #[test]

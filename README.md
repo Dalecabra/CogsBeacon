@@ -5,6 +5,15 @@ usage logs you already have, joins them with your eval results, and comments thr
 successful outcome, projected monthly AI COGS change, and gross-margin impact. Every number is labeled Measured,
 Estimated or Not available.
 
+## Status and known limits
+
+CogsBeacon is alpha software at v0.1.0. These limits are part of the evidence contract, not footnotes:
+
+- **Request-level logs are required for the waste ledger.** Billing and usage APIs are aggregate: they count toward cost totals and billing reconciliation only; retry and failed-call waste from them is NOT_AVAILABLE.
+- **Bedrock invocation logs have no documented error or status field** ([docs/sources/H2a.md](docs/sources/H2a.md), S-H2a-20): Bedrock records stay `status = unknown`, so status-based waste from them is NOT_AVAILABLE.
+- **Pricing snapshot limits (F1):** the bundled snapshot is `genai-prices-555477bbe2a5`, fetched 2026-12-16, with 2,292 models. `start_date` conditionals are resolved at that fetched date (240 models had an active dated entry: 237 imported at the dated price, one omitted for multiple price tiers, two were already skipped). `start_date` entries after the fetched date are ignored, and DeepSeek time-of-day (off-peak) windows are not modeled: the unconditional off-peak base is used and peak rates are not imported. Reports whose newest usage is more than 45 days after the fetched date print `prices were fetched N days before the newest usage`. Details: [docs/sources/F1.md](docs/sources/F1.md), [docs/dev/PRICING_SKIPPED.md](docs/dev/PRICING_SKIPPED.md).
+- **OpenTelemetry GenAI conventions are Development-stage** and may rename attributes; the `otel` adapter keeps an alias table.
+
 <details open>
 <summary>Sample comment: the head report for the bundled demo (<code>docs/sample-comment.md</code>)</summary>
 
@@ -64,7 +73,7 @@ Measured waste: $0.0260 (2.1% of cost).
 
 </details>
 
-<sub>cogsbeacon 0.1.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report ca2a02935095 · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
+<sub>cogsbeacon 0.1.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report 7e84d5a69e7c · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
 
 </details>
 
@@ -95,6 +104,36 @@ cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/e
 The second command exits 1 because the `max_delta_monthly_usd` gate fails (`+$600.00/mo` against a `$500` limit); the
 report is still written. The head report is the [sample comment](docs/sample-comment.md) above.
 `cargo run --quiet --example make_demo` regenerates the demo inputs from constants.
+
+### Prebuilt binaries & release rehearsal
+
+Once a release tag (`vX.Y.Z`) is published, [scripts/install.sh](scripts/install.sh) installs the matching 5-target
+release archive with SHA-256 verification (and optional `gh attestation verify`):
+
+```bash
+bash scripts/install.sh --dry-run --version 0.1.0
+```
+
+To rehearse the full release build, packaging, checksums, and binary smoke tests offline before tagging, run
+`bash scripts/rehearse_release.sh` (see [docs/RELEASING.md](docs/RELEASING.md)).
+
+### CLI tools (`doctor`, `what-if`, `focus`, `share`)
+
+- **Preflight check (`doctor`)**: validates config, pricing snapshot freshness, and adapter/reader auto-detection before CI runs:
+  `cogsbeacon doctor --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl --config examples/demo/cogsbeacon.toml`
+- **Model-swap repricing (`what-if`)**: replays usage logs under one or more `--map <from>=<to>` model substitutions against the bundled snapshot:
+  `cogsbeacon what-if --usage examples/demo/usage-head.jsonl --map anthropic/claude-opus-5-5=anthropic/claude-opus-4-8`
+- **FinOps FOCUS v1.2 export (`focus`)**: exports priced usage rows as a 16-column FOCUS v1.2 CSV ([docs/sources/Y3.md](docs/sources/Y3.md)):
+  `cogsbeacon focus --usage examples/demo/usage-head.jsonl --out focus.csv`
+- **Shareable summary (`share`)**: renders a compact, zero-text Markdown or JSON summary from an existing `report.json`:
+  `cogsbeacon share examples/demo/head/report.json --format markdown`
+
+### Recipes & workflows
+
+- **Zero-text SDK loggers**: drop-in Python and Node.js wrappers that emit `jsonl` usage records without ever recording prompt or response text ([examples/sdk/README.md](examples/sdk/README.md)).
+- **Promptfoo evals**: end-to-end Promptfoo recipe and fork-safe workflow ([examples/promptfoo/README.md](examples/promptfoo/README.md), [examples/workflows/cogsbeacon-promptfoo.yml](examples/workflows/cogsbeacon-promptfoo.yml)).
+- **Fork-safe auto-baseline**: publish and consume a default-branch baseline artifact without `pull_request_target` ([docs/AUTO_BASELINE.md](docs/AUTO_BASELINE.md), [examples/workflows/cogsbeacon-baseline.yml](examples/workflows/cogsbeacon-baseline.yml), [examples/workflows/cogsbeacon-auto-baseline.yml](examples/workflows/cogsbeacon-auto-baseline.yml)).
+- **Fork-PR E2E testing**: consolidated E2E runbook using the owner's fork ([docs/E2E_TESTING.md](docs/E2E_TESTING.md)).
 
 ### GitHub Action
 
@@ -310,7 +349,7 @@ Eval readers: `jsonl` (`{case_id, pass, trace_id?, cost?}`) and `promptfoo` (pro
 Give inputs as `[ADAPTER=]FILE` / `[READER=]FILE`; the adapter or reader is detected from the first 4,096 characters
 when the prefix is omitted. See [docs/SPEC.md](docs/SPEC.md) section 3 and 4.
 
-The bundled snapshot is `data/pricing.json` (`genai-prices-555477bbe2a5`, 2,293 models, fetched 2026-12-16) from
+The bundled snapshot is `data/pricing.json` (`genai-prices-555477bbe2a5`, 2,292 models, fetched 2026-12-16) from
 [pydantic/genai-prices at commit 555477b](https://github.com/pydantic/genai-prices/blob/555477bbe2a59fae337d742407d5971dcbca8df7/prices/new_data/v3/data.json)
 (MIT). Provenance is in [pricing.lock](pricing.lock) and [docs/sources/H3.md](docs/sources/H3.md); the importer is
 [examples/import_genai_prices.rs](examples/import_genai_prices.rs).
@@ -328,7 +367,7 @@ The bundled snapshot is `data/pricing.json` (`genai-prices-555477bbe2a5`, 2,293 
 - Retries and failed calls from billing or usage APIs: those reports are totals with no request ids or status. Use request-level logs.
 - OpenTelemetry GenAI conventions are still in "Development" status and may rename attributes; the `otel` adapter keeps an alias table.
 - Amazon Bedrock failed calls: the documented invocation-log schema has no error/status field and does not say failed invocations are logged (UNCONFIRMED). Bedrock records keep status `unknown`, so status-based waste is not available from them; see [docs/sources/H2a.md](docs/sources/H2a.md).
-- Pricing snapshot: 238 of the 2,293 imported models have a later `start_date` price already active at the snapshot date that the import ignores, so their unconditional rates can be stale. The list is in [PRICING_SKIPPED.md](PRICING_SKIPPED.md), the source in [docs/sources/H3.md](docs/sources/H3.md).
+- Pricing snapshot: `start_date` conditionals are resolved at the snapshot fetched date (240 models had an active dated override; 237 imported at the dated price, one omitted for multiple price tiers, two were already skipped). Time-of-day conditions (DeepSeek off-peak windows) are not date-resolved, so those models use the unconditional off-peak base and peak rates are not imported. Sources: [docs/sources/F1.md](docs/sources/F1.md).
 - Latency cost, GPU/self-hosted inference, embeddings and image/audio pricing beyond token rates ([docs/SPEC.md](docs/SPEC.md) section 14).
 
 ## Verify a report
@@ -349,11 +388,12 @@ See [SECURITY.md](SECURITY.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
 
 ## How it compares
 
-Checked 2026-12-17 against the 12 repositories in [COMPETITORS.md](COMPETITORS.md); the full matrix, definitions and
-quotes are there and in [docs/sources/H0.md](docs/sources/H0.md). No tool in that set ships cost per successful
-outcome or gross-margin points. `noah-thing/receipt` is the closest overlap: its example prints a retry count and its
-`receipt advice` targets retries that re-send everything and context re-sent without caching, with a dollar saving
-where it can be computed. That is advice, not a measured waste ledger, and it has no cost per successful outcome.
+Checked 2026-12-17 against the 12 repositories in [docs/dev/COMPETITORS.md](docs/dev/COMPETITORS.md); the full matrix, definitions and
+quotes are there and in [docs/sources/H0.md](docs/sources/H0.md). Cost per successful outcome and gross-margin points were not
+found in the READMEs checked on 2026-12-17 (the first 6,000 bytes of each README). `noah-thing/receipt` is the closest
+overlap: its example prints a retry count and its `receipt advice` targets retries that re-send everything and context
+re-sent without caching, with a dollar saving where it can be computed. That is advice, not a measured waste ledger,
+and cost per successful outcome was not found in the READMEs checked on 2026-12-17.
 
 | Tool (2026-12-17) | Cost per successful outcome | Retry/failure waste | Cache-savings opportunity | Gross-margin or finance output | Offline, no keys | Verify/reproducible reports |
 |---|---|---|---|---|---|---|
@@ -371,11 +411,12 @@ where it can be computed. That is advice, not a measured waste ledger, and it ha
 | [braintrustdata/eval-action](https://github.com/braintrustdata/eval-action) | No | No | No | No | No | No |
 | `mizcausevic-dev/llm-cost-rollup-action` | — | — | — | — | — | — |
 
-`Partial` is the limited form defined in [COMPETITORS.md](COMPETITORS.md); every Yes or Partial cell has a README
-quote and URL in [docs/sources/H0.md](docs/sources/H0.md). `CHERCED-DEV/costo-llm` is the only tool in the set with a
-report hash. `promptfoo/promptfoo-action` is the only README that mentions `pull_request_target`, with a
-checkout-credential caution; no competitor README documents a fork-safe comment workflow. The
-`mizcausevic-dev/llm-cost-rollup-action` repository returned HTTP 404 on 2026-12-17 and was not assessed.
+`Partial` is the limited form defined in [docs/dev/COMPETITORS.md](docs/dev/COMPETITORS.md); every Yes or Partial cell has a README
+quote and URL in [docs/sources/H0.md](docs/sources/H0.md). Among the READMEs checked on 2026-12-17 (the first 6,000
+bytes of each), `CHERCED-DEV/costo-llm` is the only tool with a report hash and `promptfoo/promptfoo-action` is the only
+one that mentions `pull_request_target`, with a checkout-credential caution; a fork-safe comment workflow was not found
+in those READMEs. The `mizcausevic-dev/llm-cost-rollup-action` repository returned HTTP 404 on 2026-12-17 and was not
+assessed.
 
 ## Configuration
 
