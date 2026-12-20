@@ -73,7 +73,7 @@ Measured waste: $0.0260 (2.1% of cost).
 
 </details>
 
-<sub>cogsbeacon 0.1.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report ca2a02935095 · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
+<sub>cogsbeacon 0.1.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report 7e84d5a69e7c · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
 
 </details>
 
@@ -104,6 +104,36 @@ cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/e
 The second command exits 1 because the `max_delta_monthly_usd` gate fails (`+$600.00/mo` against a `$500` limit); the
 report is still written. The head report is the [sample comment](docs/sample-comment.md) above.
 `cargo run --quiet --example make_demo` regenerates the demo inputs from constants.
+
+### Prebuilt binaries & release rehearsal
+
+Once a release tag (`vX.Y.Z`) is published, [scripts/install.sh](scripts/install.sh) installs the matching 5-target
+release archive with SHA-256 verification (and optional `gh attestation verify`):
+
+```bash
+bash scripts/install.sh --dry-run --version 0.1.0
+```
+
+To rehearse the full release build, packaging, checksums, and binary smoke tests offline before tagging, run
+`bash scripts/rehearse_release.sh` (see [docs/RELEASING.md](docs/RELEASING.md)).
+
+### CLI tools (`doctor`, `what-if`, `focus`, `share`)
+
+- **Preflight check (`doctor`)**: validates config, pricing snapshot freshness, and adapter/reader auto-detection before CI runs:
+  `cogsbeacon doctor --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl --config examples/demo/cogsbeacon.toml`
+- **Model-swap repricing (`what-if`)**: replays usage logs under one or more `--map <from>=<to>` model substitutions against the bundled snapshot:
+  `cogsbeacon what-if --usage examples/demo/usage-head.jsonl --map anthropic/claude-opus-5-5=anthropic/claude-opus-4-8`
+- **FinOps FOCUS v1.2 export (`focus`)**: exports priced usage rows as a 16-column FOCUS v1.2 CSV ([docs/sources/Y3.md](docs/sources/Y3.md)):
+  `cogsbeacon focus --usage examples/demo/usage-head.jsonl --out focus.csv`
+- **Shareable summary (`share`)**: renders a compact, zero-text Markdown or JSON summary from an existing `report.json`:
+  `cogsbeacon share examples/demo/head/report.json --format markdown`
+
+### Recipes & workflows
+
+- **Zero-text SDK loggers**: drop-in Python and Node.js wrappers that emit `jsonl` usage records without ever recording prompt or response text ([examples/sdk/README.md](examples/sdk/README.md)).
+- **Promptfoo evals**: end-to-end Promptfoo recipe and fork-safe workflow ([examples/promptfoo/README.md](examples/promptfoo/README.md), [examples/workflows/cogsbeacon-promptfoo.yml](examples/workflows/cogsbeacon-promptfoo.yml)).
+- **Fork-safe auto-baseline**: publish and consume a default-branch baseline artifact without `pull_request_target` ([docs/AUTO_BASELINE.md](docs/AUTO_BASELINE.md), [examples/workflows/cogsbeacon-baseline.yml](examples/workflows/cogsbeacon-baseline.yml), [examples/workflows/cogsbeacon-auto-baseline.yml](examples/workflows/cogsbeacon-auto-baseline.yml)).
+- **Fork-PR E2E testing**: consolidated E2E runbook using the owner's fork ([docs/E2E_TESTING.md](docs/E2E_TESTING.md)).
 
 ### GitHub Action
 
