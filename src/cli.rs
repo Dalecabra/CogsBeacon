@@ -402,9 +402,7 @@ fn do_focus(a: &FocusArgs, out: &mut String) -> Result<i32> {
         None | Some("-") => out.push_str(&exp.csv),
         Some(path) => {
             let p = PathBuf::from(path);
-            if let Some(parent) = p.parent()
-                && !parent.as_os_str().is_empty()
-            {
+            if let Some(parent) = p.parent().filter(|parent| !parent.as_os_str().is_empty()) {
                 std::fs::create_dir_all(parent)?;
             }
             std::fs::write(&p, &exp.csv)?;
@@ -432,9 +430,7 @@ fn do_share(a: &ShareArgs, out: &mut String) -> Result<i32> {
         None | Some("-") => out.push_str(&rendered),
         Some(path) => {
             let p = PathBuf::from(path);
-            if let Some(parent) = p.parent()
-                && !parent.as_os_str().is_empty()
-            {
+            if let Some(parent) = p.parent().filter(|parent| !parent.as_os_str().is_empty()) {
                 std::fs::create_dir_all(parent)?;
             }
             std::fs::write(&p, &rendered)?;

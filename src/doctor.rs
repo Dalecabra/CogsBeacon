@@ -255,9 +255,7 @@ pub fn run_doctor(
                         detail: "all usage records priced by snapshot".to_string(),
                     });
                 }
-                if let Some(days) = price_staleness_days(&refs, book)
-                    && days > 45
-                {
+                if let Some(days) = price_staleness_days(&refs, book).filter(|days| *days > 45) {
                     checks.push(CheckItem {
                         id: "pricing_fresh",
                         status: CheckStatus::Warn,

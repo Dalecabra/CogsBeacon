@@ -91,9 +91,7 @@ fn render_markdown(s: &Value) -> String {
         pct(&s["measured_waste_pct"], false)
     );
 
-    if let Some(items) = s["top_waste"].as_array()
-        && !items.is_empty()
-    {
+    if let Some(items) = s["top_waste"].as_array().filter(|items| !items.is_empty()) {
         let _ = writeln!(out);
         let _ = writeln!(out, "**Top waste items:**");
         for it in items {
@@ -108,9 +106,7 @@ fn render_markdown(s: &Value) -> String {
         }
     }
 
-    if let Some(models) = s["top_models"].as_array()
-        && !models.is_empty()
-    {
+    if let Some(models) = s["top_models"].as_array().filter(|models| !models.is_empty()) {
         let _ = writeln!(out);
         let _ = writeln!(out, "**Top models:**");
         for m in models {
