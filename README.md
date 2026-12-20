@@ -355,7 +355,7 @@ OIDC.
   `cogsbeacon share examples/demo/head/report.json --format markdown`
 - **Compare two reports (`compare`):** prints the metric deltas between a base and head `report.json`:
   `cogsbeacon compare examples/demo/base/report.json examples/demo/head/report.json`
-- **Inspect pricing (`pricing`):** shows the bundled snapshot provenance and model count (`cogsbeacon pricing`).
+- **Inspect pricing (`pricing`):** shows the bundled snapshot provenance (`cogsbeacon pricing info`) or a model's rates (`cogsbeacon pricing show <model>`).
 - **List adapters (`adapters`):** prints the registered usage adapters and eval readers (`cogsbeacon adapters`).
 
 ### Supported adapters and pricing snapshot
