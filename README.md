@@ -1,5 +1,7 @@
 # CogsBeacon
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Dalecabra/CogsBeacon/badge)](https://scorecard.dev/viewer/?uri=github.com/Dalecabra/CogsBeacon)
+
 **Cost per correct answer, on every pull request.**
 
 CogsBeacon is an offline Rust CLI and GitHub Action that reads the LLM usage logs you already have, joins them with your
