@@ -2,6 +2,7 @@
 
 ## Unreleased (v0.2.0-dev)
 
+- Static offline HTML report (`SPEC-CHANGE S7`): added `src/html.rs`; `cogsbeacon report` now writes a deterministic, zero-JavaScript, zero-network `report.html` (verdict badge, three headline stat blocks, ranked waste ledger with inline-SVG bars, native `<details>` breakdowns, HTML-escaped with dedicated `esc_html()`). `report.md` footer adds one line pointing to `report.html` in the output directory / CI artifact; golden `tests/golden/basic/report.html` added and `tests/golden/basic/report.md` footer updated.
 - Reasoning-token cost share (`SPEC-CHANGE S4`): added `summary.reasoning_cost_share_pct` (`ESTIMATED`, reasoning tokens attributed at each model's effective output rate with no separate rate; `NOT_AVAILABLE` when total cost is zero), surfaced in `report.md`'s `<details>` block (never the headline). Golden fixture `tests/golden/basic/report.{json,md}` updated: `reasoning_cost_share_pct` added (`before`: absent; `after`: `0.000000` / `0.0%` `ESTIMATED` on `usage_basic.jsonl`, `report_sha256` `7f3c316f1a1f` → `2f9df9274b68`; all other metrics unchanged).
 
 ## 0.1.0 (unreleased)

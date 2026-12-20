@@ -61,3 +61,4 @@ Measured waste: $0.0165 (15.8% of cost).
 </details>
 
 <sub>cogsbeacon 0.1.0 · prices test-fixture-0001 (2026-01-01) · report 2f9df9274b68 · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
+<sub>a styled report.html is also written to this run's output directory / CI artifact</sub>

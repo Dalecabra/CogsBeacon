@@ -415,6 +415,7 @@ fn footer(rep: &Value) -> Vec<String> {
             esc(&text_of(get(p, "snapshot_id")), 80),
             esc(&text_of(get(p, "fetched")), 80)
         ),
+        "<sub>a styled report.html is also written to this run's output directory / CI artifact</sub>".to_string(),
     ]
 }
 

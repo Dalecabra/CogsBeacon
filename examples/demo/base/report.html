@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CogsBeacon Report · WARN</title>
+<style>:root{color-scheme:light;}body{margin:0;padding:24px;background:#f8fafc;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;}.wrap{max-width:960px;margin:0 auto;}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px;}header h1{margin:0;font-size:22px;font-weight:700;}.badge{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;font-size:13px;letter-spacing:.04em;border:1px solid;}.badge-pass{background:#dcfce7;color:#166534;border-color:#22c55e;}.badge-warn{background:#fef3c7;color:#92400e;border-color:#f59e0b;}.badge-fail{background:#fee2e2;color:#991b1b;border-color:#ef4444;}.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-bottom:20px;}.stat-card,.panel{background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:16px 18px;}.panel{margin-bottom:18px;}.stat-title{font-size:13px;color:#475569;margin-bottom:6px;}.stat-value{font-size:28px;font-weight:700;letter-spacing:-.02em;margin-bottom:6px;}.stat-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;}.stat-sub,.stat-note,.muted{color:#475569;font-size:13px;}.stat-note{margin-top:6px;}.ev-pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;}.ev-measured{background:#dbeafe;color:#1e40af;}.ev-estimated{background:#f3e8ff;color:#6b21a8;}.ev-na{background:#f1f5f9;color:#475569;}h2{margin:0 0 6px;font-size:18px;}h3{margin:16px 0 8px;font-size:15px;}.waste-list{list-style:none;padding:0;margin:12px 0;display:flex;flex-direction:column;gap:12px;}.waste-item{border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;background:#f8fafc;}.waste-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;}.waste-head{display:flex;align-items:center;gap:8px;min-width:220px;flex:1;}.waste-bar{display:flex;align-items:center;}.waste-nums{display:flex;gap:12px;font-size:13px;color:#334155;font-variant-numeric:tabular-nums;}.waste-fix{margin-top:6px;font-size:13px;color:#334155;}.measured-summary{margin:12px 0 0;font-size:14px;}details summary{cursor:pointer;font-weight:600;font-size:16px;}table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:14px;}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #e2e8f0;}th{background:#f8fafc;font-weight:600;color:#334155;}td.num{font-variant-numeric:tabular-nums;}footer{margin-top:16px;font-size:12px;color:#475569;}code{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;background:#f1f5f9;padding:1px 4px;border-radius:4px;}</style>
+</head>
+<body>
+<main class="wrap">
+<header><h1>CogsBeacon</h1><span class="badge badge-warn">WARN</span></header>
+<section class="stats-grid" aria-label="Headline metrics">
+<div class="stat-card"><div class="stat-title">Cost per successful outcome</div><div class="stat-value">$0.0510</div><div class="stat-meta"><span class="ev-pill ev-measured">Measured</span></div></div>
+<div class="stat-card"><div class="stat-title">Projected monthly AI COGS</div><div class="stat-value">—</div><div class="stat-meta"><span class="ev-pill ev-na">Not available</span></div><div class="stat-note">Pass --baseline &lt;base report.json&gt; to compare with the base branch.</div></div>
+<div class="stat-card"><div class="stat-title">Gross-margin impact</div><div class="stat-value">—</div><div class="stat-meta"><span class="ev-pill ev-na">Not available</span></div><div class="stat-note">Needs --baseline and finance.monthly_revenue_usd.</div></div>
+</section>
+<section class="panel">
+<h2>Waste ledger</h2>
+<p class="muted">Measured waste and estimated opportunities are never added together.</p>
+<ol class="waste-list">
+<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Repeated prompt prefixes with no cache hits</strong><span class="ev-pill ev-estimated">Estimated</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" fill="#e2e8f0"/><rect x="0" y="0" width="200" height="12" rx="3" fill="#2563eb"/></svg></div><div class="waste-nums"><span><strong>$0.0735–$0.1434</strong> in window</span><span>$0.3149–$0.6144 / mo</span><span>28 call(s)</span></div></div><div class="waste-fix">Put the stable system prompt and tools first and enable prompt caching for this model.</div></li>
+<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Outputs far above the norm for their feature</strong><span class="ev-pill ev-estimated">Estimated</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" fill="#e2e8f0"/><rect x="0" y="0" width="34" height="12" rx="3" fill="#2563eb"/></svg></div><div class="waste-nums"><span><strong>$0.0244</strong> in window</span><span>$0.1046 / mo</span><span>1 call(s)</span></div></div><div class="waste-fix">Set max_tokens per feature and ask for structured, shorter outputs.</div></li>
+<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Retried or duplicated calls</strong><span class="ev-pill ev-measured">Measured</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" fill="#e2e8f0"/><rect x="0" y="0" width="21" height="12" rx="3" fill="#dc2626"/></svg></div><div class="waste-nums"><span><strong>$0.0152</strong> in window</span><span>$0.0649 / mo</span><span>3 call(s)</span></div></div><div class="waste-fix">Add idempotency keys, cap retries with backoff, and stop retrying non-retryable errors.</div></li>
+<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Failed calls (billed tokens)</strong><span class="ev-pill ev-measured">Measured</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" fill="#e2e8f0"/><rect x="0" y="0" width="19" height="12" rx="3" fill="#dc2626"/></svg></div><div class="waste-nums"><span><strong>$0.0139</strong> in window</span><span>$0.0596 / mo</span><span>2 call(s)</span></div></div><div class="waste-fix">Validate inputs before calling, set max_tokens, and fix the top error_type.</div></li>
+<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Agent runs longer than the step limit</strong><span class="ev-pill ev-estimated">Estimated</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" fill="#e2e8f0"/><rect x="0" y="0" width="0" height="12" rx="3" fill="#2563eb"/></svg></div><div class="waste-nums"><span><strong>$0.0000</strong> in window</span><span>$0.0000 / mo</span><span>0 call(s)</span></div></div><div class="waste-fix">Add a step budget and a stop condition to the agent loop.</div></li>
+</ol>
+<p class="measured-summary">Measured waste: <strong>$0.0290</strong> (2.1% of cost).</p>
+</section>
+<details class="panel">
+<summary>Breakdown, assumptions and inputs</summary>
+<h3>Summary</h3>
+<table><thead><tr><th>Metric</th><th>Value</th><th>Evidence</th></tr></thead><tbody>
+<tr><td>Total cost (window)</td><td class="num">$1.37</td><td>Measured</td></tr>
+<tr><td>Monthly run rate</td><td class="num">$5.86</td><td>Estimated</td></tr>
+<tr><td>Cost per 1k requests</td><td class="num">$14.86</td><td>Measured</td></tr>
+<tr><td>Effective cost per 1M tokens</td><td class="num">$5.95</td><td>Measured</td></tr>
+<tr><td>Cache hit ratio</td><td class="num">19.1%</td><td>Measured</td></tr>
+<tr><td>Reasoning cost share</td><td class="num">0.0%</td><td>Estimated</td></tr>
+<tr><td>Requests</td><td class="num">92</td><td>Measured</td></tr>
+<tr><td>Eval pass rate</td><td class="num">83.3% (10/12)</td><td>Measured</td></tr>
+<tr><td>Gap vs billed cost</td><td class="num">—</td><td>Not available — Pass --billing (provider cost export) to reconcile against your bill.</td></tr>
+<tr><td>AI COGS as % of revenue</td><td class="num">0.0%</td><td>Estimated</td></tr>
+</tbody></table>
+<h3>By model</h3>
+<table><thead><tr><th>Model</th><th>Tier</th><th>Cost</th><th>Share</th><th>Requests</th></tr></thead><tbody>
+<tr><td>anthropic/claude-opus-4-8</td><td>default</td><td class="num">$1.06</td><td class="num">77.5%</td><td class="num">63</td></tr>
+<tr><td>anthropic/claude-opus-5-5</td><td>default</td><td class="num">$0.3072</td><td class="num">22.5%</td><td class="num">29</td></tr>
+</tbody></table>
+<h3>Assumptions</h3>
+<ul>
+<li><strong>Repeated prompt prefixes with no cache hits:</strong> Savings of 41-80% of the input cost of repeat calls (arXiv 2601.06007), capped at the price-book cache-read discount.</li>
+<li><strong>Outputs far above the norm for their feature:</strong> Output tokens above the 95th percentile for the same feature and model.</li>
+<li><strong>Retried or duplicated calls:</strong> Attempts linked by idempotency_key or attempt&gt;1.</li>
+<li><strong>Failed calls (billed tokens):</strong> Token cost of calls whose status is error, timeout or rate_limited.</li>
+<li><strong>Agent runs longer than the step limit:</strong> Calls after step 25 in a trace (analysis.max_spans_per_trace).</li>
+<li><strong>Reasoning cost share:</strong> Reasoning tokens are billed as output tokens with no separate rate; attributed at each model&#39;s output rate.</li>
+</ul>
+<h3>Gates</h3>
+<table><thead><tr><th>Gate</th><th>Limit</th><th>Actual</th><th>Result</th></tr></thead><tbody>
+<tr><td>max_delta_monthly_usd</td><td class="num">500</td><td class="num">—</td><td>SKIPPED</td></tr>
+<tr><td>max_cost_per_success_increase_pct</td><td class="num">10</td><td class="num">—</td><td>SKIPPED</td></tr>
+<tr><td>max_waste_pct</td><td class="num">5</td><td class="num">2.125208</td><td>PASS</td></tr>
+</tbody></table>
+</details>
+<footer>cogsbeacon 0.1.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report 3736f6814362 · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</footer>
+</main>
+</body>
+</html>

@@ -205,9 +205,20 @@ failed (and `verify` mismatch), `2` input/config/pricing error, `3` unpriced rec
 ## 11. PR comment (`report.md`)
 
 First line is the marker `<!-- cogsbeacon:v1 -->`. Then the verdict, the headline table, the top-5 waste
-ledger, a `<details>` block, and a footer with version, snapshot, report hash and the verify command. No
-sales copy. All input-derived text is escaped (`|`, `<`, `>`, backticks, brackets, `*`, `_`, `#`, `@`,
-backslash). Hard limit 60,000 characters: drop details first, then truncate.
+ledger, a `<details>` block, and a footer with version, snapshot, report hash, the verify command, and a
+line pointing to `report.html` in the output directory / CI artifact. No sales copy. All input-derived
+text is escaped (`|`, `<`, `>`, backticks, brackets, `*`, `_`, `#`, `@`, backslash). Hard limit 60,000
+characters: drop details first, then truncate.
+
+### 11.1 Static HTML report (`report.html`, SPEC-CHANGE S7)
+
+Whenever `cogsbeacon report` writes to `--out` (default `.cogsbeacon`), it also writes `report.html`
+alongside `report.json` and `report.md`. It is a deterministic, offline, zero-JavaScript, zero-network
+HTML5 page using system fonts, inline CSS only, inline SVG bars sized by Decimal dollar amount, and native
+`<details>/<summary>` elements for collapsible breakdowns (no `<script>` tag, no external fonts, no CDN
+links). Every input-derived string passes through `esc_html()` (`&`, `<`, `>`, `"`, `'`), never Markdown
+escaping. `report.html` is never embedded in the PR comment or job summary; `report.md`'s footer directs
+readers to the output directory / CI artifact.
 
 ## 12. Determinism and verify
 

@@ -3,6 +3,7 @@ mod common;
 
 use cogsbeacon::analyze::build;
 use cogsbeacon::config::{Config, Gates};
+use cogsbeacon::html::{esc_html, render_html};
 use cogsbeacon::jsonutil::{dec, pretty};
 use cogsbeacon::render::{LIMIT, MARKER, render};
 use common::*;
@@ -117,16 +118,67 @@ fn reasoning_cost_share_nonzero_and_zero_cost() {
 #[test]
 fn golden_files_match() {
     let rep = basic_report();
-    let (json_path, md_path) = (golden().join("basic/report.json"), golden().join("basic/report.md"));
+    let (json_path, md_path, html_path) = (
+        golden().join("basic/report.json"),
+        golden().join("basic/report.md"),
+        golden().join("basic/report.html"),
+    );
     if std::env::var("COGSBEACON_UPDATE_GOLDEN").is_ok() {
         std::fs::create_dir_all(golden().join("basic")).unwrap();
         std::fs::write(&json_path, pretty(&rep)).unwrap();
         std::fs::write(&md_path, render(&rep)).unwrap();
+        std::fs::write(&html_path, render_html(&rep)).unwrap();
     }
     let want_json = std::fs::read_to_string(&json_path)
         .expect("golden missing: run once with COGSBEACON_UPDATE_GOLDEN=1, review against docs/EXPECTED_NUMBERS.md");
     assert_eq!(pretty(&rep), want_json);
     assert_eq!(render(&rep), std::fs::read_to_string(&md_path).unwrap());
+    assert_eq!(render_html(&rep), std::fs::read_to_string(&html_path).unwrap());
+}
+
+#[test]
+fn html_report_offline_escaped_and_deterministic() {
+    let rep = basic_report();
+    let html1 = render_html(&rep);
+    let html2 = render_html(&rep);
+    assert_eq!(html1, html2);
+    assert!(!html1.to_lowercase().contains("<script"));
+    assert!(!html1.contains("http://"));
+    assert!(!html1.contains("https://"));
+    assert!(html1.contains("badge-warn"));
+    assert!(html1.contains("Reasoning cost share"));
+    assert!(html1.contains("<svg "));
+    assert!(html1.contains("<details "));
+    assert_eq!(esc_html("a&b<c>d\"e'f"), "a&amp;b&lt;c&gt;d&quot;e&#39;f");
+
+    // Hostile input-derived strings must be HTML-escaped, never Markdown backslash-escaped.
+    let dir = tmpdir();
+    let u = write_rows(
+        &dir,
+        "evil.jsonl",
+        &[json!({
+            "ts": "2026-01-05T10:00:00Z",
+            "provider": "acme",
+            "status": "error",
+            "error_type": "<img src=x onerror=alert(1)>",
+            "feature_tag": "feat'\"&<>",
+            "model": "bad_<script>alert(1)</script>",
+            "input_tokens": 100
+        })],
+    );
+    let evil_rep = report_for(&[&u], &[], &Config::default(), None, &[]);
+    let evil_html = render_html(&evil_rep);
+    assert!(!evil_html.to_lowercase().contains("<script"));
+    assert!(!evil_html.contains("<img "));
+    assert!(evil_html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+
+    // CLI writes report.html alongside report.json and report.md.
+    let out_dir = tmpdir();
+    assert_eq!(cli_report(&out_dir).0, 0);
+    assert!(out_dir.join("report.json").is_file());
+    assert!(out_dir.join("report.md").is_file());
+    assert!(out_dir.join("report.html").is_file());
+    assert_eq!(std::fs::read_to_string(out_dir.join("report.html")).unwrap(), html1);
 }
 
 #[test]

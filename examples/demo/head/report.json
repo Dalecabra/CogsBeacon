@@ -86,7 +86,7 @@
     }
   },
   "integrity": {
-    "report_sha256": "7e84d5a69e7c80c52736dda9f545161e4a0203eedaf7e449c04b183af895a77d"
+    "report_sha256": "c877444bcdcda2d03619cdc7cb6c045f90f6acbc10d2bf6d2f33af751fbeec98"
   },
   "outcomes": {
     "cases": 12,
@@ -99,7 +99,7 @@
   },
   "provenance": {
     "baseline": {
-      "report_sha256": "383f740b925a5ac7dd4fc3d059ab6eed22843627f7ff8064bbd6fd36ff233583"
+      "report_sha256": "3736f681436226837cb9cd16d1d54229c4a4fab35a1a6d70c14546486816e2c1"
     },
     "billing": [],
     "config_sha256": "c828580a7cc5265be40b8cb2ee24d2b36766e772f4da3ed7525a5533b1be9105",
@@ -236,6 +236,11 @@
       "value": "5.361107"
     },
     "provider_reported": null,
+    "reasoning_cost_share_pct": {
+      "label": "ESTIMATED",
+      "note": "Reasoning tokens are billed as output tokens with no separate rate; attributed at each model's output rate.",
+      "value": "0.000000"
+    },
     "records": 92,
     "requests": 92,
     "tokens": {
