@@ -1,6 +1,6 @@
 # Pricing cross-check: genai-prices vs LiteLLM
 
-- Snapshot: `genai-prices-555477bbe2a5` (`data/pricing.json`)
+- Snapshot: `genai-prices-1472aa494954` (`data/pricing.json`)
 - LiteLLM: [`model_prices_and_context_window.json`](https://github.com/BerriAI/litellm/blob/f2e4a55c6a76cbeaa40993bba1306af6976609c1/model_prices_and_context_window.json) at commit `f2e4a55c6a76cbeaa40993bba1306af6976609c1`
 - Matching: exact, case-insensitive snapshot `model` id against the LiteLLM key; aliases and `match_prefixes` are not used; the LiteLLM `litellm_provider` must be in the same provider family as the snapshot provider.
 - Rates: USD per 1,000,000 tokens (LiteLLM per-token numbers are multiplied by 1,000,000).
@@ -10,7 +10,7 @@
 
 ## Summary
 
-Matched **203** of **2292** snapshot model entries; compared **727** fields (of which **135** long-context fields); **21** rows differ by more than 1%.
+Matched **203** of **2307** snapshot model entries; compared **727** fields (of which **135** long-context fields); **21** rows differ by more than 1%.
 
 | Provider | Snapshot entries | Matched | Fields compared | Rows > 1% |
 |---|---:|---:|---:|---:|
@@ -30,7 +30,7 @@ Matched **203** of **2292** snapshot model entries; compared **727** fields (of 
 | elevenlabs | 2 | 0 | 0 | 0 |
 | fireworks | 54 | 0 | 0 | 0 |
 | github-copilot | 47 | 0 | 0 | 0 |
-| google | 94 | 22 | 57 | 3 |
+| google | 95 | 22 | 57 | 3 |
 | groq | 34 | 0 | 0 | 0 |
 | huggingface_cerebras | 3 | 0 | 0 | 0 |
 | huggingface_fireworks-ai | 6 | 0 | 0 | 0 |
@@ -45,18 +45,18 @@ Matched **203** of **2292** snapshot model entries; compared **727** fields (of 
 | huggingface_together | 33 | 0 | 0 | 0 |
 | meta | 8 | 0 | 0 | 0 |
 | minimax | 11 | 0 | 0 | 0 |
-| mistral | 39 | 0 | 0 | 0 |
+| mistral | 41 | 0 | 0 | 0 |
 | modal | 12 | 0 | 0 | 0 |
 | moonshotai | 16 | 0 | 0 | 0 |
 | novita | 116 | 0 | 0 | 0 |
 | openai | 114 | 81 | 310 | 1 |
 | openai-decisions | 1 | 0 | 0 | 0 |
-| openrouter | 808 | 0 | 0 | 0 |
+| openrouter | 818 | 0 | 0 | 0 |
 | ovhcloud | 28 | 0 | 0 | 0 |
-| perplexity | 27 | 1 | 2 | 2 |
+| perplexity | 28 | 1 | 2 | 2 |
 | quicksilverpro | 86 | 0 | 0 | 0 |
 | together | 101 | 0 | 0 | 0 |
-| typesafe | 2 | 0 | 0 | 0 |
+| typesafe | 3 | 0 | 0 | 0 |
 | voyageai | 24 | 0 | 0 | 0 |
 | x-ai | 19 | 0 | 0 | 0 |
 | zai | 19 | 0 | 0 | 0 |
