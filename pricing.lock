@@ -1,9 +1,9 @@
 {
-  "commit": "555477bbe2a59fae337d742407d5971dcbca8df7",
-  "fetched": "2026-12-16",
+  "commit": "1472aa4949545916952fa097e10ffa84f951fc4a",
+  "fetched": "2026-12-18",
   "importer_version": "0.1.0",
-  "output_sha256": "3619d53f6ed9157ec78cfcbec0c9781086efd36fd2ee2d6118f386a6971f5ba4",
+  "output_sha256": "78e2a123dd5ffa335039c7af2d80d59109996e145c1f31ac6df1590a92c66612",
   "path": "prices/new_data/v3/data.json",
   "repo": "https://github.com/pydantic/genai-prices",
-  "upstream_sha256": "947bf7d4582bc2183b5d6c74af934a89cb086fd42afb612e672bd8de244530cc"
+  "upstream_sha256": "fd195abb3b389ba5aaf1818a3885611e3c4192a9e560a8bdd3dc6fb9404368ef"
 }
