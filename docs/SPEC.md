@@ -186,10 +186,15 @@ descending, then id.
 
 ## 8. Outcomes, comparison, finance
 
-* **Cost per successful outcome** = eval cost / passing cases. Eval cost, in order of preference: usage
-  records whose `trace_id` matches a case (`trace_join`, MEASURED if every trace matched and priced);
-  else the eval tool's own case costs (`eval_reported`, MEASURED); else all usage cost (`whole_run`,
-  ESTIMATED). Zero passes -> NOT_AVAILABLE.
+* **Cost per successful outcome** (SPEC-CHANGE S9). When any eval case has a trace ID,
+  sum each matching priced usage record once, including costs of failures, and divide
+  by passing cases with matched usage. Overall `passed`, `cases` and pass rate still cover
+  all cases. This `trace_join` is MEASURED only if every case matches and every joined
+  record has a price. Partial coverage is ESTIMATED with matched cases and unpriced
+  records in the note. No matched trace, no priced usage or no matched passes gives
+  NOT_AVAILABLE. With no traced cases, use the eval tool's reported costs if complete
+  (`eval_reported`, MEASURED), otherwise the entire run (`whole_run`, ESTIMATED).
+  Both divide by all passing cases and require at least one pass.
 * **Comparison** (`--baseline base/report.json`): base vs head, read from the quantized (6 dp) report
   values. `delta_monthly_cogs` = delta cost per success x `finance.monthly_successes`, else delta
   cost per 1k requests x `finance.monthly_requests` / 1000 (ESTIMATED). `gross_margin_pts` =
@@ -282,7 +287,12 @@ max_spans_per_trace = 25
 * Retries or failures from billing/usage APIs (they are aggregates without request ids or status).
 * Latency cost, GPU/self-hosted inference, embeddings and image/audio pricing beyond token rates.
 * The OpenTelemetry GenAI conventions are "Development" stage and may be renamed; the `otel` adapter
-  keeps an alias table.
+  keeps an alias table. S9 hashes the present input attributes as compact JSON
+  pairs in order (`gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.prompt`).
+  Output attributes and span events do not affect input identity. Absent input means no hashes.
+* After ordinary lookup fails, an AWS or Bedrock Anthropic profile with a US, EU or
+  APAC prefix can use the exact corresponding AWS regional key. Global profiles are
+  distinct. See [S9](sources/S9.md).
 
 ## 15. Extended CLI subcommands
 
@@ -294,6 +304,9 @@ runs offline, deterministic preflight checks over configuration, pricing snapsho
 model counts, known-status coverage, and >45-day snapshot staleness warning). Exit codes: `0`
 PASS/WARN, `2` FAIL. Never outputs prompt or response text.
 
+When usage and evals are both supplied, `trace_join` reports PASS only for full,
+priced case coverage. Missing traces or incomplete pricing give WARN (S9).
+
 ### 15.2 `what-if` (SPEC-CHANGE Y2)
 
 `cogsbeacon what-if --usage FILE --map FROM=TO [--map ...] [--evals ...] [--billing ...] [--config ...] [--pricing ...] [--out DIR] [--json]`
@@ -301,6 +314,12 @@ computes an offline, deterministic repricing comparison (`schema: cogsbeacon/wha
 `FROM=TO` rule accepts `model` or `provider/model` (case-insensitive), remapping matching records
 while keeping token counts, timestamps, status, and hashes unchanged. All projected deltas are
 labeled `ESTIMATED` with the explicit assumption that token counts and pass rates remain constant.
+S9 resolves bare targets only when the price book identifies a single provider.
+Unknown or ambiguous targets remain unpriced. Both effective costs and the delta
+use only records priced on both sides. `unpriced_records` counts unpriced projected
+records. `excluded_records` counts the union of records missing either price.
+`exclusions` groups these by reason, record count and baseline cost (null if absent).
+Monthly and margin projections are NOT_AVAILABLE when the priced populations differ.
 Exit codes: `0` success, `2` invalid mapping or input/pricing error.
 
 ### 15.3 `focus` (SPEC-CHANGE Y3)

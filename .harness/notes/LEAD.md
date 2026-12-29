@@ -2,6 +2,42 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S9 (2026-12-29) — document trace coverage and paired what-if totals
+
+- Regression: `cargo test --test hardening` originally exposed five incorrect measurements or missing diagnostics.
+- Update docs/SPEC.md sections 8, 14 and 15 with the trace, input hashing, regional price and paired repricing contracts. See docs/sources/S9.md.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S9 / RF-08 (2026-12-29) — look up complete geographic Bedrock model IDs
+
+- Regression: `real_world_model_ids_are_priced` priced 7/10, missing the US, EU and APAC Sonnet 4 profiles.
+- In src/pricing.rs try exact AWS regional keys after ordinary lookup. All 10 now resolve. The provider alias hypothesis was dropped because every Bedrock result matched AWS before this change.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S9 / RF-05 (2026-12-29) — derive OpenTelemetry hashes only from input attributes
+
+- Regression: `otel_hashes_ignore_outputs_and_event_times` changed a null input hash when only output or events changed.
+- In src/adapters/otel.rs serialize ordered input pairs. Record the independent calculation in docs/EXPECTED_NUMBERS.md and change only both hash fields on rows 5–7 of the OTel expectation.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S9 / RF-04 (2026-12-29) — compare only records priced under both models
+
+- Regression: `what_if_compares_like_for_like` gave 0.104400 on the left and `what_if_resolves_or_reports_target_provider` incorrectly returned zero.
+- In src/analyze.rs price paired records, group exclusions and resolve bare targets without carrying the source provider. Show exclusions in src/cli.rs and withhold finance if coverage differs.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S9 / RF-02 (2026-12-29) — identify absent trace joins in reports and doctor
+
+- Regression: `trace_join_zero_matches_is_not_available` and `doctor_checks_trace_join_only_with_both_inputs` failed.
+- In src/analyze.rs withhold the cost when no eval trace matches. Share coverage with src/doctor.rs and warn unless every case joins priced usage.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S9 / RF-01 (2026-12-29) — divide joined cost by matched passes
+
+- Regression: `trace_join_partial_coverage_is_like_for_like` measured 0.004500 instead of 0.009000.
+- In src/analyze.rs count every matched case and each joined record once. Keep run-wide pass statistics and qualify incomplete coverage.
+- Local gate passed. No golden or demo changes.
+
 ## SPEC-CHANGE S8 / CORE-CHANGE S8 (2026-12-29) — hardening contracts
 
 - Document the regression cases in `tests/hardening.rs` in SPEC sections 3, 6, 8–12 and 15 and the new reader entry point in API. No golden, fixture or demo edits.

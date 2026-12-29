@@ -409,6 +409,17 @@ fn do_what_if(a: &WhatIfArgs, out: &mut String) -> Result<i32> {
             money(&rep["delta_cost"], true),
             pct(&rep["delta_pct"], true),
         );
+        if let Some(rows) = rep["exclusions"].as_array() {
+            for row in rows {
+                let _ = writeln!(
+                    out,
+                    "  excluded {} record(s): {} (baseline {})",
+                    row["records"],
+                    clean_text(row["reason"].as_str().unwrap_or("unpriced")),
+                    money(&row["baseline_cost"], false)
+                );
+            }
+        }
     }
     Ok(0)
 }

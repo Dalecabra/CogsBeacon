@@ -19,6 +19,7 @@ and the adapter does not depend on it. This index was built by H7 from the files
 | [F6.md](sources/F6.md) | immutable/draft releases, action context fields, release tooling, yanking | 10 | S-F6-01–S-F6-10 | `.github/workflows/release.yml`, `scripts/use_release.sh`, `docs/RELEASING.md` | 0 |
 | [Y3.md](sources/Y3.md) | FinOps FOCUS v1.2 Cost and Usage column names and semantics | 16 | S-Y3-01–S-Y3-16 | `src/focus.rs` | 0 |
 | [S2.md](sources/S2.md) | Claude Code `SKILL.md` frontmatter and `.claude-plugin/marketplace.json` schema | 7 | S-S2-01–S-S2-07 | `SKILL.md`, `.claude-plugin/marketplace.json` | 0 |
+| [S9.md](sources/S9.md) | Input identity and price lookup | 5 | S-S9-01–S-S9-05 | OTel, Bedrock and pricing | 0 |
 | [S8.md](sources/S8.md) | Defensive output handling | 3 | S-S8-01–S-S8-03 | FOCUS and renderers | 0 |
 | [PR0.md](sources/PR0.md) | Rust compatibility | 1 | S-PR0-01 | Dependabot | 0 |
 

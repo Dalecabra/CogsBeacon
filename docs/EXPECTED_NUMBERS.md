@@ -42,3 +42,25 @@ Rates are fake test rates (acme-large: in 3.00, out 15.00, cache read 0.30, writ
 | Gates | max_waste_pct PASS (15.8 <= 50); max_cost_per_success_increase_pct SKIPPED (no baseline) | |
 | Verdict / exit code | WARN / 0 | a SKIPPED gate and 1 unpriced record |
 | Comment order of waste rows | cache opportunity, failed calls, retried calls, agent loops, then NOT_AVAILABLE rows | sorted by high or cost, NA last |
+
+## S9 — paired repricing and trace coverage
+
+The first two usage rows cost (2,000 × 3 + 200 × 15) / 1,000,000 = 0.009000.
+A second passing case without matching usage leaves the denominator at one.
+For `acme-large=acme-small`, omit the unpriced row 11 and row 10, whose write
+tokens the target cannot price. The paired baseline is 0.104400 − 0.013650 =
+0.090750. The target costs (30,000 × 0.25 + 1,700 × 1.25) / 1,000,000 =
+0.009625, giving −0.081125 and −89.393939%.
+
+### OTel fixture
+
+Independently decode the OTLP values, order present pairs by system instructions,
+input messages and legacy prompt, then encode compact UTF-8 JSON with sorted object
+keys. Take the first 32 hex digits of SHA-256. The inputs fit in a single prefix.
+Both hashes on each of the three affected records have these values.
+
+| Record | Before | After | Calculation |
+|---|---|---|---|
+| 5 | `27de0aa6aabe61303b5464429acd3d78` | `99471cd19ffc958a2434ef0f61138890` | 219 bytes of system and messages pairs |
+| 6 | `6510c2cd4d32dfcfe549b8d3ad729a1b` | `a400a0a0b2deb561cb2792f0cde59868` | 52 bytes of legacy prompt pair |
+| 7 | `ce896dc4ca01230ed4e462ef1aa9bd08` | null | Events only, no input attributes |

@@ -947,3 +947,269 @@ fn path_based_adapter_and_reader_implementations_still_compile() {
     assert!(Adapter::parse(&Legacy, Path::new("test")).is_ok());
     assert!(EvalReader::parse(&Legacy, Path::new("test")).is_ok());
 }
+
+fn outcome_rows(rows: &[Value]) -> Value {
+    let e = write_rows(&tmpdir(), "evals.jsonl", rows);
+    report_for(&[&fixtures().join("usage_basic.jsonl")], &[&e], &cfg(None), None, &[])["outcomes"].clone()
+}
+
+#[test]
+fn trace_join_partial_coverage_is_like_for_like() {
+    for other in [
+        json!({"case_id":"b","pass":true}),
+        json!({"case_id":"b","pass":true,"trace_id":"missing"}),
+    ] {
+        let o = outcome_rows(&[json!({"case_id":"a","pass":true,"trace_id":"t1"}), other]);
+        assert_eq!(o["value"], "0.009000");
+        assert_eq!(o["passed"], 2);
+        assert_eq!(o["label"], "ESTIMATED");
+        assert!(o["note"].as_str().unwrap().contains("1/2"));
+    }
+    let o = outcome_rows(&[
+        json!({"case_id":"a","pass":false,"trace_id":"t1"}),
+        json!({"case_id":"b","pass":true}),
+    ]);
+    assert_eq!(o["label"], "NOT_AVAILABLE");
+    assert!(o["value"].is_null());
+}
+#[test]
+fn shared_trace_counts_cost_once_and_discloses_unpriced_records() {
+    let d = tmpdir();
+    let u = write_rows(
+        &d,
+        "usage.jsonl",
+        &[
+            json!({"ts":1767225600,"trace_id":"t","model":"acme-large","input_tokens":1000}),
+            json!({"ts":1767225601,"trace_id":"t","model":"unknown","input_tokens":1000}),
+        ],
+    );
+    let e = write_rows(
+        &d,
+        "eval.jsonl",
+        &[
+            json!({"trace_id":"t","case_id":"a","pass":true}),
+            json!({"trace_id":"t","case_id":"b","pass":true}),
+        ],
+    );
+    let r = report_for(&[&u], &[&e], &cfg(None), None, &[]);
+    let o = &r["outcomes"];
+    assert_eq!(o["value"], "0.001500");
+    assert_eq!(o["label"], "ESTIMATED");
+    assert!(o["note"].as_str().unwrap().contains("1 joined record(s) unpriced"));
+}
+#[test]
+fn trace_join_zero_matches_is_not_available() {
+    let o = outcome_rows(&[json!({"case_id":"a","pass":true,"trace_id":"missing"})]);
+    assert_eq!(o["label"], "NOT_AVAILABLE");
+    assert!(o["value"].is_null());
+    assert!(o["note"].as_str().unwrap().contains("No eval trace"));
+    assert!(o["eval_cost"].is_null());
+}
+
+#[test]
+fn doctor_checks_trace_join_only_with_both_inputs() {
+    let dir = tmpdir();
+    let usage = fixtures().join("usage_basic.jsonl");
+    let pricing = pricing_path();
+    let check = |e: Option<&Path>| {
+        let mut args = vec![
+            "doctor",
+            "--usage",
+            usage.to_str().unwrap(),
+            "--pricing",
+            pricing.to_str().unwrap(),
+            "--json",
+        ];
+        if let Some(p) = e {
+            args.extend(["--evals", p.to_str().unwrap()]);
+        }
+        let (code, out, err) = run_cli(&args);
+        assert_eq!(code, 0, "{err}");
+        let v: Value = serde_json::from_str(&out).unwrap();
+        v["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["id"] == "trace_join")
+            .map(|c| c["status"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(check(None).is_empty());
+    assert_eq!(check(Some(&fixtures().join("evals_basic.jsonl"))), [json!("PASS")]);
+    for tid in [json!("missing"), Value::Null] {
+        let e = write_rows(
+            &dir,
+            "evals.jsonl",
+            &[json!({"case_id":"a","pass":true,"trace_id":tid})],
+        );
+        assert_eq!(check(Some(&e)), [json!("WARN")]);
+    }
+}
+
+fn swap_result(usage: &Path, price: &Path, mapping: &str) -> Value {
+    let (code, out, err) = run_cli(&[
+        "what-if",
+        "--usage",
+        usage.to_str().unwrap(),
+        "--pricing",
+        price.to_str().unwrap(),
+        "--config",
+        fixtures().join("config_basic.toml").to_str().unwrap(),
+        "--map",
+        mapping,
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    serde_json::from_str(&out).unwrap()
+}
+
+#[test]
+fn what_if_compares_like_for_like() {
+    let v = swap_result(
+        &fixtures().join("usage_basic.jsonl"),
+        &pricing_path(),
+        "acme-large=acme-small",
+    );
+    for (k, s) in [
+        ("base_effective_cost", "0.090750"),
+        ("projected_effective_cost", "0.009625"),
+        ("delta_cost", "-0.081125"),
+        ("delta_pct", "-89.393939"),
+    ] {
+        assert_eq!(v[k], s, "{k}");
+    }
+    assert_eq!(v["unpriced_records"], 2);
+    assert_eq!(v["excluded_records"], 2);
+    let rows = v["exclusions"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|r| r["records"] == 1 && r["reason"].is_string()));
+    assert!(
+        rows.iter()
+            .any(|r| r["baseline_cost"] == "0.013650" && r["reason"].as_str().unwrap().contains("cache_write"))
+    );
+    assert!(rows.iter().any(|r| r["baseline_cost"].is_null()));
+    for k in ["gross_margin_pts", "delta_monthly_cogs"] {
+        assert_eq!(v[k]["label"], "NOT_AVAILABLE");
+        assert!(v[k]["value"].is_null());
+        assert!(v[k]["note"].as_str().unwrap().contains("excluded"));
+    }
+}
+
+#[test]
+fn what_if_resolves_or_reports_target_provider() {
+    let dir = tmpdir();
+    let u = write_rows(
+        &dir,
+        "usage.jsonl",
+        &[json!({"ts":1767225600,"model":"acme-large","provider":"acme","input_tokens":1000})],
+    );
+    let v = swap_result(&u, &pricing_path(), "acme-large=globex-nocache");
+    assert_eq!(v["projected_effective_cost"], "0.001000");
+    assert_eq!(v["excluded_records"], 0);
+    let mut prices: Value = serde_json::from_slice(&std::fs::read(pricing_path()).unwrap()).unwrap();
+    prices["models"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"provider":"globex","model":"acme-small","input":"2","output":"2"}));
+    let p = dir.join("ambiguous.json");
+    std::fs::write(&p, prices.to_string()).unwrap();
+    let v = swap_result(&u, &p, "acme-large=acme-small");
+    assert_eq!(v["unpriced_records"], 1);
+    assert!(
+        v["exclusions"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("several providers")
+    );
+    assert_eq!(v["delta_cost"], "0.000000");
+    assert_eq!(
+        swap_result(&u, &p, "acme-large=globex/acme-small")["projected_effective_cost"],
+        "0.002000"
+    );
+}
+
+#[test]
+fn otel_hashes_ignore_outputs_and_event_times() {
+    use cogsbeacon::inputs::load_usage;
+    let p = fixtures().join("adapters/otel/input.json");
+    let a = load_usage(p.to_str().unwrap()).unwrap();
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
+    for resource in doc["resourceSpans"].as_array_mut().unwrap() {
+        for scope in resource["scopeSpans"].as_array_mut().unwrap() {
+            for span in scope["spans"].as_array_mut().unwrap() {
+                span["events"] = json!([{"timeUnixNano":"2000001","name":"changed"}]);
+                span["attributes"].as_array_mut().unwrap().extend([
+                    json!({"key":"gen_ai.output.messages","value":{"stringValue":"CB-SECRET-MARKER changed"}}),
+                    json!({"key":"gen_ai.completion","value":{"stringValue":"CB-SECRET-MARKER changed"}}),
+                ]);
+            }
+        }
+    }
+    let changed = tmpdir().join("input.json");
+    std::fs::write(&changed, doc.to_string()).unwrap();
+    let b = load_usage(changed.to_str().unwrap()).unwrap();
+    assert_eq!(a.records.len(), b.records.len());
+    for (left, right) in a.records.iter().zip(&b.records) {
+        assert_eq!(left.input_hash, right.input_hash);
+        assert_eq!(left.prefix_hash, right.prefix_hash);
+    }
+    for (i, expected) in [
+        (4, Some("99471cd19ffc958a2434ef0f61138890")),
+        (5, Some("a400a0a0b2deb561cb2792f0cde59868")),
+        (6, None),
+    ] {
+        assert_eq!(a.records[i].input_hash.as_deref(), expected);
+        assert_eq!(a.records[i].prefix_hash.as_deref(), expected);
+    }
+}
+
+#[test]
+fn real_world_model_ids_are_priced() {
+    // Public identifiers and the matching clauses are recorded in docs/sources/S9.md.
+    let book = cogsbeacon::pricing::load_pricebook(&root().join("data/pricing.json")).unwrap();
+    let models = [
+        ("openai", "gpt-4o-mini"),
+        ("openai", "gpt-4o-mini-2024-07-18"),
+        ("bedrock", "amazon.nova-lite-v1:0"),
+        ("bedrock", "amazon.nova-micro-v1:0"),
+        ("bedrock", "amazon.nova-pro-v1:0"),
+        ("bedrock", "anthropic.claude-sonnet-4-20250514-v1:0"),
+        ("bedrock", "global.anthropic.claude-sonnet-4-20250514-v1:0"),
+        ("bedrock", "us.anthropic.claude-sonnet-4-20250514-v1:0"),
+        ("bedrock", "eu.anthropic.claude-sonnet-4-20250514-v1:0"),
+        ("bedrock", "apac.anthropic.claude-sonnet-4-20250514-v1:0"),
+    ];
+    let mut missing = Vec::new();
+    for (provider, id) in models {
+        let price = book.lookup(provider, id, "default").0;
+        if provider == "bedrock" {
+            let aws = book.lookup("aws", id, "default").0;
+            assert_eq!(price.as_ref().map(|p| &p.model), aws.as_ref().map(|p| &p.model), "{id}");
+            if let Some(p) = price.as_ref() {
+                assert_eq!(p.provider, "aws");
+                if id.starts_with("global.") {
+                    assert!(p.model.starts_with("global."));
+                }
+                if ["us.", "eu.", "apac."].iter().any(|s| id.starts_with(s)) {
+                    assert!(p.model.starts_with("regional."));
+                }
+            }
+        }
+        if price.is_none() {
+            missing.push(id);
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "{}/{} priced, missing {missing:?}",
+        models.len() - missing.len(),
+        models.len()
+    );
+    for bad in [
+        "xx.anthropic.claude-sonnet-4-20250514-v1:0",
+        "us.anthropic.claude-sonnet-4-20250514-v1:0-extra",
+        "us.anthropic.unknown",
+    ] {
+        assert!(book.lookup("bedrock", bad, "default").0.is_none());
+    }
+}

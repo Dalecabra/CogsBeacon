@@ -347,6 +347,55 @@ fn summary(
     Ok(Summary { value, total, run_rate })
 }
 
+/// Counts are per case, while the cost of any shared trace is counted only once.
+pub(crate) struct TraceJoin {
+    pub matched: usize,
+    pub passed: usize,
+    pub unpriced: usize,
+    pub cost: Decimal,
+}
+
+impl TraceJoin {
+    pub fn complete(&self, cases: usize) -> bool {
+        cases != 0 && self.matched == cases && self.unpriced == 0
+    }
+
+    pub fn coverage(&self, cases: usize) -> String {
+        format!(
+            "{}/{} cases matched usage by trace_id, {} joined record(s) unpriced.",
+            self.matched, cases, self.unpriced
+        )
+    }
+}
+
+pub(crate) fn trace_join(priced: &[Priced], cases: &[&crate::model::EvalCase]) -> Result<TraceJoin> {
+    let traced: HashSet<&str> = cases.iter().filter_map(|c| c.trace_id.as_deref()).collect();
+    let mut seen = HashSet::new();
+    let mut join = TraceJoin {
+        matched: 0,
+        passed: 0,
+        unpriced: 0,
+        cost: Decimal::ZERO,
+    };
+    for p in priced {
+        if let Some(t) = p.record.trace_id.as_deref().filter(|t| traced.contains(t)) {
+            seen.insert(t);
+            if let Some(cost) = p.cost {
+                join.cost = join.cost.checked_add(cost).ok_or_else(overflow)?;
+            } else {
+                join.unpriced += 1;
+            }
+        }
+    }
+    for case in cases {
+        if case.trace_id.as_deref().is_some_and(|t| seen.contains(t)) {
+            join.matched += 1;
+            join.passed += usize::from(case.passed);
+        }
+    }
+    Ok(join)
+}
+
 fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Result<Map<String, Value>> {
     let cases: Vec<&crate::model::EvalCase> = evals.iter().flat_map(|e| e.cases.iter()).collect();
     if cases.is_empty() {
@@ -356,7 +405,13 @@ fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Result
             "Pass --evals (promptfoo JSON or JSONL {case_id, pass, trace_id}).",
         ));
     }
-    if !priced.iter().any(|p| p.cost.is_some()) {
+    let join = cases
+        .iter()
+        .any(|c| c.trace_id.is_some())
+        .then(|| trace_join(priced, &cases))
+        .transpose()?;
+    let missing_join = join.as_ref().is_some_and(|j| j.matched == 0);
+    if !missing_join && !priced.iter().any(|p| p.cost.is_some()) {
         return Ok(cell(
             Evidence::NotAvailable,
             Value::Null,
@@ -364,33 +419,21 @@ fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Result
         ));
     }
     let passed = cases.iter().filter(|c| c.passed).count();
-    let traced: HashSet<&str> = cases.iter().filter_map(|c| c.trace_id.as_deref()).collect();
+    let mut denominator = passed;
     let (mut label, mut notes, method, cost);
-    if !traced.is_empty() {
-        let joined: Vec<&Priced> = priced
-            .iter()
-            .filter(|p| p.record.trace_id.as_deref().is_some_and(|t| traced.contains(t)))
-            .collect();
-        let seen: HashSet<&str> = joined.iter().filter_map(|p| p.record.trace_id.as_deref()).collect();
-        let unmatched = traced.len() - traced.intersection(&seen).count();
-        let unpriced = joined.iter().filter(|p| p.cost.is_none()).count();
-        cost = joined.iter().filter_map(|p| p.cost).sum::<Decimal>();
-        label = if unpriced == 0 && unmatched == 0 {
+    if let Some(join) = join {
+        cost = join.cost;
+        denominator = join.passed;
+        notes = Vec::new();
+        label = if join.matched == 0 {
+            notes.push("No eval trace matched a usage record. Check trace_id on both inputs.".to_string());
+            Evidence::NotAvailable
+        } else if join.complete(cases.len()) {
             Evidence::Measured
         } else {
+            notes.push(join.coverage(cases.len()));
             Evidence::Estimated
         };
-        notes = Vec::new();
-        if unmatched > 0 {
-            notes.push(format!("{unmatched} eval trace(s) had no usage records."));
-        }
-        if unpriced > 0 {
-            notes.push(format!("{unpriced} joined record(s) unpriced."));
-        }
-        let untraced = cases.iter().filter(|c| c.trace_id.is_none()).count();
-        if untraced > 0 {
-            notes.push(format!("{untraced} case(s) had no trace_id."));
-        }
         method = "trace_join";
     } else if cases.iter().all(|c| c.cost.is_some()) {
         cost = checked_sum(cases.iter().filter_map(|c| c.cost))?;
@@ -403,18 +446,21 @@ fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Result
         notes = vec!["Assumes every usage record belongs to this eval run.".to_string()];
         method = "whole_run";
     }
-    let value = if passed > 0 {
-        Some(cost / Decimal::from(passed))
+    let value = if denominator > 0 {
+        Some(cost / Decimal::from(denominator))
     } else {
         None
     };
-    if passed == 0 {
-        notes.push("No passing cases: cost per success is undefined.".to_string());
+    if denominator == 0 && !missing_join {
+        notes.push("No passing cases in the cost population. Cost per success is undefined.".to_string());
         label = Evidence::NotAvailable;
     }
     let mut m = cell(label, oval(value), &notes.join(" "));
     m.insert("method".to_string(), json!(method));
-    m.insert("eval_cost".to_string(), dval(cost));
+    m.insert(
+        "eval_cost".to_string(),
+        if missing_join { Value::Null } else { dval(cost) },
+    );
     m.insert("cases".to_string(), json!(cases.len()));
     m.insert("passed".to_string(), json!(passed));
     m.insert(
@@ -728,9 +774,8 @@ pub fn remap_usage(usage: &[LoadedInput], mappings: &[ModelMapping]) -> (Vec<Loa
                 let prov_ok = m.from_provider.as_deref().is_none_or(|p| p == rec_prov);
                 let model_ok = rec_model == m.from_model || rec_tail == m.from_model;
                 if prov_ok && model_ok {
-                    if let Some(tp) = &m.to_provider {
-                        rec.provider = std::sync::Arc::from(tp.as_str());
-                    }
+                    // An omitted provider must be resolved against the target model, never inherited.
+                    rec.provider = std::sync::Arc::from(m.to_provider.as_deref().unwrap_or_default());
                     rec.model = std::sync::Arc::from(m.to_model.as_str());
                     remapped_count += 1;
                     break;
@@ -750,6 +795,48 @@ pub fn remap_usage(usage: &[LoadedInput], mappings: &[ModelMapping]) -> (Vec<Loa
     (out, remapped_count)
 }
 
+/// Only paired prices contribute to a simulated saving. The input and its clone have identical order.
+#[derive(Default)]
+struct ComparisonCosts {
+    base: Decimal,
+    projected: Decimal,
+    excluded: usize,
+    different_coverage: bool,
+    reasons: BTreeMap<String, (usize, Option<Decimal>)>,
+}
+
+impl ComparisonCosts {
+    fn record(&mut self, before: &Record, after: &Record, book: &PriceBook) -> Result<()> {
+        let left = book.checked_cost(before)?;
+        let right = book.checked_cost(after)?;
+        let reason = match (left.cost, right.cost) {
+            (Some(a), Some(b)) => {
+                self.base = self.base.checked_add(a).ok_or_else(overflow)?;
+                self.projected = self.projected.checked_add(b).ok_or_else(overflow)?;
+                return Ok(());
+            }
+            (None, None) => "unpriced on both sides".to_string(),
+            (None, Some(_)) => format!("baseline unpriced: {}", left.reason.as_deref().unwrap_or("no rate")),
+            (Some(_), None) => format!("target unpriced: {}", right.reason.as_deref().unwrap_or("no rate")),
+        };
+        self.excluded += 1;
+        self.different_coverage |= left.cost.is_some() != right.cost.is_some();
+        let e = self.reasons.entry(reason).or_default();
+        e.0 += 1;
+        if let Some(a) = left.cost {
+            e.1 = Some(e.1.unwrap_or_default().checked_add(a).ok_or_else(overflow)?);
+        }
+        Ok(())
+    }
+
+    fn exclusions(&self) -> Vec<Value> {
+        self.reasons
+            .iter()
+            .map(|(reason, (records, cost))| json!({"reason":reason,"records":records,"baseline_cost":oval(*cost)}))
+            .collect()
+    }
+}
+
 /// Build an offline, deterministic what-if repricing comparison (SPEC-CHANGE Y2).
 pub fn build_what_if(
     usage: &[LoadedInput],
@@ -763,18 +850,34 @@ pub fn build_what_if(
         return Err(Error::input("what-if requires at least one --map FROM=TO"));
     }
     let base = build(usage, evals, billing, book, cfg, None)?;
-    let (remapped, remapped_records) = remap_usage(usage, mappings);
+    let (mut remapped, remapped_records) = remap_usage(usage, mappings);
+    let mut costs = ComparisonCosts::default();
+    for (input, projected) in usage.iter().zip(&mut remapped) {
+        for (before, after) in input.records.iter().zip(&mut projected.records) {
+            if after.provider.is_empty() {
+                if let Some(target) = book.lookup("", &after.model, &after.service_tier).0 {
+                    after.provider = std::sync::Arc::from(target.provider.as_str());
+                }
+            }
+            costs.record(before, after, book)?;
+        }
+    }
     let head = build(&remapped, evals, billing, book, cfg, Some(&base))?;
-
-    let dec = |v: &Value| -> Decimal {
-        v.as_str()
-            .and_then(|s| s.parse::<Decimal>().ok())
-            .unwrap_or(Decimal::ZERO)
-    };
-    let base_cost = dec(&base["summary"]["effective_cost"]["value"]);
-    let proj_cost = dec(&head["summary"]["effective_cost"]["value"]);
-    let delta_cost = proj_cost - base_cost;
+    let base_cost = costs.base;
+    let proj_cost = costs.projected;
+    let delta_cost = proj_cost.checked_sub(base_cost).ok_or_else(overflow)?;
     let delta_pct = pct(delta_cost, base_cost);
+    let finance = |key: &str| {
+        if costs.different_coverage {
+            Value::Object(cell(
+                Evidence::NotAvailable,
+                Value::Null,
+                "Records priced on only one side were excluded. Finance requires identical coverage.",
+            ))
+        } else {
+            head["headline"][key].clone()
+        }
+    };
 
     let map_json: Vec<Value> = mappings
         .iter()
@@ -802,8 +905,10 @@ pub fn build_what_if(
         "projected_effective_cost": dval(proj_cost),
         "delta_cost": dval(delta_cost),
         "delta_pct": oval(delta_pct),
-        "delta_monthly_cogs": head["headline"]["delta_monthly_cogs"],
-        "gross_margin_pts": head["headline"]["gross_margin_pts"],
+        "excluded_records": costs.excluded,
+        "exclusions": costs.exclusions(),
+        "delta_monthly_cogs": finance("delta_monthly_cogs"),
+        "gross_margin_pts": finance("gross_margin_pts"),
         "unpriced_records": head["summary"]["unpriced_records"],
         "base_report_sha256": base["integrity"]["report_sha256"],
         "projected_report_sha256": head["integrity"]["report_sha256"],
