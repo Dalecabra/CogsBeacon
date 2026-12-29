@@ -36,13 +36,17 @@ fn pair(base: &Value, head: &Value, path: &[&str]) -> Value {
     let (b, bl) = num(base, path);
     let (h, hl) = num(head, path);
     match (b, h) {
-        (Some(b), Some(h)) => json!({
-            "label": worse(bl, hl).as_str(),
-            "base": dval(b),
-            "head": dval(h),
-            "delta": dval(h - b),
-            "delta_pct": if b.is_zero() { Value::Null } else { dval((h - b) * Decimal::from(100) / b) },
-        }),
+        (Some(b), Some(h)) => {
+            let Some(delta) = h.checked_sub(b) else {
+                return json!({"label":"NOT_AVAILABLE","base":dval(b),"head":dval(h),
+                    "delta":null,"delta_pct":null,"note":"Decimal overflow in comparison."});
+            };
+            json!({
+                "label": worse(bl,hl).as_str(),"base":dval(b),"head":dval(h),
+                "delta":dval(delta),
+                "delta_pct":oval(delta.checked_mul(Decimal::from(100)).and_then(|v| v.checked_div(b))),
+            })
+        }
         _ => json!({
             "label": Evidence::NotAvailable.as_str(),
             "base": oval(b),
@@ -57,7 +61,7 @@ fn pair(base: &Value, head: &Value, path: &[&str]) -> Value {
 fn plain(base: &Value, head: &Value, path: &[&str]) -> Value {
     let b = walk(base, path).and_then(dec);
     let h = walk(head, path).and_then(dec);
-    json!({"base": oval(b), "head": oval(h), "delta": oval(match (b, h) { (Some(b), Some(h)) => Some(h - b), _ => None })})
+    json!({"base": oval(b), "head": oval(h), "delta": oval(match (b, h) { (Some(b), Some(h)) => h.checked_sub(b), _ => None })})
 }
 
 fn delta_of(v: &Value) -> Option<Decimal> {
@@ -68,14 +72,14 @@ pub fn compare(base: &Value, head: &Value, cfg: &Config) -> Value {
     let cps = pair(base, head, &["outcomes"]);
     let per_k = pair(base, head, &["summary", "cost_per_1k_requests"]);
     let delta_value: Option<Decimal>;
-    let delta = match (
+    let mut delta = match (
         delta_of(&cps),
         cfg.monthly_successes,
         delta_of(&per_k),
         cfg.monthly_requests,
     ) {
         (Some(d), Some(n), _, _) if n > 0 => {
-            delta_value = Some(d * Decimal::from(n));
+            delta_value = d.checked_mul(Decimal::from(n));
             json!({
                 "label": Evidence::Estimated.as_str(),
                 "value": oval(delta_value),
@@ -83,7 +87,9 @@ pub fn compare(base: &Value, head: &Value, cfg: &Config) -> Value {
             })
         }
         (_, _, Some(d), Some(n)) if n > 0 => {
-            delta_value = Some(d * Decimal::from(n) / Decimal::from(1000));
+            delta_value = d
+                .checked_mul(Decimal::from(n))
+                .and_then(|v| v.checked_div(Decimal::from(1000)));
             json!({
                 "label": Evidence::Estimated.as_str(),
                 "value": oval(delta_value),
@@ -99,12 +105,21 @@ pub fn compare(base: &Value, head: &Value, cfg: &Config) -> Value {
             })
         }
     };
-    let gm = match (delta_value, cfg.monthly_revenue_usd) {
-        (Some(dv), Some(rev)) if !rev.is_zero() => json!({
+    if delta_value.is_none() && delta["label"] == "ESTIMATED" {
+        delta = json!({"label":"NOT_AVAILABLE","value":null,"note":"Decimal overflow in monthly projection."});
+    }
+    let gm = match delta_value
+        .zip(cfg.monthly_revenue_usd)
+        .and_then(|(dv, rev)| (-dv).checked_mul(Decimal::from(100))?.checked_div(rev))
+    {
+        Some(value) => json!({
             "label": Evidence::Estimated.as_str(),
-            "value": dval(-dv * Decimal::from(100) / rev),
+            "value": dval(value),
             "note": "Monthly COGS change as % of finance.monthly_revenue_usd (negative = margin falls).",
         }),
+        None if delta_value.is_some() && cfg.monthly_revenue_usd.is_some() => {
+            json!({"label":"NOT_AVAILABLE","value":null,"note":"Gross margin outside the supported decimal range."})
+        }
         _ => json!({
             "label": Evidence::NotAvailable.as_str(),
             "value": null,

@@ -96,8 +96,11 @@ fn bar_px(val: Decimal, max_val: Decimal) -> u32 {
     if max_val.is_zero() || val <= Decimal::ZERO {
         return 0;
     }
-    let scaled =
-        (val * Decimal::from(BAR_WIDTH) / max_val).round_dp_with_strategy(0, RoundingStrategy::MidpointNearestEven);
+    let scaled = val
+        .checked_mul(Decimal::from(BAR_WIDTH))
+        .and_then(|v| v.checked_div(max_val))
+        .unwrap_or_else(|| (val.min(max_val) / max_val) * Decimal::from(BAR_WIDTH))
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointNearestEven);
     scaled.to_u32().unwrap_or(0).min(BAR_WIDTH)
 }
 

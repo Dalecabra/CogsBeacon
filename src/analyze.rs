@@ -41,18 +41,25 @@ pub fn cell(label: Evidence, value: Value, note: &str) -> Map<String, Value> {
 }
 
 fn pct(part: Decimal, whole: Decimal) -> Option<Decimal> {
-    if whole.is_zero() {
-        None
-    } else {
-        Some(part * hundred() / whole)
-    }
+    part.checked_mul(hundred())?.checked_div(whole)
+}
+
+fn overflow() -> Error {
+    Error::input("decimal overflow in cost calculation")
+}
+
+fn checked_sum(mut values: impl Iterator<Item = Decimal>) -> Result<Decimal> {
+    values
+        .try_fold(Decimal::ZERO, Decimal::checked_add)
+        .ok_or_else(overflow)
 }
 
 pub type UnpricedMap = BTreeMap<(String, String, String), (String, u64)>;
 
 /// Price all usage records in deterministic `(ts, file_sha256, line)` order.
 pub fn price_records<'a>(usage: &[&'a LoadedInput], book: &PriceBook) -> (Vec<Priced<'a>>, UnpricedMap) {
-    price_all(usage, book)
+    let Ok(result) = price_all(usage, |r| Ok::<_, std::convert::Infallible>(book.cost(r)));
+    result
 }
 
 /// Deduplicate, sort inputs by SHA-256, and price all usage records deterministically.
@@ -63,10 +70,13 @@ pub fn priced_usage<'a>(usage: &'a [LoadedInput], book: &PriceBook) -> Result<(V
     }
     let mut sorted: Vec<&LoadedInput> = usage.iter().collect();
     sorted.sort_by(|a, b| a.sha256.cmp(&b.sha256));
-    Ok(price_all(&sorted, book))
+    price_all(&sorted, |r| book.checked_cost(r))
 }
 
-fn price_all<'a>(usage: &[&'a LoadedInput], book: &PriceBook) -> (Vec<Priced<'a>>, UnpricedMap) {
+fn price_all<'a, E>(
+    usage: &[&'a LoadedInput],
+    price: impl Fn(&Record) -> std::result::Result<crate::pricing::CostResult, E>,
+) -> std::result::Result<(Vec<Priced<'a>>, UnpricedMap), E> {
     let total_records = usage.iter().map(|i| i.records.len()).sum();
     let mut ordered: Vec<(i64, &str, usize, &'a Record)> = Vec::with_capacity(total_records);
     for inp in usage {
@@ -78,7 +88,7 @@ fn price_all<'a>(usage: &[&'a LoadedInput], book: &PriceBook) -> (Vec<Priced<'a>
     let mut unpriced: UnpricedMap = BTreeMap::new();
     let mut priced = Vec::with_capacity(ordered.len());
     for (i, (_, _, _, r)) in ordered.into_iter().enumerate() {
-        let res = book.cost(r);
+        let res = price(r)?;
         if res.cost.is_none() {
             let key = (r.provider.to_string(), r.model.to_string(), r.service_tier.to_string());
             let e = unpriced
@@ -92,7 +102,7 @@ fn price_all<'a>(usage: &[&'a LoadedInput], book: &PriceBook) -> (Vec<Priced<'a>
             order: i,
         });
     }
-    (priced, unpriced)
+    Ok((priced, unpriced))
 }
 
 fn window(priced: &[Priced], cfg: &Config) -> (Value, Option<u64>) {
@@ -184,7 +194,9 @@ fn summary(
     days: Option<u64>,
 ) -> Result<Summary> {
     let recs: Vec<&Record> = priced.iter().map(|p| p.record).collect();
-    let total: Decimal = priced.iter().filter_map(|p| p.cost).sum();
+    let total = checked_sum(priced.iter().filter_map(|p| p.cost))?;
+    // Snapshot rates are nonnegative. Bound subset sums and every per-million projection.
+    total.checked_mul(million()).ok_or_else(overflow)?;
     let requests = checked_count(recs.iter().map(|r| r.request_count))?;
     let paid = || priced.iter().filter(|p| p.cost.is_some()).map(|p| p.record);
     let priced_requests = checked_count(paid().map(|r| r.request_count))?;
@@ -203,9 +215,9 @@ fn summary(
     let provider_reported = if reported.is_empty() {
         Value::Null
     } else {
-        let rep: Decimal = reported.iter().filter_map(|p| p.record.provider_reported_cost).sum();
+        let rep = checked_sum(reported.iter().filter_map(|p| p.record.provider_reported_cost))?;
         let comp: Decimal = reported.iter().filter_map(|p| p.cost).sum();
-        json!({"records": reported.len(), "reported_cost": dval(rep), "computed_cost": dval(comp), "gap_pct": oval(pct(comp - rep, rep))})
+        json!({"records": reported.len(), "reported_cost": dval(rep), "computed_cost": dval(comp), "gap_pct": oval(pct(comp.checked_sub(rep).ok_or_else(overflow)?, rep))})
     };
 
     let mut by_day: BTreeMap<String, Decimal> = BTreeMap::new();
@@ -265,23 +277,24 @@ fn summary(
     } else {
         cell(Evidence::NotAvailable, Value::Null, "No input tokens.")
     };
-    let reasoning_cost_scaled: Decimal = priced
-        .iter()
-        .filter(|p| p.cost.is_some() && p.record.reasoning_tokens > 0)
-        .filter_map(|p| {
-            let rt = p.record.reasoning_tokens.min(p.record.output_tokens);
-            if rt == 0 {
-                return None;
-            }
-            let (rates, mult) = book.rates_for(p.record)?;
-            let out_rate = rates.output?;
-            Some(Decimal::from(rt) * out_rate * mult)
-        })
-        .sum();
+    let reasoning_cost_scaled = checked_sum(
+        priced
+            .iter()
+            .filter(|p| p.cost.is_some() && p.record.reasoning_tokens > 0)
+            .filter_map(|p| {
+                let rt = p.record.reasoning_tokens.min(p.record.output_tokens);
+                if rt == 0 {
+                    return None;
+                }
+                let (rates, mult) = book.rates_for(p.record)?;
+                let out_rate = rates.output?;
+                Some(Decimal::from(rt) * out_rate * mult)
+            }),
+    )?;
     let reasoning_share = if !total.is_zero() {
         cell(
             Evidence::Estimated,
-            dval(reasoning_cost_scaled * hundred() / (total * million())),
+            dval(pct(reasoning_cost_scaled, total * million()).ok_or_else(overflow)?),
             "Reasoning tokens are billed as output tokens with no separate rate; attributed at each model's output rate.",
         )
     } else {
@@ -319,14 +332,14 @@ fn summary(
     Ok(Summary { value, total, run_rate })
 }
 
-fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Map<String, Value> {
+fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Result<Map<String, Value>> {
     let cases: Vec<&crate::model::EvalCase> = evals.iter().flat_map(|e| e.cases.iter()).collect();
     if cases.is_empty() {
-        return cell(
+        return Ok(cell(
             Evidence::NotAvailable,
             Value::Null,
             "Pass --evals (promptfoo JSON or JSONL {case_id, pass, trace_id}).",
-        );
+        ));
     }
     let passed = cases.iter().filter(|c| c.passed).count();
     let traced: HashSet<&str> = cases.iter().filter_map(|c| c.trace_id.as_deref()).collect();
@@ -358,7 +371,7 @@ fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Map<St
         }
         method = "trace_join";
     } else if cases.iter().all(|c| c.cost.is_some()) {
-        cost = cases.iter().filter_map(|c| c.cost).sum::<Decimal>();
+        cost = checked_sum(cases.iter().filter_map(|c| c.cost))?;
         label = Evidence::Measured;
         notes = vec!["Cost as reported by the eval tool.".to_string()];
         method = "eval_reported";
@@ -386,7 +399,7 @@ fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Map<St
         "pass_rate_pct".to_string(),
         oval(pct(Decimal::from(passed), Decimal::from(cases.len()))),
     );
-    m
+    Ok(m)
 }
 
 fn items_json(items: &[Item], days: Option<u64>) -> Value {
@@ -403,8 +416,8 @@ fn items_json(items: &[Item], days: Option<u64>) -> Value {
             .map(|it| {
                 let monthly = match days {
                     Some(d) if it.label != Evidence::NotAvailable => {
-                        let scale = |x: Decimal| x * thirty() / Decimal::from(d);
-                        json!({"value": dval(scale(it.cost)), "low": oval(it.low.map(scale)), "high": oval(it.high.map(scale))})
+                        let scale = |x: Decimal| x.checked_mul(thirty())?.checked_div(Decimal::from(d));
+                        json!({"value": oval(scale(it.cost)), "low": oval(it.low.and_then(scale)), "high": oval(it.high.and_then(scale))})
                     }
                     _ => Value::Null,
                 };
@@ -430,13 +443,13 @@ fn items_json(items: &[Item], days: Option<u64>) -> Value {
     )
 }
 
-fn reconcile(priced: &[Priced], billing: &[&LoadedInput], book: &PriceBook) -> Map<String, Value> {
+fn reconcile(priced: &[Priced], billing: &[&LoadedInput], book: &PriceBook) -> Result<Map<String, Value>> {
     if billing.is_empty() {
-        return cell(
+        return Ok(cell(
             Evidence::NotAvailable,
             Value::Null,
             "Pass --billing (provider cost export) to reconcile against your bill.",
-        );
+        ));
     }
     let mut usage_days: BTreeMap<String, Decimal> = BTreeMap::new();
     for p in priced {
@@ -447,9 +460,13 @@ fn reconcile(priced: &[Priced], billing: &[&LoadedInput], book: &PriceBook) -> M
     let mut billed_days: BTreeMap<String, Decimal> = BTreeMap::new();
     for inp in billing {
         for r in &inp.records {
-            let amount = r.provider_reported_cost.or_else(|| book.cost(r).cost);
+            let amount = match r.provider_reported_cost {
+                Some(a) => Some(a),
+                None => book.checked_cost(r)?.cost,
+            };
             if let Some(a) = amount {
-                *billed_days.entry(format_day(r.ts)).or_insert(Decimal::ZERO) += a;
+                let day = billed_days.entry(format_day(r.ts)).or_default();
+                *day = day.checked_add(a).ok_or_else(overflow)?;
             }
         }
     }
@@ -459,30 +476,30 @@ fn reconcile(priced: &[Priced], billing: &[&LoadedInput], book: &PriceBook) -> M
         .cloned()
         .collect();
     if overlap.is_empty() {
-        return cell(
+        return Ok(cell(
             Evidence::NotAvailable,
             Value::Null,
             "Billing export and usage logs share no days.",
-        );
+        ));
     }
     let used: Decimal = overlap.iter().map(|d| usage_days[d]).sum();
-    let billed: Decimal = overlap.iter().map(|d| billed_days[d]).sum();
+    let billed = checked_sum(overlap.iter().filter_map(|d| billed_days.get(d).copied()))?;
     let mut m = cell(
         Evidence::Measured,
-        oval(pct(used - billed, billed)),
+        oval(pct(used.checked_sub(billed).ok_or_else(overflow)?, billed)),
         "Request-level cost minus billed cost, as % of billed.",
     );
     m.insert("days".into(), json!(overlap));
     m.insert("request_level_cost".into(), dval(used));
     m.insert("billed_cost".into(), dval(billed));
-    m
+    Ok(m)
 }
 
-fn finance(cfg: &Config, run_rate: Option<Decimal>) -> Value {
+fn finance(cfg: &Config, run_rate: Option<Decimal>) -> Result<Value> {
     let pct_of_revenue = match (cfg.monthly_revenue_usd, run_rate) {
         (Some(rev), Some(rr)) if !rev.is_zero() => cell(
             Evidence::Estimated,
-            dval(rr * hundred() / rev),
+            dval(pct(rr, rev).ok_or_else(overflow)?),
             "Monthly run rate divided by declared monthly revenue.",
         ),
         _ => cell(
@@ -491,14 +508,14 @@ fn finance(cfg: &Config, run_rate: Option<Decimal>) -> Value {
             "Set finance.monthly_revenue_usd and use a window of at least 23 hours.",
         ),
     };
-    json!({
+    Ok(json!({
         "inputs": {
             "monthly_revenue_usd": oval(cfg.monthly_revenue_usd),
             "monthly_successes": cfg.monthly_successes,
             "monthly_requests": cfg.monthly_requests,
         },
         "ai_cogs_pct_of_revenue": Value::Object(pct_of_revenue),
-    })
+    }))
 }
 
 fn headline(report: &Value) -> Value {
@@ -558,7 +575,7 @@ pub fn build(
     let mut billing: Vec<&LoadedInput> = billing.iter().collect();
     billing.sort_by(|a, b| a.sha256.cmp(&b.sha256));
 
-    let (priced, unpriced) = price_all(&usage, book);
+    let (priced, unpriced) = price_all(&usage, |r| book.checked_cost(r))?;
     let (window_json, days) = window(&priced, cfg);
     let s = summary(&priced, &unpriced, book, days)?;
     let items = ledger(&priced, book, cfg);
@@ -584,14 +601,14 @@ pub fn build(
         },
         "window": window_json,
         "summary": s.value,
-        "outcomes": Value::Object(outcomes(&priced, &evals, s.total)),
+        "outcomes": Value::Object(outcomes(&priced, &evals, s.total)?),
         "waste": {
             "measured_total": dval(measured),
             "measured_pct_of_cost": oval(pct(measured, s.total)),
             "items": items_json(&items, days),
         },
-        "finance": finance(cfg, s.run_rate),
-        "reconciliation": Value::Object(reconcile(&priced, &billing, book)),
+        "finance": finance(cfg, s.run_rate)?,
+        "reconciliation": Value::Object(reconcile(&priced, &billing, book)?),
     });
     if let Some(note) = price_staleness(&usage, book) {
         report["summary"]["price_staleness"] = json!(note);

@@ -301,10 +301,16 @@ fn cache(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
                 .map(|i| req[*i].record.uncached_input_tokens)
                 .sum::<u64>(),
         );
-        let input_cost = tokens * rin * mult / million();
-        let ceiling = tokens * (rin - rread).max(Decimal::ZERO) * mult / million();
-        low += (input_cost * cfg.cache_savings_low).min(ceiling);
-        high += (input_cost * cfg.cache_savings_high).min(ceiling);
+        let cost = |rate| tokens.checked_mul(rate)?.checked_mul(mult)?.checked_div(million());
+        let add = |sum: Decimal, fraction| {
+            let ceiling = cost((rin - rread).max(Decimal::ZERO))?;
+            sum.checked_add(cost(rin)?.checked_mul(fraction)?.min(ceiling))
+        };
+        let Some(bounds) = add(low, cfg.cache_savings_low).zip(add(high, cfg.cache_savings_high)) else {
+            item.note = "Decimal overflow in cache opportunity.".into();
+            return item;
+        };
+        (low, high) = bounds;
         count += repeats.len();
         groups_hit += 1;
     }
@@ -372,7 +378,15 @@ fn bloat(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
             let excess = p.record.output_tokens - cut;
             if let Some((r, mult)) = book.rates_for(p.record) {
                 if let Some(out_rate) = r.output {
-                    total += Decimal::from(excess) * out_rate * mult / million();
+                    let Some(next) = Decimal::from(excess)
+                        .checked_mul(out_rate)
+                        .and_then(|v| v.checked_mul(mult))
+                        .and_then(|v| total.checked_add(v / million()))
+                    else {
+                        item.note = "Decimal overflow in output estimate.".into();
+                        return item;
+                    };
+                    total = next;
                     count += 1;
                 }
             }

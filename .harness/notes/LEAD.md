@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-11 (2026-12-29) — handle decimal overflow across report calculations
+
+- Regression: `cargo test --locked --test hardening decimal_extremes_do_not_panic` failed before the fix.
+- Checked aggregate, price, estimate and comparison operations report invalid inputs or unavailable metrics instead of overflowing.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-10 (2026-12-29) — reject overflowing token and request totals
 
 - Regression: `cargo test --locked --test hardening token_totals_never_wrap` failed before the fix.

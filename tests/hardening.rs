@@ -72,3 +72,60 @@ fn token_totals_never_wrap() {
         assert_eq!(code, 2);
     }
 }
+
+#[test]
+fn decimal_extremes_do_not_panic() {
+    use cogsbeacon::compare::compare;
+    use rust_decimal::Decimal;
+    let mut a = basic_report();
+    let mut b = a.clone();
+    a["outcomes"]["value"] = json!(Decimal::MIN.to_string());
+    b["outcomes"]["value"] = json!(Decimal::MAX.to_string());
+    let cmp = compare(&a, &b, &cfg(None));
+    assert_eq!(cmp["cost_per_success"]["label"], "NOT_AVAILABLE");
+    let d = tmpdir();
+    let row = json!({"model":"acme-large","ts":1767225600,"input_tokens":1,"cost":Decimal::MAX.to_string()});
+    let huge = write_rows(&d, "huge.jsonl", &[row.clone(), row]);
+    let case = json!({"case_id":"c","pass":true,"cost":Decimal::MAX.to_string()});
+    let eval = write_rows(&d, "eval.jsonl", &[case.clone(), case]);
+    let normal = fixtures().join("usage_basic.jsonl");
+    for (flag, path) in [
+        ("--usage", huge.as_path()),
+        ("--billing", huge.as_path()),
+        ("--evals", eval.as_path()),
+    ] {
+        let (code, _, err) = run_cli(&[
+            "report",
+            "--pricing",
+            pricing_path().to_str().unwrap(),
+            "--usage",
+            normal.to_str().unwrap(),
+            flag,
+            path.to_str().unwrap(),
+            "--out",
+            d.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 2, "{flag} {err}");
+        assert!(err.contains("overflow"));
+    }
+}
+
+#[test]
+fn extreme_rate_is_an_input_error() {
+    let d = tmpdir();
+    let p = d.join("rates.json");
+    let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(pricing_path()).unwrap()).unwrap();
+    v["models"][0]["input"] = json!(rust_decimal::Decimal::MAX.to_string());
+    std::fs::write(&p, v.to_string()).unwrap();
+    let (code, _, err) = run_cli(&[
+        "report",
+        "--usage",
+        fixtures().join("usage_basic.jsonl").to_str().unwrap(),
+        "--pricing",
+        p.to_str().unwrap(),
+        "--out",
+        d.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("overflow"), "{err}");
+}
