@@ -45,6 +45,14 @@ Controls in this repository:
 - Dependabot updates are reviewed as code changes: a SHA pin stops a tag from moving; it does not
   make the pinned code trustworthy.
 
+## Feature metadata in pull request comments
+
+The feature breakdown exposes feature tags to everyone who can read a pull request.
+Tags can identify projects, customers or internal launches. Use short, non-sensitive
+categories. The renderers escape markup and mentions, but escaping cannot make
+a sensitive product name private. History points contain digests, dates and metrics
+only. Integrity checks detect edits without establishing the identity of the author.
+
 ## Residual risks
 
 - The PR report neutralizes at-sign mentions. Markdown from `cogsbeacon share` keeps

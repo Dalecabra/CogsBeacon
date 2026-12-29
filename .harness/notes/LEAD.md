@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S11 (2026-12-29) — attribute waste per feature and qualify reasoning evidence (RF-14)
+
+- Regression: `cargo test --test features` failed on all four initial cases. Two half-microdollar failures also exposed a rounding discrepancy.
+- Track contributing records in src/waste.rs and allocate six-place residuals in src/analyze.rs. Render escaped feature rows in src/render.rs and src/html.rs. Clamp OTel reasoning in src/adapters/otel.rs and change only the two approved basic assertions in tests/report.rs.
+- Local gate passed. Golden and demo changed only for attribution, reasoning availability and dependent hashes.
+
 ## CORE-CHANGE S11 (2026-12-29) — render trend evidence and decimal sparklines
 
 - Regression: `sparkline_geometry_truncation_and_missing_values` found no sparkline on the initial report.

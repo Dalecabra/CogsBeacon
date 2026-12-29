@@ -53,8 +53,8 @@ fn hand_computed_numbers() {
     assert_eq!(rep["window"]["days"], 7);
     assert_eq!(rep["summary"]["unpriced_records"], 1);
     assert_eq!(rep["gates"]["verdict"], "WARN");
-    assert_eq!(rep["summary"]["reasoning_cost_share_pct"]["label"], "ESTIMATED");
-    assert_eq!(val(&rep["summary"]["reasoning_cost_share_pct"]["value"]), d("0"));
+    assert_eq!(rep["summary"]["reasoning_cost_share_pct"]["label"], "NOT_AVAILABLE");
+    assert!(rep["summary"]["reasoning_cost_share_pct"]["value"].is_null());
     let items = rep["waste"]["items"].as_array().unwrap();
     assert_eq!(items[0]["id"], "cache_opportunity");
     assert_eq!(

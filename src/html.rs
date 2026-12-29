@@ -331,6 +331,26 @@ fn render_waste(out: &mut String, rep: &Value) {
     out.push_str("</section>\n");
 }
 
+fn render_features(out: &mut String, rep: &Value) {
+    let rows = crate::render::feature_rows(rep);
+    if rows.is_empty() {
+        return;
+    }
+    out.push_str("<details class=\"panel\"><summary>By feature</summary>\n<table><thead><tr>");
+    for title in crate::render::FEATURE_HEADERS {
+        let _ = write!(out, "<th>{title}</th>");
+    }
+    out.push_str("</tr></thead><tbody>\n");
+    for row in rows {
+        out.push_str("<tr>");
+        for field in row {
+            let _ = write!(out, "<td>{}</td>", esc_html(&field));
+        }
+        out.push_str("</tr>\n");
+    }
+    out.push_str("</tbody></table></details>\n");
+}
+
 fn render_details(out: &mut String, rep: &Value) {
     let s = get(rep, "summary");
     let o = get(rep, "outcomes");
@@ -617,6 +637,7 @@ pub fn render_html(rep: &Value) -> String {
     render_trend(&mut out, rep);
     render_waste(&mut out, rep);
     render_details(&mut out, rep);
+    render_features(&mut out, rep);
 
     let _ = writeln!(
         out,

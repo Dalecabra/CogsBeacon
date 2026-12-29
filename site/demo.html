@@ -35,7 +35,7 @@
 <tr><td>Cost per 1k requests</td><td class="num">$13.60</td><td>Measured</td></tr>
 <tr><td>Effective cost per 1M tokens</td><td class="num">$5.39</td><td>Measured</td></tr>
 <tr><td>Cache hit ratio</td><td class="num">19.1%</td><td>Measured</td></tr>
-<tr><td>Reasoning cost share</td><td class="num">0.0%</td><td>Estimated</td></tr>
+<tr><td>Reasoning cost share</td><td class="num">—</td><td>Not available — No priced record reports positive reasoning tokens. Zero and an omitted count cannot be distinguished.</td></tr>
 <tr><td>Requests</td><td class="num">92</td><td>Measured</td></tr>
 <tr><td>Eval pass rate</td><td class="num">66.7% (8/12)</td><td>Measured</td></tr>
 <tr><td>Gap vs billed cost</td><td class="num">—</td><td>Not available — Pass --billing (provider cost export) to reconcile against your bill.</td></tr>
@@ -53,7 +53,6 @@
 <li><strong>Retried or duplicated calls:</strong> Attempts linked by idempotency_key or attempt&gt;1.</li>
 <li><strong>Failed calls (billed tokens):</strong> Token cost of calls whose status is error, timeout or rate_limited.</li>
 <li><strong>Agent runs longer than the step limit:</strong> Calls after step 25 in a trace (analysis.max_spans_per_trace).</li>
-<li><strong>Reasoning cost share:</strong> Reasoning tokens are billed as output tokens with no separate rate; attributed at each model&#39;s output rate.</li>
 </ul>
 <h3>Gates</h3>
 <table><thead><tr><th>Gate</th><th>Limit</th><th>Actual</th><th>Result</th></tr></thead><tbody>
@@ -62,7 +61,13 @@
 <tr><td>max_waste_pct</td><td class="num">5</td><td class="num">2.082459</td><td>PASS</td></tr>
 </tbody></table>
 </details>
-<footer>cogsbeacon 0.2.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report fd9eaa74215c · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</footer>
+<details class="panel"><summary>By feature</summary>
+<table><thead><tr><th>Feature</th><th>Cost</th><th>Share</th><th>Requests</th><th>Measured waste</th><th>Waste %</th><th>Largest estimate</th></tr></thead><tbody>
+<tr><td>triage</td><td>$0.6840</td><td>54.7%</td><td>34</td><td>$0.0120</td><td>1.8%</td><td>—</td></tr>
+<tr><td>summary</td><td>$0.3072</td><td>24.6%</td><td>29</td><td>$0.0128</td><td>4.2%</td><td>Cache $0.0735–$0.1434</td></tr>
+<tr><td>chat</td><td>$0.2597</td><td>20.8%</td><td>29</td><td>$0.0012</td><td>0.5%</td><td>—</td></tr>
+</tbody></table></details>
+<footer>cogsbeacon 0.2.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report bcaf5c08c0fc · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</footer>
 </main>
 </body>
 </html>

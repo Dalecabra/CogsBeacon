@@ -57,7 +57,7 @@
     }
   },
   "integrity": {
-    "report_sha256": "a3e450bf844e481608ca49735031a970318930665feac5d20f0bd0f9df54d161"
+    "report_sha256": "f7a3fe91436046a45378ee4cf99be1e8f412fe8784523fec60f3528e3f748002"
   },
   "outcomes": {
     "cases": 12,
@@ -140,6 +140,9 @@
         "key": [
           "triage"
         ],
+        "largest_estimated": null,
+        "measured_waste": "0.015000",
+        "measured_waste_pct": "1.875000",
         "requests": 34,
         "share_pct": "58.525523"
       },
@@ -148,6 +151,14 @@
         "key": [
           "summary"
         ],
+        "largest_estimated": {
+          "cost": "0.143360",
+          "high": "0.143360",
+          "id": "cache_opportunity",
+          "low": "0.073472"
+        },
+        "measured_waste": "0.012800",
+        "measured_waste_pct": "4.166667",
         "requests": 29,
         "share_pct": "22.473801"
       },
@@ -156,6 +167,9 @@
         "key": [
           "chat"
         ],
+        "largest_estimated": null,
+        "measured_waste": "0.001250",
+        "measured_waste_pct": "0.481278",
         "requests": 29,
         "share_pct": "19.000677"
       }
@@ -206,9 +220,9 @@
     },
     "provider_reported": null,
     "reasoning_cost_share_pct": {
-      "label": "ESTIMATED",
-      "note": "Reasoning tokens are billed as output tokens with no separate rate; attributed at each model's output rate.",
-      "value": "0.000000"
+      "label": "NOT_AVAILABLE",
+      "note": "No priced record reports positive reasoning tokens. Zero and an omitted count cannot be distinguished.",
+      "value": null
     },
     "records": 92,
     "requests": 92,
