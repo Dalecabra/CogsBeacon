@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-18 (2026-12-29) — compute window ceilings and p95 ranks with integers
+
+- Regression: `cargo test --locked --test hardening window_days_boundaries` failed before the fix.
+- Use unsigned microsecond ceiling division in analyze.rs. Use n minus floor(n/20) for the nearest-rank p95 in waste.rs.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-22 (2026-12-29) — check normalized pricing prefixes
 
 - Regression: `cargo test --locked --test hardening blank_match_prefix_is_rejected` failed before the fix.

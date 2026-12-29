@@ -343,7 +343,7 @@ fn cache(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
 fn p95(values: &[u64]) -> u64 {
     let mut v = values.to_vec();
     v.sort_unstable();
-    let rank = (0.95f64 * v.len() as f64).ceil() as usize;
+    let rank = v.len() - v.len() / 20;
     v[rank.saturating_sub(1).min(v.len() - 1)]
 }
 

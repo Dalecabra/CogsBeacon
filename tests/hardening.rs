@@ -251,3 +251,19 @@ fn blank_match_prefix_is_rejected() {
         assert!(cogsbeacon::pricing::load_pricebook_bytes(v.to_string().as_bytes(), "price").is_err());
     }
 }
+
+#[test]
+fn window_days_boundaries() {
+    let d = tmpdir();
+    for (end, days) in [
+        ("0001-01-01T22:59:59.999999Z", json!(null)),
+        ("0001-01-01T23:00:00Z", json!(1)),
+        ("0001-01-02T00:00:00Z", json!(1)),
+        ("0001-01-02T00:00:00.000001Z", json!(2)),
+        ("9999-01-01T00:00:00.000001Z", json!(3651695)),
+    ] {
+        let rows = ["0001-01-01", end].map(|ts| json!({"ts":ts,"input_tokens":10,"model":"acme-large"}));
+        let p = write_rows(&d, "span.jsonl", &rows);
+        assert_eq!(report_for(&[&p], &[], &cfg(None), None, &[])["window"]["days"], days);
+    }
+}

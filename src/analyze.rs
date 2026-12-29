@@ -119,7 +119,7 @@ fn window(priced: &[Priced], cfg: &Config) -> (Value, Option<u64>) {
     let days = if cfg_days.is_some() {
         cfg_days
     } else if span >= 23 * 3600 * MICROS_PER_SEC {
-        let d = ((span as f64 / 1e6) / 86_400.0).ceil() as u64;
+        let d = span.unsigned_abs().div_ceil(MICROS_PER_DAY as u64);
         Some(d.max(1))
     } else {
         None
