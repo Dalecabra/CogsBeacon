@@ -128,7 +128,7 @@ pub fn to_int(value: Option<&Value>, field: &str, src: &str, line: usize, defaul
                 Err(int_err(field, src, line, &format!("is negative ({i})")))
             } else {
                 let f = n.as_f64().unwrap_or(f64::NAN);
-                if f.is_finite() && f.fract() == 0.0 {
+                if f.is_finite() && f.fract() == 0.0 && f < u64::MAX as f64 {
                     if f < 0.0 {
                         Err(int_err(field, src, line, &format!("is negative ({f})")))
                     } else {
@@ -139,11 +139,10 @@ pub fn to_int(value: Option<&Value>, field: &str, src: &str, line: usize, defaul
                 }
             }
         }
-        Some(Value::String(s)) => match s.trim().parse::<i64>() {
-            Ok(i) if i < 0 => Err(int_err(field, src, line, &format!("is negative ({i})"))),
-            Ok(i) => Ok(i as u64),
-            Err(_) => Err(int_err(field, src, line, &format!("must be an integer, got {s:?}"))),
-        },
+        Some(Value::String(s)) => s
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| int_err(field, src, line, "must be a non-negative integer")),
         Some(_) => Err(int_err(field, src, line, "must be an integer")),
     }
 }
@@ -234,16 +233,17 @@ pub fn uncached_from_inclusive(
     src: &str,
     line: usize,
 ) -> Result<u64> {
-    total_input.checked_sub(cache_read + cache_write).ok_or_else(|| {
-        Error::adapter(
-            src,
-            line,
-            format!(
-                "cached tokens ({}) exceed input tokens ({total_input})",
-                cache_read + cache_write
-            ),
-        )
-    })
+    total_input
+        .checked_sub(cache_read)
+        .and_then(|n| n.checked_sub(cache_write))
+        .ok_or_else(|| Error::adapter(src, line, "cached tokens exceed input tokens"))
+}
+
+pub(crate) fn write_total(writes: &[(String, u64)], src: &str, line: usize) -> Result<u64> {
+    writes
+        .iter()
+        .try_fold(0u64, |a, (_, n)| a.checked_add(*n))
+        .ok_or_else(|| Error::adapter(src, line, "cache write token overflow"))
 }
 
 /// Accepts an integer (ttl "default") or {ttl: tokens}. Drops zero entries; sorted.

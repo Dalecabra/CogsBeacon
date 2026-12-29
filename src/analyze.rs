@@ -171,31 +171,30 @@ struct Summary {
     run_rate: Option<Decimal>,
 }
 
+fn checked_count(mut counts: impl Iterator<Item = u64>) -> Result<u64> {
+    counts
+        .try_fold(0u64, u64::checked_add)
+        .ok_or_else(|| Error::input("token or request total overflow"))
+}
+
 fn summary(
     priced: &[Priced],
     unpriced: &BTreeMap<(String, String, String), (String, u64)>,
     book: &PriceBook,
     days: Option<u64>,
-) -> Summary {
+) -> Result<Summary> {
     let recs: Vec<&Record> = priced.iter().map(|p| p.record).collect();
     let total: Decimal = priced.iter().filter_map(|p| p.cost).sum();
-    let requests: u64 = recs.iter().map(|r| r.request_count).sum();
-    let priced_requests: u64 = priced
-        .iter()
-        .filter(|p| p.cost.is_some())
-        .map(|p| p.record.request_count)
-        .sum();
-    let uncached: u64 = recs.iter().map(|r| r.uncached_input_tokens).sum();
-    let cache_read: u64 = recs.iter().map(|r| r.cache_read_tokens).sum();
-    let cache_write: u64 = recs.iter().map(|r| r.cache_write_total()).sum();
-    let output: u64 = recs.iter().map(|r| r.output_tokens).sum();
-    let reasoning: u64 = recs.iter().map(|r| r.reasoning_tokens).sum();
-    let priced_tokens: u64 = priced
-        .iter()
-        .filter(|p| p.cost.is_some())
-        .map(|p| p.record.input_tokens_total() + p.record.output_tokens)
-        .sum();
-    let all_input = uncached + cache_read + cache_write;
+    let requests = checked_count(recs.iter().map(|r| r.request_count))?;
+    let paid = || priced.iter().filter(|p| p.cost.is_some()).map(|p| p.record);
+    let priced_requests = checked_count(paid().map(|r| r.request_count))?;
+    let uncached = checked_count(recs.iter().map(|r| r.uncached_input_tokens))?;
+    let cache_read = checked_count(recs.iter().map(|r| r.cache_read_tokens))?;
+    let cache_write = checked_count(recs.iter().map(|r| r.cache_write_total()))?;
+    let output = checked_count(recs.iter().map(|r| r.output_tokens))?;
+    let reasoning = checked_count(recs.iter().map(|r| r.reasoning_tokens))?;
+    let priced_tokens = checked_count(paid().flat_map(|r| [r.input_tokens_total(), r.output_tokens]))?;
+    let all_input = checked_count([uncached, cache_read, cache_write].into_iter())?;
 
     let reported: Vec<&Priced> = priced
         .iter()
@@ -317,7 +316,7 @@ fn summary(
         "unpriced_records": unpriced_records,
         "provider_reported": provider_reported,
     });
-    Summary { value, total, run_rate }
+    Ok(Summary { value, total, run_rate })
 }
 
 fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Map<String, Value> {
@@ -561,7 +560,7 @@ pub fn build(
 
     let (priced, unpriced) = price_all(&usage, book);
     let (window_json, days) = window(&priced, cfg);
-    let s = summary(&priced, &unpriced, book, days);
+    let s = summary(&priced, &unpriced, book, days)?;
     let items = ledger(&priced, book, cfg);
     let measured: Decimal = items.iter().map(|i| i.measured_part).sum();
 

@@ -56,6 +56,14 @@ pub fn load_usage(spec: &str) -> Result<LoadedInput> {
         None => adapters::detect(&path)?,
     };
     let mut records = adapter.parse(&path)?;
+    for r in &records {
+        let writes = adapters::base::write_total(&r.cache_write_tokens, &r.source, r.line)?;
+        r.uncached_input_tokens
+            .checked_add(r.cache_read_tokens)
+            .and_then(|n| n.checked_add(writes))
+            .and_then(|n| n.checked_add(r.output_tokens))
+            .ok_or_else(|| Error::adapter(&r.source, r.line, "record token overflow"))?;
+    }
     intern_record_strings(&mut records);
     records.shrink_to_fit();
     Ok(LoadedInput {

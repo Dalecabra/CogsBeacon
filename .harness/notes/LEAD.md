@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-10 (2026-12-29) — reject overflowing token and request totals
+
+- Regression: `cargo test --locked --test hardening token_totals_never_wrap` failed before the fix.
+- Check cache components during parsing, validate each loaded record and fold summary counters with checked addition. Enable release overflow checks in Cargo.toml.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-09 (2026-12-29) — bound timestamps to the supported UTC calendar
 
 - Regression: `cargo test --locked --test hardening timestamps_out_of_range_rejected` failed before the fix.

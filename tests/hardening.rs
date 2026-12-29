@@ -39,3 +39,36 @@ fn timestamps_out_of_range_rejected() {
         assert!(parse_ts(Some(&json!(ts)), "input", 1).is_ok());
     }
 }
+
+#[test]
+fn token_totals_never_wrap() {
+    use cogsbeacon::inputs::load_usage;
+    let dir = tmpdir();
+    for row in [
+        json!({"input_tokens":1e30}),
+        json!({"input_tokens":"18446744073709551616"}),
+        json!({"input_tokens":u64::MAX, "output_tokens":1}),
+        json!({"input_tokens":2,"cache_read_tokens":u64::MAX,"cache_write_tokens":1}),
+        json!({"input_tokens":0,"uncached_input_tokens":u64::MAX,"cache_read_tokens":1}),
+        json!({"uncached_input_tokens":0,"cache_write_tokens":{"1h":u64::MAX,"5m":1}}),
+    ] {
+        let mut r = json!({"ts":1767225600,"model":"acme-large"});
+        r.as_object_mut().unwrap().extend(row.as_object().unwrap().clone());
+        let path = write_rows(&dir, "overflow.jsonl", &[r]);
+        assert!(load_usage(&format!("jsonl={}", path.display())).is_err());
+    }
+    for field in ["input_tokens", "request_count"] {
+        let row = json!({"ts":1767225600,"model":"acme-large","input_tokens":1,field:u64::MAX});
+        let path = write_rows(&dir, "overflow.jsonl", &[row.clone(), row]);
+        let (code, _, _) = run_cli(&[
+            "report",
+            "--usage",
+            path.to_str().unwrap(),
+            "--pricing",
+            pricing_path().to_str().unwrap(),
+            "--out",
+            dir.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 2);
+    }
+}
