@@ -77,6 +77,13 @@ pub fn verify(
         ));
     }
     let mut msgs = vec![format!("ok   integrity {}", &actual[..12])];
+    if rep["tool"]["version"].as_str() != Some(crate::VERSION) {
+        msgs.push(format!(
+            "FAIL version: use the CogsBeacon version recorded in the report (installed {}).",
+            crate::VERSION
+        ));
+        return Ok((false, msgs));
+    }
     let mut ok = true;
     let loaded_u = usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
     let loaded_e = evals.iter().map(|s| load_evals(s)).collect::<Result<Vec<_>>>()?;

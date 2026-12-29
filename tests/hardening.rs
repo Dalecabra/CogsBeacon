@@ -193,3 +193,22 @@ fn edited_baseline_is_rejected_everywhere() {
     let u = cogsbeacon::inputs::load_usage(usage.to_str().unwrap()).unwrap();
     assert!(cogsbeacon::analyze::build(&[u], &[], &[], &book(), &cfg(None), Some(&original)).is_err());
 }
+
+#[test]
+fn verify_explains_version_mismatch() {
+    let mut r = basic_report();
+    r["tool"]["version"] = json!("0.0.1");
+    r["integrity"]["report_sha256"] = json!(cogsbeacon::analyze::report_hash(&r));
+    let p = tmpdir().join("old.json");
+    std::fs::write(&p, r.to_string()).unwrap();
+    let (code, out, _) = run_cli(&[
+        "verify",
+        p.to_str().unwrap(),
+        "--usage",
+        fixtures().join("usage_basic.jsonl").to_str().unwrap(),
+        "--pricing",
+        pricing_path().to_str().unwrap(),
+    ]);
+    assert_eq!(code, 1);
+    assert!(out.contains("FAIL version"), "{out}");
+}

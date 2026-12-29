@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-16 (2026-12-29) — explain version mismatch before rebuilding
+
+- Regression: `cargo test --locked --test hardening verify_explains_version_mismatch` failed before the fix.
+- Verify the tool version after body integrity and direct the user to the matching binary.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-03 (2026-12-29) — validate stored reports before comparison
 
 - Regression: `cargo test --locked --test hardening edited_baseline_is_rejected_everywhere` failed before the fix.
