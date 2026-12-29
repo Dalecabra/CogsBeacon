@@ -1127,3 +1127,38 @@ fn what_if_resolves_or_reports_target_provider() {
         "0.002000"
     );
 }
+
+#[test]
+fn otel_hashes_ignore_outputs_and_event_times() {
+    use cogsbeacon::inputs::load_usage;
+    let p = fixtures().join("adapters/otel/input.json");
+    let a = load_usage(p.to_str().unwrap()).unwrap();
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
+    for resource in doc["resourceSpans"].as_array_mut().unwrap() {
+        for scope in resource["scopeSpans"].as_array_mut().unwrap() {
+            for span in scope["spans"].as_array_mut().unwrap() {
+                span["events"] = json!([{"timeUnixNano":"2000001","name":"changed"}]);
+                span["attributes"].as_array_mut().unwrap().extend([
+                    json!({"key":"gen_ai.output.messages","value":{"stringValue":"CB-SECRET-MARKER changed"}}),
+                    json!({"key":"gen_ai.completion","value":{"stringValue":"CB-SECRET-MARKER changed"}}),
+                ]);
+            }
+        }
+    }
+    let changed = tmpdir().join("input.json");
+    std::fs::write(&changed, doc.to_string()).unwrap();
+    let b = load_usage(changed.to_str().unwrap()).unwrap();
+    assert_eq!(a.records.len(), b.records.len());
+    for (left, right) in a.records.iter().zip(&b.records) {
+        assert_eq!(left.input_hash, right.input_hash);
+        assert_eq!(left.prefix_hash, right.prefix_hash);
+    }
+    for (i, expected) in [
+        (4, Some("99471cd19ffc958a2434ef0f61138890")),
+        (5, Some("a400a0a0b2deb561cb2792f0cde59868")),
+        (6, None),
+    ] {
+        assert_eq!(a.records[i].input_hash.as_deref(), expected);
+        assert_eq!(a.records[i].prefix_hash.as_deref(), expected);
+    }
+}

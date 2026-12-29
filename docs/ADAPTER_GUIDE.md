@@ -30,7 +30,7 @@ it and the gap is listed under "Known limits" in the README.
   timeout-like `error.type` -> timeout. Unset status with no error -> ok. **VERIFY codes.**
 * trace_id/span_id from the span; latency = (end - start) ns / 1e6; ts = start time.
 * feature_tag: span attribute `cogsbeacon.feature`, else `gen_ai.agent.name`, else none.
-* Text: if message content attributes or events exist, hash the canonical JSON and drop. **VERIFY names.**
+* S9 hashes only the ordered input attributes described in [S9](sources/S9.md). Ignore output and events.
 
 ## bedrock (H2a): model invocation logs
 

@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! OTLP/JSON traces with OpenTelemetry GenAI spans (docs/SPEC.md 3.3).
 //!
-//! Message-content attributes and span events are canonical-JSON hashed in memory and dropped.
+//! Only input attributes contribute to prompt hashes. Never retain message content.
 
 use super::base::*;
 use crate::error::{Error, Result};
 use crate::model::{Record, Status};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
 use std::path::Path;
 
 pub struct OtelAdapter;
@@ -20,13 +19,7 @@ const WRITE_KEYS: &[&str] = &[
     "gen_ai.usage.cache_write.input_tokens",
     "gen_ai.usage.cache_creation.input_tokens",
 ];
-const TEXT_KEYS: &[&str] = &[
-    "gen_ai.input.messages",
-    "gen_ai.output.messages",
-    "gen_ai.system_instructions",
-    "gen_ai.prompt",
-    "gen_ai.completion",
-];
+const TEXT_KEYS: &[&str] = &["gen_ai.system_instructions", "gen_ai.input.messages", "gen_ai.prompt"];
 
 impl Adapter for OtelAdapter {
     fn name(&self) -> &'static str {
@@ -167,19 +160,16 @@ fn span_status(span: &Value, attrs: &Map<String, Value>) -> (Status, Option<Arc<
     (status, None)
 }
 
-fn content_hashes(span: &Value, attrs: &Map<String, Value>) -> Option<(String, String)> {
-    let mut content: BTreeMap<String, Value> = BTreeMap::new();
-    for key in TEXT_KEYS {
-        if let Some(value) = attrs.get(*key) {
-            content.insert((*key).to_string(), value.clone());
-        }
+fn content_hashes(attrs: &Map<String, Value>) -> Option<(String, String)> {
+    // The outer order is semantic. The inner object keys are sorted by serde_json.
+    let pairs: Vec<_> = TEXT_KEYS
+        .iter()
+        .filter_map(|&key| attrs.get(key).map(|v| (key, v)))
+        .collect();
+    if pairs.is_empty() {
+        return None;
     }
-    if let Some(events) = span.get("events").and_then(Value::as_array).filter(|e| !e.is_empty()) {
-        content.insert("events".to_string(), Value::Array(events.clone()));
-    }
-    // serde_json maps are sorted BTreeMaps (no preserve_order feature), so this is canonical JSON.
-    let text = serde_json::to_string(&Value::Object(content.into_iter().collect())).ok()?;
-    (text != "{}").then(|| text_hashes(&text))
+    Some(text_hashes(&serde_json::to_string(&pairs).ok()?))
 }
 
 fn span_record(span: &Value, src: &str, line: usize) -> Result<Option<Record>> {
@@ -224,7 +214,7 @@ fn span_record(span: &Value, src: &str, line: usize) -> Result<Option<Record>> {
     r.error_type = error_type;
     r.latency_ms = end.map(|e| e.saturating_sub(start) / 1_000_000);
     r.feature_tag = str_attr(&attrs, &["cogsbeacon.feature", "gen_ai.agent.name"]);
-    if let Some((input_hash, prefix_hash)) = content_hashes(span, &attrs) {
+    if let Some((input_hash, prefix_hash)) = content_hashes(&attrs) {
         r.input_hash = Some(input_hash.into());
         r.prefix_hash = Some(prefix_hash.into());
     }

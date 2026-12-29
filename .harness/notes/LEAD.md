@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S9 / RF-05 (2026-12-29) — derive OpenTelemetry hashes only from input attributes
+
+- Regression: `otel_hashes_ignore_outputs_and_event_times` changed a null input hash when only output or events changed.
+- In src/adapters/otel.rs serialize ordered input pairs. Record the independent calculation in docs/EXPECTED_NUMBERS.md and change only both hash fields on rows 5–7 of the OTel expectation.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S9 / RF-04 (2026-12-29) — compare only records priced under both models
 
 - Regression: `what_if_compares_like_for_like` gave 0.104400 on the left and `what_if_resolves_or_reports_target_provider` incorrectly returned zero.
