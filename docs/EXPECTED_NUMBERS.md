@@ -1,5 +1,19 @@
 # Expected numbers for the bundled fixtures (hand-computed)
 
+## Version-only change for 0.2.0
+
+Keep all arithmetic and labels below unchanged. Starting with each 0.1.0 report, remove
+`integrity`, set `tool.version` to `0.2.0` and SHA-256 the compact, key-sorted JSON.
+For demo head, substitute the new demo base digest before hashing.
+
+| Report | Old digest prefix | Expected SHA-256 |
+|---|---|---|
+| Basic | `2f9df9274b68` | `d7d2fd73c9edcfb2e94fdf4c29a02bc28323d453131768a6a502bad43b614424` |
+| Demo base | `3736f6814362` | `a3e450bf844e481608ca49735031a970318930665feac5d20f0bd0f9df54d161` |
+| Demo head | `c877444bcdcd` | `fd9eaa74215c66f25fcda3059a546fec72800e9950ee28542eddb59b4de1790a` |
+
+## Basic fixture
+
 Use this to review the first golden files. If the report disagrees, the report is wrong, not this page.
 Fixtures: `tests/fixtures/{usage_basic.jsonl, evals_basic.jsonl, config_basic.toml, pricing_test.json}`.
 Rates are fake test rates (acme-large: in 3.00, out 15.00, cache read 0.30, write 5m 3.75 per 1M).
