@@ -141,12 +141,10 @@ pub fn pct(v: &Value, signed: bool) -> String {
 pub fn pts(v: &Value) -> String {
     let Some(d) = dec(v) else { return DASH.to_string() };
     let q = d.round_dp_with_strategy(2, RoundingStrategy::MidpointNearestEven);
-    let sign = if q < Decimal::ZERO {
-        "-"
-    } else if q > Decimal::ZERO {
-        "+"
-    } else {
-        ""
+    let sign = match q.cmp(&Decimal::ZERO) {
+        std::cmp::Ordering::Less => "-",
+        std::cmp::Ordering::Greater => "+",
+        std::cmp::Ordering::Equal => "",
     };
     format!("{sign}{} pts", fixed(q, 2))
 }
