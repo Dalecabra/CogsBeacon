@@ -9,6 +9,7 @@
   `27de0aa6aabe61303b5464429acd3d78` → `99471cd19ffc958a2434ef0f61138890`, prompt
   `6510c2cd4d32dfcfe549b8d3ad729a1b` → `a400a0a0b2deb561cb2792f0cde59868`, events
   `ce896dc4ca01230ed4e462ef1aa9bd08` → null.
+- AWS regional lookup now covers all three missed Bedrock profiles in the S9 corpus (7/10 → 10/10).
 - **SPEC-CHANGE S8** validates report hashes before comparison, identifies verify version mismatches,
   checks arithmetic ranges and hashes the bytes parsed. Zero priced records now give WARN and
   unavailable costs instead of a possible PASS with a measured zero. Explicit failure gates still win.

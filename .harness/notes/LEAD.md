@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S9 (2026-12-29) — document trace coverage and paired what-if totals
+
+- Regression: `cargo test --test hardening` originally exposed five incorrect measurements or missing diagnostics.
+- Update docs/SPEC.md sections 8, 14 and 15 with the trace, input hashing, regional price and paired repricing contracts. See docs/sources/S9.md.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S9 / RF-08 (2026-12-29) — look up complete geographic Bedrock model IDs
 
 - Regression: `real_world_model_ids_are_priced` priced 7/10, missing the US, EU and APAC Sonnet 4 profiles.
