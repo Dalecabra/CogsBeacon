@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Shared deterministic workload for the benchmark and Linux scale test.
+// Shared deterministic workload for the benchmark and Linux scale test.
 use serde_json::json;
 use std::fs::File;
 use std::io::{BufWriter, Write};

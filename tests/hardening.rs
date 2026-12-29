@@ -445,45 +445,50 @@ fn diagnostics_keep_input_values_private() {
 }
 
 #[cfg(target_os = "linux")]
-#[path = "../examples/bench/generator.rs"]
-mod generator;
+mod linux_scale {
+    use super::common::{pricing_path, run_cli, tmpdir};
+    const BUDGET_BYTES: u64 = 1_000_000_000;
 
-#[cfg(target_os = "linux")]
-#[test]
-#[ignore = "one million native records, run with --release on Linux"]
-fn million_records_stay_within_budget() {
-    let d = tmpdir();
-    let usage = d.join("scale.jsonl");
-    generator::write_records(&usage, 1_000_000).unwrap();
-    let start = std::time::Instant::now();
-    let (code, _, err) = run_cli(&[
-        "report",
-        "--usage",
-        usage.to_str().unwrap(),
-        "--pricing",
-        pricing_path().to_str().unwrap(),
-        "--out",
-        d.to_str().unwrap(),
-    ]);
-    let elapsed = start.elapsed();
-    assert_eq!(code, 0, "{err}");
-    let status = std::fs::read_to_string("/proc/self/status").unwrap();
-    let peak = status
-        .lines()
-        .find_map(|l| l.strip_prefix("VmHWM:"))
-        .unwrap()
-        .split_whitespace()
-        .next()
-        .unwrap()
-        .parse::<u64>()
-        .unwrap()
-        * 1024;
-    eprintln!("1M records: {elapsed:?}, {peak} bytes peak RSS");
-    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(d.join("report.json")).unwrap()).unwrap();
-    assert_eq!(report["summary"]["records"], 1_000_000);
-    std::fs::remove_dir_all(d).unwrap();
-    assert!(peak <= 1_000_000_000, "{peak} bytes peak RSS");
-    assert!(elapsed <= std::time::Duration::from_secs(60));
+    mod generator {
+        include!("../examples/bench/generator.rs");
+    }
+
+    #[test]
+    #[ignore = "one million native records, run with --release on Linux"]
+    fn million_records_stay_within_budget() {
+        let d = tmpdir();
+        let usage = d.join("scale.jsonl");
+        generator::write_records(&usage, 1_000_000).unwrap();
+        let start = std::time::Instant::now();
+        let (code, _, err) = run_cli(&[
+            "report",
+            "--usage",
+            usage.to_str().unwrap(),
+            "--pricing",
+            pricing_path().to_str().unwrap(),
+            "--out",
+            d.to_str().unwrap(),
+        ]);
+        let elapsed = start.elapsed();
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let peak = status
+            .lines()
+            .find_map(|l| l.strip_prefix("VmHWM:"))
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse::<u64>()
+            .unwrap()
+            * 1024;
+        eprintln!("peak_rss_bytes={peak} budget_bytes={BUDGET_BYTES}");
+        assert_eq!(code, 0, "{err}");
+        let report: serde_json::Value = serde_json::from_slice(&std::fs::read(d.join("report.json")).unwrap()).unwrap();
+        assert_eq!(report["summary"]["records"], 1_000_000);
+        std::fs::remove_dir_all(d).unwrap();
+        assert!(peak <= BUDGET_BYTES, "{peak} bytes peak RSS");
+        assert!(elapsed <= std::time::Duration::from_secs(60));
+    }
 }
 
 // Exercise the library parsers directly for expensive loops. Full CLI dispatch
