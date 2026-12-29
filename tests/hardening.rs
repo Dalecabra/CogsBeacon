@@ -1162,3 +1162,54 @@ fn otel_hashes_ignore_outputs_and_event_times() {
         assert_eq!(a.records[i].prefix_hash.as_deref(), expected);
     }
 }
+
+#[test]
+fn real_world_model_ids_are_priced() {
+    // Public identifiers and the matching clauses are recorded in docs/sources/S9.md.
+    let book = cogsbeacon::pricing::load_pricebook(&root().join("data/pricing.json")).unwrap();
+    let models = [
+        ("openai", "gpt-4o-mini"),
+        ("openai", "gpt-4o-mini-2024-07-18"),
+        ("bedrock", "amazon.nova-lite-v1:0"),
+        ("bedrock", "amazon.nova-micro-v1:0"),
+        ("bedrock", "amazon.nova-pro-v1:0"),
+        ("bedrock", "anthropic.claude-sonnet-4-20250514-v1:0"),
+        ("bedrock", "global.anthropic.claude-sonnet-4-20250514-v1:0"),
+        ("bedrock", "us.anthropic.claude-sonnet-4-20250514-v1:0"),
+        ("bedrock", "eu.anthropic.claude-sonnet-4-20250514-v1:0"),
+        ("bedrock", "apac.anthropic.claude-sonnet-4-20250514-v1:0"),
+    ];
+    let mut missing = Vec::new();
+    for (provider, id) in models {
+        let price = book.lookup(provider, id, "default").0;
+        if provider == "bedrock" {
+            let aws = book.lookup("aws", id, "default").0;
+            assert_eq!(price.as_ref().map(|p| &p.model), aws.as_ref().map(|p| &p.model), "{id}");
+            if let Some(p) = price.as_ref() {
+                assert_eq!(p.provider, "aws");
+                if id.starts_with("global.") {
+                    assert!(p.model.starts_with("global."));
+                }
+                if ["us.", "eu.", "apac."].iter().any(|s| id.starts_with(s)) {
+                    assert!(p.model.starts_with("regional."));
+                }
+            }
+        }
+        if price.is_none() {
+            missing.push(id);
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "{}/{} priced, missing {missing:?}",
+        models.len() - missing.len(),
+        models.len()
+    );
+    for bad in [
+        "xx.anthropic.claude-sonnet-4-20250514-v1:0",
+        "us.anthropic.claude-sonnet-4-20250514-v1:0-extra",
+        "us.anthropic.unknown",
+    ] {
+        assert!(book.lookup("bedrock", bad, "default").0.is_none());
+    }
+}

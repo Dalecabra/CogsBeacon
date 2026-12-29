@@ -232,6 +232,18 @@ impl PriceBook {
                 }
             }
         }
+        // S-S9-03/04: a Bedrock geography prefixes a complete model id. Never apply
+        // this fallback to global profiles, partial ids or a different vendor's prices.
+        if matches!(p.as_str(), "aws" | "bedrock" | "") {
+            let id = m.rsplit('/').next().unwrap_or_default();
+            if let Some(("us" | "eu" | "apac", model)) = id.split_once('.') {
+                let regional = format!("regional.{model}");
+                let exact = |tier: &str| self.by_key.contains_key(&("aws".into(), regional.clone(), tier.into()));
+                if model.starts_with("anthropic.") && (exact(&t) || exact(DEFAULT_TIER)) {
+                    return self.lookup_uncached("aws", &regional, &t);
+                }
+            }
+        }
         (None, Decimal::ONE, Some("model not in pricing snapshot".to_string()))
     }
 

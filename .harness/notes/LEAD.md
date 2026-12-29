@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S9 / RF-08 (2026-12-29) — look up complete geographic Bedrock model IDs
+
+- Regression: `real_world_model_ids_are_priced` priced 7/10, missing the US, EU and APAC Sonnet 4 profiles.
+- In src/pricing.rs try exact AWS regional keys after ordinary lookup. All 10 now resolve. The provider alias hypothesis was dropped because every Bedrock result matched AWS before this change.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S9 / RF-05 (2026-12-29) — derive OpenTelemetry hashes only from input attributes
 
 - Regression: `otel_hashes_ignore_outputs_and_event_times` changed a null input hash when only output or events changed.
