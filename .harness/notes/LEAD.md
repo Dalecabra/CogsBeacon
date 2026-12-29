@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S11 (2026-12-29) — bind history to checked reports and distinguish repeated runs
+
+- Regression: The new chain, sorting and cap tests in tests/trend.rs failed when --history was unknown.
+- Add src/trend.rs and connect it through src/lib.rs, src/analyze.rs, src/cli.rs and src/verify.rs. Use the plain report digest for the current point. Compare retained history and the rebuilt trend during verification.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S10 (2026-12-29) — document project setup and annotated tag pins
 
 - Regression: The child-process tests in tests/init.rs exercise discovery, refusals and the complete verify flow.

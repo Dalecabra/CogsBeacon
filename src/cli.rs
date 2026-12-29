@@ -2,7 +2,7 @@
 //! Command line. Exit codes: 0 pass/warn, 1 gate breached (or verify failed), 2 input error, 3 unpriced gate.
 
 use crate::adapters;
-use crate::analyze::{build, build_what_if, parse_model_mapping};
+use crate::analyze::{build_what_if, build_with_history, parse_model_mapping};
 use crate::compare::compare;
 use crate::config::{Config, load_config};
 use crate::doctor::run_doctor;
@@ -16,7 +16,7 @@ use crate::jsonutil::pretty;
 use crate::pricing::{PriceBook, load_pricebook, load_pricebook_bytes};
 use crate::render::{clean_text, money, pct, render};
 use crate::share::{ShareFormat, render_share};
-use crate::verify::{load_checked_report, load_report, verify};
+use crate::verify::{load_checked_report, load_report, verify_with_history};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use std::ffi::OsString;
@@ -93,6 +93,9 @@ struct Common {
 
 #[derive(Args)]
 struct ReportArgs {
+    /// A previous report.json to include in the trend (repeatable)
+    #[arg(long)]
+    history: Vec<String>,
     #[command(flatten)]
     common: Common,
     /// Output directory
@@ -102,6 +105,9 @@ struct ReportArgs {
 
 #[derive(Args)]
 struct VerifyArgs {
+    /// A previous report.json to include in the trend (repeatable)
+    #[arg(long)]
+    history: Vec<String>,
     report: String,
     #[command(flatten)]
     common: Common,
@@ -223,7 +229,12 @@ fn do_report(a: &ReportArgs, out: &mut String) -> Result<i32> {
     let usage = c.usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
     let ev = c.evals.iter().map(|s| load_evals(s)).collect::<Result<Vec<_>>>()?;
     let billing = c.billing.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
-    let rep = build(&usage, &ev, &billing, &book, &cfg, base.as_ref())?;
+    let history = a
+        .history
+        .iter()
+        .map(|p| load_checked_report(Path::new(p)))
+        .collect::<Result<Vec<_>>>()?;
+    let rep = build_with_history(&usage, &ev, &billing, &book, &cfg, base.as_ref(), &history)?;
     let dir = PathBuf::from(&a.out);
     std::fs::create_dir_all(&dir)?;
     std::fs::write(dir.join("report.json"), pretty(&rep))?;
@@ -245,8 +256,8 @@ fn do_report(a: &ReportArgs, out: &mut String) -> Result<i32> {
 fn do_verify(a: &VerifyArgs, out: &mut String) -> Result<i32> {
     let c = &a.common;
     let base = c.baseline.as_deref().map(Path::new);
-    let (ok, msgs) = verify(
-        Path::new(&a.report),
+    let (ok, msgs) = verify_with_history(
+        (Path::new(&a.report), &a.history),
         &c.usage,
         &c.evals,
         &c.billing,

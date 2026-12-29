@@ -57,6 +57,19 @@ pub fn verify(
     cfg: &Config,
     book: &PriceBook,
 ) -> Result<(bool, Vec<String>)> {
+    verify_with_history((report_path, &[]), usage, evals, billing, baseline, cfg, book)
+}
+
+/// Check the complete report and its optional history against supplied inputs.
+pub fn verify_with_history(
+    (report_path, paths): (&Path, &[String]),
+    usage: &[String],
+    evals: &[String],
+    billing: &[String],
+    baseline: Option<&Path>,
+    cfg: &Config,
+    book: &PriceBook,
+) -> Result<(bool, Vec<String>)> {
     let rep = load_report(report_path)?;
     let claimed = rep
         .get("integrity")
@@ -154,7 +167,28 @@ pub fn verify(
     if !ok {
         return Ok((false, msgs));
     }
-    let rebuilt = build(&loaded_u, &loaded_e, &loaded_b, book, cfg, base.as_ref())?;
+    let mut rebuilt = build(&loaded_u, &loaded_e, &loaded_b, book, cfg, base.as_ref())?;
+    let result = paths
+        .iter()
+        .map(|p| load_checked_report(Path::new(p)))
+        .collect::<Result<Vec<_>>>();
+    if let Ok(history) = &result {
+        crate::trend::unique_files(history)?;
+    }
+    let result = result.and_then(|history| crate::trend::attach(&mut rebuilt, &history));
+    if let Err(e) = result {
+        msgs.push(format!("FAIL history: {e}"));
+        return Ok((false, msgs));
+    }
+    if rebuilt["provenance"].get("history") != rep["provenance"].get("history")
+        || rebuilt.get("trend") != rep.get("trend")
+    {
+        msgs.push("FAIL history: retained reports or computed trend differ".to_string());
+        return Ok((false, msgs));
+    }
+    if !paths.is_empty() {
+        msgs.push("ok   history".to_string());
+    }
     let new_hash = rebuilt["integrity"]["report_sha256"].as_str().unwrap_or("").to_string();
     if new_hash != claimed {
         msgs.push(format!(

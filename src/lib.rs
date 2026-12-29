@@ -24,6 +24,7 @@ pub mod pricing;
 pub mod render;
 pub mod share;
 pub mod timeutil;
+mod trend;
 pub mod verify;
 pub mod waste;
 

@@ -635,6 +635,21 @@ pub fn report_hash(report: &Value) -> String {
     sha256_text(&canonical(&Value::Object(body)))
 }
 
+pub fn build_with_history(
+    usage: &[LoadedInput],
+    evals: &[LoadedEvals],
+    billing: &[LoadedInput],
+    book: &PriceBook,
+    cfg: &Config,
+    baseline: Option<&Value>,
+    history: &[Value],
+) -> Result<Value> {
+    let mut report = build(usage, evals, billing, book, cfg, baseline)?;
+    crate::trend::unique_files(history)?;
+    crate::trend::attach(&mut report, history)?;
+    Ok(report)
+}
+
 pub fn build(
     usage: &[LoadedInput],
     evals: &[LoadedEvals],
