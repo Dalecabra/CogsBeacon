@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-17 (2026-12-29) — saturate retry windows at the timestamp limit
+
+- Regression: `cargo test --locked --test hardening config_extremes_are_safe` failed before the fix.
+- Use saturating conversion in waste.rs. Compare item totals separately from the notes that name different configured seconds.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-11 (2026-12-29) — handle decimal overflow across report calculations
 
 - Regression: `cargo test --locked --test hardening decimal_extremes_do_not_panic` failed before the fix.

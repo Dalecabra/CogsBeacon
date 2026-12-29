@@ -129,3 +129,23 @@ fn extreme_rate_is_an_input_error() {
     assert_eq!(code, 2);
     assert!(err.contains("overflow"), "{err}");
 }
+
+#[test]
+fn config_extremes_are_safe() {
+    let mut config = cfg(None);
+    let usage = fixtures().join("usage_basic.jsonl");
+    config.retry_window_seconds = i64::MAX as u64;
+    let a = report_for(&[&usage], &[], &config, None, &[]);
+    config.retry_window_seconds = u64::MAX;
+    let b = report_for(&[&usage], &[], &config, None, &[]);
+    for report in [a, b] {
+        assert_eq!(report["waste"]["measured_total"], "0.016500");
+        let retry = report["waste"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == "retry_duplication")
+            .unwrap();
+        assert_eq!(retry["cost"], "0.004125");
+    }
+}

@@ -132,7 +132,9 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
             chains.push((g, true));
         }
     }
-    let window_us = i64::try_from(cfg.retry_window_seconds).unwrap_or(i64::MAX / 2_000_000) * 1_000_000;
+    let window_us = i64::try_from(cfg.retry_window_seconds)
+        .unwrap_or(i64::MAX)
+        .saturating_mul(1_000_000);
     for g in by_hash.items {
         if g.len() < 2 {
             continue;
