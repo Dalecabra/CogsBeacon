@@ -104,11 +104,11 @@ fn bar_px(val: Decimal, max_val: Decimal) -> u32 {
     scaled.to_u32().unwrap_or(0).min(BAR_WIDTH)
 }
 
-fn render_svg_bar(width_px: u32, fill: &str) -> String {
+fn render_svg_bar(width_px: u32, class: &str) -> String {
     format!(
         "<svg width=\"{BAR_WIDTH}\" height=\"12\" viewBox=\"0 0 {BAR_WIDTH} 12\" role=\"img\" aria-label=\"Relative cost bar\">\
-         <rect x=\"0\" y=\"0\" width=\"{BAR_WIDTH}\" height=\"12\" rx=\"3\" fill=\"#e2e8f0\"/>\
-         <rect x=\"0\" y=\"0\" width=\"{width_px}\" height=\"12\" rx=\"3\" fill=\"{fill}\"/>\
+         <rect x=\"0\" y=\"0\" width=\"{BAR_WIDTH}\" height=\"12\" rx=\"3\" class=\"track\"/>\
+         <rect x=\"0\" y=\"0\" width=\"{width_px}\" height=\"12\" rx=\"3\" class=\"{class}\"/>\
          </svg>"
     )
 }
@@ -186,8 +186,6 @@ fn render_headline(out: &mut String, rep: &Value) {
     out.push_str("</section>\n");
 }
 
-const TREND_CSS: &str = ".trend svg{display:block;max-width:100%;color:var(--accent,#146652)}.trend polyline{fill:none;stroke:currentColor;stroke-width:2}.trend circle{fill:currentColor}.trend figure{margin:12px 0}";
-
 fn sparkline(out: &mut String, points: &[Value], key: &str, title: &str) {
     let values = points.iter().filter_map(|p| dec(&p[key])).collect::<Vec<_>>();
     let Some((&min, &max)) = values.iter().min().zip(values.iter().max()) else {
@@ -252,7 +250,7 @@ fn render_waste(out: &mut String, rep: &Value) {
         let ev_cls = evidence_class(ev);
         let is_na = get(it, "label").as_str() == Some("NOT_AVAILABLE");
         let w_px = bar_px(item_rank_decimal(it), max_val);
-        let fill = if ev == "Measured" { "#dc2626" } else { "#2563eb" };
+        let fill = if ev == "Measured" { "measured" } else { "estimated" };
 
         let (window_str, month_str, calls_str, fix_or_note) = if is_na {
             (
@@ -336,7 +334,7 @@ fn render_features(out: &mut String, rep: &Value) {
     if rows.is_empty() {
         return;
     }
-    out.push_str("<details class=\"panel\"><summary>By feature</summary>\n<table><thead><tr>");
+    out.push_str("<details class=\"panel\" open><summary>By feature</summary>\n<table><thead><tr>");
     for title in crate::render::FEATURE_HEADERS {
         let _ = write!(out, "<th>{title}</th>");
     }
@@ -357,8 +355,8 @@ fn render_details(out: &mut String, rep: &Value) {
     let rec = get(rep, "reconciliation");
     let fin = get(get(rep, "finance"), "ai_cogs_pct_of_revenue");
 
-    out.push_str("<details class=\"panel\">\n");
-    out.push_str("<summary>Breakdown, assumptions and inputs</summary>\n");
+    out.push_str("<details class=\"panel\" open>\n");
+    out.push_str("<summary>Usage, cost and coverage</summary>\n");
 
     out.push_str("<h3>Summary</h3>\n");
     out.push_str("<table><thead><tr><th>Metric</th><th>Value</th><th>Evidence</th></tr></thead><tbody>\n");
@@ -490,6 +488,13 @@ fn render_details(out: &mut String, rep: &Value) {
         out.push_str("</ul>\n");
     }
 
+    out.push_str("</details>\n");
+}
+
+fn render_gates(out: &mut String, rep: &Value) {
+    let s = &rep["summary"];
+    let o = &rep["outcomes"];
+    out.push_str("<details class=\"panel\" open><summary>Gates &amp; assumptions</summary>\n");
     out.push_str("<h3>Assumptions</h3>\n<ul>\n");
     for it in waste_items(rep) {
         let assumption = text_of(get(it, "assumption"));
@@ -560,48 +565,75 @@ fn render_details(out: &mut String, rep: &Value) {
     out.push_str("</details>\n");
 }
 
-const CSS: &str = "\
-:root{color-scheme:light;}\
-body{margin:0;padding:24px;background:#f8fafc;color:#0f172a;\
-font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif;\
-font-size:15px;line-height:1.5;}\
-.wrap{max-width:960px;margin:0 auto;}\
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px;}\
-header h1{margin:0;font-size:22px;font-weight:700;}\
-.badge{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;font-size:13px;letter-spacing:.04em;border:1px solid;}\
-.badge-pass{background:#dcfce7;color:#166534;border-color:#22c55e;}\
-.badge-warn{background:#fef3c7;color:#92400e;border-color:#f59e0b;}\
-.badge-fail{background:#fee2e2;color:#991b1b;border-color:#ef4444;}\
-.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-bottom:20px;}\
-.stat-card,.panel{background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:16px 18px;}\
-.panel{margin-bottom:18px;}\
-.stat-title{font-size:13px;color:#475569;margin-bottom:6px;}\
-.stat-value{font-size:28px;font-weight:700;letter-spacing:-.02em;margin-bottom:6px;}\
-.stat-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;}\
-.stat-sub,.stat-note,.muted{color:#475569;font-size:13px;}\
-.stat-note{margin-top:6px;}\
-.ev-pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;}\
-.ev-measured{background:#dbeafe;color:#1e40af;}\
-.ev-estimated{background:#f3e8ff;color:#6b21a8;}\
-.ev-na{background:#f1f5f9;color:#475569;}\
-h2{margin:0 0 6px;font-size:18px;}\
-h3{margin:16px 0 8px;font-size:15px;}\
-.waste-list{list-style:none;padding:0;margin:12px 0;display:flex;flex-direction:column;gap:12px;}\
-.waste-item{border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;background:#f8fafc;}\
-.waste-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;}\
-.waste-head{display:flex;align-items:center;gap:8px;min-width:220px;flex:1;}\
-.waste-bar{display:flex;align-items:center;}\
-.waste-nums{display:flex;gap:12px;font-size:13px;color:#334155;font-variant-numeric:tabular-nums;}\
-.waste-fix{margin-top:6px;font-size:13px;color:#334155;}\
-.measured-summary{margin:12px 0 0;font-size:14px;}\
-details summary{cursor:pointer;font-weight:600;font-size:16px;}\
-table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:14px;}\
-th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #e2e8f0;}\
-th{background:#f8fafc;font-weight:600;color:#334155;}\
-td.num{font-variant-numeric:tabular-nums;}\
-footer{margin-top:16px;font-size:12px;color:#475569;}\
-code{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;background:#f1f5f9;padding:1px 4px;border-radius:4px;}\
-";
+fn safe_word(s: &str) -> bool {
+    !s.is_empty() && !matches!(s, "." | "..") && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+fn render_verify(out: &mut String, rep: &Value) {
+    let p = &rep["provenance"];
+    let mut command = String::from("cogsbeacon verify report.json");
+    let mut rows = String::new();
+    let mut add = |name: &str, digest: &Value| {
+        let _ = writeln!(
+            rows,
+            "<tr><th>{}</th><td><code>{}</code></td></tr>",
+            esc_html(name),
+            esc_html(digest.as_str().unwrap_or(DASH))
+        );
+    };
+    add("Report", &rep["integrity"]["report_sha256"]);
+    for (kind, reader) in [("usage", "adapter"), ("evals", "reader"), ("billing", "adapter")] {
+        for (i, file) in p[kind].as_array().into_iter().flatten().enumerate() {
+            let name = file["name"]
+                .as_str()
+                .filter(|s| safe_word(s))
+                .map(String::from)
+                .unwrap_or_else(|| format!("{}_FILE_{}", kind.to_ascii_uppercase(), i + 1));
+            let format = file[reader].as_str().filter(|s| safe_word(s) && !s.starts_with('-'));
+            let flag = match format {
+                Some(format) => format!("{format}={name}"),
+                None => format!("{}_FILE_{}", kind.to_ascii_uppercase(), i + 1),
+            };
+            let _ = write!(command, " --{kind} {flag}");
+            add(&flag, &file["sha256"]);
+        }
+    }
+    if !p["baseline"].is_null() {
+        command.push_str(" --baseline BASELINE_REPORT");
+        add("BASELINE_REPORT", &p["baseline"]["report_sha256"]);
+    }
+    let config = &p["config_sha256"];
+    if config.as_str() == Some(crate::config::Config::default().sha256().as_str()) {
+        add("Default configuration", config);
+    } else {
+        command.push_str(" --config CONFIG_FILE");
+        add("CONFIG_FILE", config);
+    }
+    let pricing = &p["pricing"]["sha256"];
+    if pricing.as_str() == Some(crate::jsonutil::sha256_bytes(crate::pricing::BUNDLED_PRICING).as_str()) {
+        add("Bundled pricing", pricing);
+    } else {
+        command.push_str(" --pricing PRICING_FILE");
+        add("PRICING_FILE", pricing);
+    }
+    for (i, prior) in p["history"].as_array().into_iter().flatten().enumerate() {
+        let name = format!("HISTORY_REPORT_{}", i + 1);
+        let _ = write!(command, " --history {name}");
+        add(&name, &prior["report_sha256"]);
+    }
+    out.push_str(r#"<section class="panel"><h2>Verify this report</h2><p>Use the original files and the same CogsBeacon version. Replace uppercase placeholders with local paths.</p>"#);
+    let _ = writeln!(out, "<pre>{}</pre>", esc_html(&command));
+    if rep.get("trend").is_some() {
+        out.push_str(
+            "<p>Include any omitted duplicate runs from the original command to reproduce the trend note.</p>",
+        );
+    }
+    out.push_str("<h3>SHA-256 digests</h3><p class=\"muted\">Configuration uses effective settings. Reports use the integrity digest. Other files use their original bytes.</p><table><tbody>");
+    out.push_str(&rows);
+    out.push_str("</tbody></table></section>\n");
+}
+
+const CSS: &str = include_str!("report.css");
 
 /// Render a deterministic, offline, zero-JavaScript HTML report from `report.json`.
 pub fn render_html(rep: &Value) -> String {
@@ -620,24 +652,44 @@ pub fn render_html(rep: &Value) -> String {
 
     let mut out = String::with_capacity(8192);
     out.push_str("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
+    out.push_str(
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\n",
+    );
     out.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
     let _ = writeln!(out, "<title>CogsBeacon Report \u{b7} {}</title>", esc_html(&verdict));
-    let trend_css = if rep.get("trend").is_some() { TREND_CSS } else { "" };
-    let _ = writeln!(
-        out,
-        "<style>{CSS}{trend_css}</style>\n</head>\n<body>\n<main class=\"wrap\">"
-    );
+
+    let _ = writeln!(out, "<style>{CSS}</style>\n</head>\n<body>\n<main class=\"wrap\">");
     let _ = writeln!(
         out,
         "<header><h1>CogsBeacon</h1><span class=\"badge {v_cls}\">{}</span></header>",
         esc_html(&verdict)
     );
 
+    out.push_str("<fieldset><legend>Report section</legend>\n");
+    for (id, name) in [
+        ("overview", "Overview &amp; waste"),
+        ("models", "Models &amp; features"),
+        ("gates", "Gates &amp; assumptions"),
+        ("verify", "Verify"),
+    ] {
+        let selected = if id == "overview" { " checked" } else { "" };
+        let _ = write!(
+            out,
+            r#"<input type="radio" name="section" id="{id}"{selected}><label for="{id}">{name}</label>"#
+        );
+    }
+    out.push_str("<div class=\"view overview\">\n");
     render_headline(&mut out, rep);
     render_trend(&mut out, rep);
     render_waste(&mut out, rep);
+    out.push_str("</div><div class=\"view models\">\n");
     render_details(&mut out, rep);
     render_features(&mut out, rep);
+    out.push_str("</div><div class=\"view gates\">\n");
+    render_gates(&mut out, rep);
+    out.push_str("</div><div class=\"view verify\">\n");
+    render_verify(&mut out, rep);
+    out.push_str("</div></fieldset>\n");
 
     let _ = writeln!(
         out,

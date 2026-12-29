@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S13 (2026-12-29) — build an offline four-panel report with reproducible verify commands
+
+- Regression: Both tests in tests/html_contract.rs failed on the old report.
+- Move bundled bytes to src/pricing.rs for src/cli.rs and src/html.rs. Add embedded src/report.css and placeholder digests. Validate mobile, keyboard and print offline.
+- Local gate passed. Only the four derived HTML files changed.
+
 ## CORE-CHANGE S12 (2026-12-29) — document static routing and its accounting limits
 
 - Regression: Tests in tests/routing.rs pin the route, request and format contracts.

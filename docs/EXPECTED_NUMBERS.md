@@ -101,3 +101,15 @@ support calls change from 4 × 0.016500 to 4 × 0.001375. For the second policy
 two matched calls already use the target. The two chat calls fall from 0.009000
 to 0.000750 and row 12 rises from zero to 0.0000375. The projected amount and
 delta round independently to 0.096188 and −0.008212 at six decimal places.
+
+## S13 — HTML verification commands
+
+The HTML redesign alone changes no arithmetic or report digest. The basic
+fixture uses a non-default config and a custom price book. The demo head
+uses its non-default config, a baseline and bundled prices. Neither uses
+billing or history.
+
+```text
+cogsbeacon verify report.json --usage jsonl=usage_basic.jsonl --evals jsonl=evals_basic.jsonl --config CONFIG_FILE --pricing PRICING_FILE
+cogsbeacon verify report.json --usage jsonl=usage-head.jsonl --evals jsonl=evals-head.jsonl --baseline BASELINE_REPORT --config CONFIG_FILE
+```
