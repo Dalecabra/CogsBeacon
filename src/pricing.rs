@@ -320,7 +320,7 @@ fn rate(v: &Value, w: &str) -> Result<Decimal> {
         Value::String(s) => s.clone(),
         _ => return Err(Error::pricing(format!("{w}: rate must be a number or numeric string"))),
     };
-    let d = parse_decimal(&s).ok_or_else(|| Error::pricing(format!("{w}: not a number: {s:?}")))?;
+    let d = parse_decimal(&s).ok_or_else(|| Error::pricing(format!("{w}: not a number")))?;
     if d < Decimal::ZERO {
         return Err(Error::pricing(format!("{w}: rate must be finite and >= 0")));
     }

@@ -401,3 +401,45 @@ fn empty_inputs_never_pass_silently() {
     }
     assert!(basic_report()["summary"].get("skipped_lines").is_none());
 }
+
+#[test]
+fn diagnostics_keep_input_values_private() {
+    let d = tmpdir();
+    let p = d.join("private.jsonl");
+    let valid = fixtures().join("usage_basic.jsonl");
+    let mut bad = Vec::new();
+    for (flag, body) in [
+        ("--evals", format!(r#"{{"case_id":"c","passed":"{SECRET}"}}"#)),
+        (
+            "--evals",
+            format!(r#"{{"case_id":"c","passed":true,"cost":"{SECRET}"}}"#),
+        ),
+        (
+            "--usage",
+            format!(r#"{{"ts":"bad","model":"m","input_tokens":1,"input_text":"{SECRET}"}}"#),
+        ),
+        ("--config", format!("broken = {SECRET}")),
+        (
+            "--pricing",
+            std::fs::read_to_string(pricing_path())
+                .unwrap()
+                .replace("\"3.00\"", &format!("\"{SECRET}\"")),
+        ),
+    ] {
+        std::fs::write(&p, body).unwrap();
+        let (code, out, err) = run_cli(&[
+            "report",
+            "--usage",
+            valid.to_str().unwrap(),
+            flag,
+            p.to_str().unwrap(),
+            "--out",
+            d.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 2, "{flag}");
+        if err.contains(SECRET) || out.contains(SECRET) {
+            bad.push(flag);
+        }
+    }
+    assert!(bad.is_empty(), "values echoed by {bad:?}");
+}

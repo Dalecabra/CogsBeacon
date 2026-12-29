@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / privacy (2026-12-29) — keep rejected values out of parser diagnostics
+
+- Regression: `cargo test --locked --test hardening diagnostics_keep_input_values_private` failed before the fix.
+- The hardening matrix exposed value echoes in numeric fields, eval flags and TOML diagnostics. Report field names or the TOML line without reproducing the rejected material.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-15 (2026-12-29) — distinguish unavailable costs from zero-priced calls
 
 - Regression: `cargo test --locked --test hardening empty_inputs_never_pass_silently` failed before the fix.

@@ -209,8 +209,7 @@ pub fn to_decimal(value: Option<&Value>, field: &str, src: &str, line: usize) ->
         Some(Value::String(s)) => s.clone(),
         Some(_) => return Err(Error::adapter(src, line, format!("{field} must be a number"))),
     };
-    let d =
-        parse_decimal(&s).ok_or_else(|| Error::adapter(src, line, format!("{field} must be a number, got {s:?}")))?;
+    let d = parse_decimal(&s).ok_or_else(|| Error::adapter(src, line, format!("{field} must be a number")))?;
     if d < Decimal::ZERO {
         return Err(Error::adapter(src, line, format!("{field} must be finite and >= 0")));
     }
