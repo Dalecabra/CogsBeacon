@@ -86,7 +86,7 @@
     }
   },
   "integrity": {
-    "report_sha256": "bcaf5c08c0fcc6d3489bb964225951cea9ebe437bd0503376ecae399e8cf9a98"
+    "report_sha256": "76df7d17242b1a49c4e22cb3b8d825e04146c72e3185a334547a445963997f87"
   },
   "outcomes": {
     "cases": 12,
@@ -99,7 +99,7 @@
   },
   "provenance": {
     "baseline": {
-      "report_sha256": "f7a3fe91436046a45378ee4cf99be1e8f412fe8784523fec60f3528e3f748002"
+      "report_sha256": "47deb83c9b2c6da40f80242b6d124e8fc87bc025340f3cf7dbd9dced2bbb307b"
     },
     "billing": [],
     "config_sha256": "c828580a7cc5265be40b8cb2ee24d2b36766e772f4da3ed7525a5533b1be9105",
@@ -113,10 +113,10 @@
     ],
     "pricing": {
       "currency": "USD",
-      "fetched": "2026-12-16",
-      "sha256": "3619d53f6ed9157ec78cfcbec0c9781086efd36fd2ee2d6118f386a6971f5ba4",
-      "snapshot_id": "genai-prices-555477bbe2a5",
-      "source": "https://github.com/pydantic/genai-prices/blob/555477bbe2a59fae337d742407d5971dcbca8df7/prices/new_data/v3/data.json"
+      "fetched": "2026-12-29",
+      "sha256": "0993d3057c0afacfcd68ec3b6ec1b121ff9d14249accba8504c8d52f71131961",
+      "snapshot_id": "genai-prices-18b6cbfbea4f",
+      "source": "https://github.com/pydantic/genai-prices/blob/18b6cbfbea4f43c79e40ace350df685a08380c0a/prices/new_data/v3/data.json"
     },
     "usage": [
       {

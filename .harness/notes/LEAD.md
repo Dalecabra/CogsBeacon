@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S13 (2026-12-29) — refresh genai-prices at 18b6cbfbea4f and reproduce demo reports
+
+- Regression: pricing.lock pinned 555477bbe2a5. A completed import would leave the showcase copies stale without regeneration.
+- Pin the 2026-12-29 snapshot and update the cross-check. Predict the two digests in docs/EXPECTED_NUMBERS.md before scripts/regen_derived.sh. All provider spot checks passed.
+- Local gate passed. Basic golden unchanged. Base f7a3fe914360 → 47deb83c9b2c, head bcaf5c08c0fc → 76df7d17242b.
+
 ## CORE-CHANGE S13 (2026-12-29) — check and regenerate automated pricing updates and fix site instructions
 
 - Regression: The refresh missed generated files and had no repository guard. The README linked to /site/ and duplicated stale output.

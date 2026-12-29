@@ -8,6 +8,10 @@
 - Pricing refreshes rebuild the demo, run checks and open a draft on failure. The workflow
   supersedes older matching bot PRs after opening a replacement. Site examples now start
   from a clone and link to the generated sample and pricing metadata.
+- Bundled pricing moves from `genai-prices-555477bbe2a5` (2,292 models, 2026-12-16)
+  to `genai-prices-18b6cbfbea4f` (2,495 models, 2026-12-29). The demo base digest changes
+  `f7a3fe914360` → `47deb83c9b2c` and head `bcaf5c08c0fc` → `76df7d17242b`.
+  Demo costs and the basic golden digest stay unchanged.
 - **SPEC-CHANGE S12** adds first-match `--route` policies, per-rule shares and Markdown output
   in `what-if@2`. Map-only runs retain `@1`. The fixture support route compares 0.090750 →
   0.030250. The 2,000-input-token route compares 0.104400 → 0.096188.

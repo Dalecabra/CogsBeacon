@@ -113,3 +113,13 @@ billing or history.
 cogsbeacon verify report.json --usage jsonl=usage_basic.jsonl --evals jsonl=evals_basic.jsonl --config CONFIG_FILE --pricing PRICING_FILE
 cogsbeacon verify report.json --usage jsonl=usage-head.jsonl --evals jsonl=evals-head.jsonl --baseline BASELINE_REPORT --config CONFIG_FILE
 ```
+
+### S13 snapshot refresh
+
+Both demo models retain the same USD rates per million tokens. Opus 4.8 uses 5 input,
+25 output, 0.5 cache read and 6.25 default cache write. Opus 5.5 uses 4, 20, 0.2 and 5
+respectively. Base and head therefore remain 1.366925 and 1.250925 USD. The basic fixture
+uses separate pricing. To predict the new demo digests independently, replace only the pricing
+metadata in each previous report, recompute the base digest under §12, and substitute it into
+the head baseline before hashing the head. For snapshot `genai-prices-18b6cbfbea4f` the
+expected prefixes are `47deb83c9b2c` and `76df7d17242b`.
