@@ -485,3 +485,304 @@ fn million_records_stay_within_budget() {
     assert!(peak <= 1_000_000_000, "{peak} bytes peak RSS");
     assert!(elapsed <= std::time::Duration::from_secs(60));
 }
+
+// Exercise the library parsers directly for expensive loops. Full CLI dispatch
+// is covered separately so Windows never has to spawn a process per mutation.
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+
+fn corpus() -> Vec<(&'static str, PathBuf)> {
+    let mut files: Vec<_> = cogsbeacon::adapters::names()
+        .into_iter()
+        .map(|name| {
+            let ext = match name {
+                "otel" | "langfuse" => "json",
+                "litellm" => "csv",
+                _ => "jsonl",
+            };
+            (name, fixtures().join(format!("adapters/{name}/input.{ext}")))
+        })
+        .collect();
+    files.extend([
+        ("jsonl", fixtures().join("usage_basic.jsonl")),
+        ("cases", fixtures().join("evals_basic.jsonl")),
+        ("promptfoo", fixtures().join("evals/promptfoo/results.json")),
+        ("billing", fixtures().join("adapters/openai_usage/billing.jsonl")),
+        ("config", fixtures().join("config_basic.toml")),
+        ("pricing", pricing_path()),
+        ("report", golden().join("basic/report.json")),
+    ]);
+    files
+}
+
+fn check_labels(v: &Value) {
+    match v {
+        Value::Object(map) => {
+            if let Some(label) = map.get("label") {
+                assert!(matches!(
+                    label.as_str(),
+                    Some("MEASURED" | "ESTIMATED" | "NOT_AVAILABLE")
+                ));
+            }
+            map.values().for_each(check_labels);
+        }
+        Value::Array(rows) => rows.iter().for_each(check_labels),
+        _ => {}
+    }
+}
+
+fn check_built(r: &Value) {
+    use cogsbeacon::jsonutil::dec;
+    assert_eq!(r["integrity"]["report_sha256"], cogsbeacon::analyze::report_hash(r));
+    if let Some(total) = dec(&r["summary"]["effective_cost"]["value"]) {
+        assert!(dec(&r["waste"]["measured_total"]).unwrap() <= total);
+    }
+    check_labels(r);
+    assert!(!r.to_string().contains(SECRET));
+}
+
+fn parse_sample(kind: &str, p: &Path, build_report: bool) -> cogsbeacon::error::Result<()> {
+    use cogsbeacon::{
+        analyze::build,
+        inputs::{load_evals, load_usage},
+        share::{ShareFormat, render_share},
+        verify::{load_checked_report, load_report},
+    };
+    let path = p.to_str().unwrap();
+    let native = || load_usage(fixtures().join("usage_basic.jsonl").to_str().unwrap());
+    let report = match kind {
+        "config" => {
+            let c = cogsbeacon::config::load_config(Some(p))?;
+            if !build_report {
+                return Ok(());
+            }
+            build(&[native()?], &[], &[], &book(), &c, None)?
+        }
+        "pricing" => {
+            let b = cogsbeacon::pricing::load_pricebook(p)?;
+            if !build_report {
+                return Ok(());
+            }
+            build(&[native()?], &[], &[], &b, &cfg(None), None)?
+        }
+        "report" => {
+            let r = load_report(p)?;
+            for fmt in [ShareFormat::Text, ShareFormat::Json, ShareFormat::Markdown] {
+                if let Ok(output) = render_share(&r, fmt) {
+                    assert!(!output.contains(SECRET));
+                }
+            }
+            load_checked_report(p)?;
+            return Ok(());
+        }
+        "cases" | "promptfoo" => {
+            let reader = if kind == "cases" { "jsonl" } else { kind };
+            let ev = load_evals(&format!("{reader}={path}"))?;
+            if !build_report {
+                return Ok(());
+            }
+            build(&[native()?], &[ev], &[], &book(), &cfg(None), None)?
+        }
+        "billing" => {
+            let billing = load_usage(&format!("openai_usage={path}"))?;
+            if !build_report {
+                return Ok(());
+            }
+            build(&[native()?], &[], &[billing], &book(), &cfg(None), None)?
+        }
+        adapter => {
+            let u = load_usage(&format!("{adapter}={path}"))?;
+            if !build_report {
+                return Ok(());
+            }
+            build(&[u], &[], &[], &book(), &cfg(None), None)?
+        }
+    };
+    check_built(&report);
+    Ok(())
+}
+
+fn exercise(kind: &str, path: &Path, bytes: &[u8], index: usize, build: bool) {
+    std::fs::write(path, bytes).unwrap();
+    let result = std::panic::catch_unwind(|| parse_sample(kind, path, build));
+    match result {
+        Err(_) => panic!("panic in {kind} at sample {index}"),
+        Ok(Err(e)) => assert!(
+            !e.to_string().contains(SECRET),
+            "content in {kind} error at sample {index}"
+        ),
+        Ok(Ok(())) => {}
+    }
+}
+
+#[test]
+fn every_byte_truncation() {
+    let d = tmpdir();
+    let path = d.join("truncated");
+    for (kind, file) in corpus() {
+        let bytes = std::fs::read(file).unwrap();
+        for end in 0..bytes.len() {
+            exercise(kind, &path, &bytes[..end], end, false);
+        }
+    }
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn seeded_mutations_preserve_invariants() {
+    let d = tmpdir();
+    let path = d.join("mutated");
+    let mut state = 0x95be_ac01u32;
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state
+    };
+    for (kind, file) in corpus() {
+        let bytes = std::fs::read(file).unwrap();
+        for i in 0..500 {
+            let mut changed = bytes.clone();
+            let pos = next() as usize % changed.len();
+            match i % 3 {
+                0 => changed[pos] ^= 1 << (next() % 8),
+                1 => changed.insert(pos, next() as u8),
+                _ => {
+                    changed.remove(pos);
+                }
+            }
+            exercise(kind, &path, &changed, i, true);
+        }
+    }
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn malformed_inputs_across_cli_boundaries() {
+    let d = tmpdir();
+    let target = d.join("edge.json");
+    let target = target.to_str().unwrap();
+    let out = d.join("out");
+    let out = out.to_str().unwrap();
+    let usage = fixtures().join("usage_basic.jsonl");
+    let basic = golden().join("basic/report.json");
+    let price = pricing_path();
+    let fake = price.to_str().unwrap();
+    let normal = usage.to_str().unwrap();
+    let valid = basic.to_str().unwrap();
+    for (kind, path) in corpus() {
+        let orig = std::fs::read(path).unwrap();
+        let spec = format!(
+            "{}={target}",
+            match kind {
+                "cases" => "jsonl",
+                "billing" => "openai_usage",
+                k => k,
+            }
+        );
+        let (flag, value) = match kind {
+            "billing" => ("--billing", spec.as_str()),
+            "cases" | "promptfoo" => ("--evals", spec.as_str()),
+            "config" => ("--config", target),
+            "pricing" => ("--pricing", target),
+            "report" => ("--baseline", target),
+            _ => ("--usage", spec.as_str()),
+        };
+        let mut args = vec!["report", "--out", out, flag, value];
+        if flag != "--usage" {
+            args.extend(["--usage", normal]);
+        }
+        if flag != "--pricing" {
+            args.extend(["--pricing", fake]);
+        }
+        let mut commands = vec![args];
+        if kind == "report" {
+            commands.extend([
+                vec!["share", target],
+                vec!["compare", target, valid],
+                vec!["compare", valid, target],
+                vec!["verify", target, "--usage", normal, "--pricing", fake],
+                vec![
+                    "verify",
+                    valid,
+                    "--usage",
+                    normal,
+                    "--pricing",
+                    fake,
+                    "--baseline",
+                    target,
+                ],
+            ]);
+        }
+        let mut samples = vec![
+            vec![],
+            b"   \t\r\n".to_vec(),
+            b"\0".to_vec(),
+            vec![b'x'; 1_048_576],
+            format!("{}0{}", "[".repeat(512), "]".repeat(512)).into_bytes(),
+            String::from_utf8_lossy(&orig).replace('\n', "\r\n").into_bytes(),
+        ];
+        for pos in [0, orig.len() / 2, orig.len()] {
+            for invalid in [&[0x80][..], &[0xc0, 0xaf], &[0xed, 0xa0, 0x80], &[0xe2, 0x82]] {
+                let mut v = orig.clone();
+                v.splice(pos..pos, invalid.iter().copied());
+                samples.push(v);
+            }
+        }
+        for (i, bytes) in samples.iter().enumerate() {
+            std::fs::write(target, bytes).unwrap();
+            for args in &commands {
+                let (code, stdout, stderr) = std::panic::catch_unwind(|| run_cli(args))
+                    .unwrap_or_else(|_| panic!("panic in {} for {kind} sample {i}", args[0]));
+                assert!((0..=3).contains(&code), "{kind} sample {i}");
+                assert!(
+                    !stdout.contains(SECRET) && !stderr.contains(SECRET),
+                    "{kind} sample {i}"
+                );
+                if args[0] == "report" && code != 2 {
+                    let dir = Path::new(out);
+                    let r = std::fs::read(dir.join("report.json")).unwrap();
+                    check_built(&serde_json::from_slice(&r).unwrap());
+                    for file in ["report.md", "report.html"] {
+                        assert!(!std::fs::read_to_string(dir.join(file)).unwrap().contains(SECRET));
+                    }
+                }
+            }
+        }
+    }
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn shuffled_distinct_timestamps_only_change_provenance_and_integrity() {
+    let d = tmpdir();
+    let p = d.join("events.jsonl");
+    let rows: Vec<_> = (0..4)
+        .map(|i| {
+            json!({
+                "ts":1767225600+i,"model":"acme-large","input_tokens":100+i,
+                "input_text":SECRET,"response":SECRET,"trace_id":SECRET,"status":"ok"
+            })
+        })
+        .collect();
+    let ev = write_rows(
+        &d,
+        "cases.jsonl",
+        &[json!({"case_id":SECRET,"trace_id":SECRET,"pass":true})],
+    );
+    let run = |data: &[Value]| {
+        write_rows(&d, "events.jsonl", data);
+        let mut r = report_for(&[&p], &[&ev], &cfg(None), None, &[]);
+        check_built(&r);
+        let rendered = (cogsbeacon::render::render(&r), cogsbeacon::html::render_html(&r));
+        assert!(!rendered.0.contains(SECRET) && !rendered.1.contains(SECRET));
+        r["integrity"] = Value::Null;
+        r["provenance"]["usage"][0]["sha256"] = Value::Null;
+        (r, rendered)
+    };
+    let forward = run(&rows);
+    assert_eq!(forward, run(&rows));
+    let mut reversed = rows;
+    reversed.reverse();
+    assert_eq!(forward.0, run(&reversed).0);
+}
