@@ -24,7 +24,7 @@ posts that report as a pull request comment.
 | `workflow_run` token and other workflow tokens | GitHub-provided tokens | Job-scoped least privilege (`permissions: {}` at workflow level where possible); untrusted values reach shell steps through `env:`; no secret is exposed to `pull_request` runs. The privileged job only runs on completed `CogsBeacon` workflow runs for `pull_request` events. |
 | Local CLI input | Usage, eval, billing, config and pricing files, filenames, JSON/CSV fields | Adapters parse data only. Negative or non-integer token counts are errors with a line number; text is hashed in memory and dropped; report text is escaped before Markdown output; reports record basenames, not full paths. The CLI does not use the network, the clock, randomness or float money. `verify` re-checks input hashes, pricing/config/baseline hashes and rebuilds the report. |
 | Supply chain | Third-party actions, crates, the bundled pricing snapshot | Third-party actions are pinned to a 40-character SHA with a version comment; `actionlint`, `zizmor`, `cargo deny check`, the adapter line budget and the safety/pin scans run in `make check` and CI. `Cargo.lock` is committed and `--locked` is used. Release archives carry `.sha256` files and build provenance; `use-release` verifies both before running. Pricing data is locked in `pricing.lock` and attributed in `THIRD_PARTY_LICENSES.md`. |
-| Release and publishing | Tags, release workflow environment, registry credentials | The release workflow is triggered by a tag, uses a `release` environment, and publishes with crates.io trusted publishing or a token from that environment. The owner settings checklist requires immutable releases, required reviewers, branch protection and the trusted publisher. |
+| Release and publishing | Tags, release workflow environment, registry credentials | The release workflow is triggered by a tag, uses a `release` environment, and uses crates.io trusted publishing after the first manual publication. The owner settings checklist requires immutable releases, required reviewers, branch protection and the trusted publisher. |
 
 ## The tj-actions/changed-files lesson (CVE-2025-30066)
 
@@ -70,9 +70,10 @@ only. Integrity checks detect edits without establishing the identity of the aut
   not sandboxed.
 - Verified reports prove internal consistency with the supplied inputs and hashes, not that the
   inputs are true, complete, or priced at current provider rates.
-- The bundled snapshot includes stale unconditional rates for 238 of 2,293 imported models; see
-  `docs/dev/PRICING_SKIPPED.md` and `docs/sources/H3.md`. This can misstate cost without being a security
-  breach.
+- The importer resolves dated rates at the snapshot date and omits unsupported pricing
+  conditions. Time-of-day rates and later changes can still cause differences from invoices.
+  Check `pricing.lock`, `docs/dev/PRICING_SKIPPED.md` and `docs/dev/PRICING_DIFFS.md`.
+- Review `share` output for live at-sign mentions before posting it on GitHub.
 - The `workflow_run` path depends on GitHub's event and artifact delivery. A pull request whose
   head SHA changes before the comment job runs is skipped rather than commented with stale data.
 - Bedrock failed calls and error fields are UNCONFIRMED because the documented log schema has no

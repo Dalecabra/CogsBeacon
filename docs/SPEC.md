@@ -1,4 +1,4 @@
-# CogsBeacon SPEC v0.1 (LOCKED)
+# CogsBeacon SPEC v0.2.0
 
 This file is the contract. Code, tests and docs follow it. Changes need the lead's approval and a
 `SPEC-CHANGE:` line in `.harness/notes/LEAD.md`. Section numbers are stable; task cards cite them.
@@ -338,7 +338,7 @@ max_spans_per_trace = 25
 # fail_on_unpriced = false
 ```
 
-## 14. What v0.1 does not measure
+## 14. What v0.2 does not measure
 
 * Retries or failures from billing/usage APIs (they are aggregates without request ids or status).
 * Latency cost, GPU/self-hosted inference, embeddings and image/audio pricing beyond token rates.

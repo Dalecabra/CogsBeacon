@@ -7,23 +7,24 @@ Read this instead of the core source. Import only from `crate::model`, `crate::e
 
 ```rust
 // crate::model
+use std::sync::Arc;
 pub struct Record {            // build with Record::new(ts_micros, model) then set fields
     pub ts: i64,               // UTC microseconds since epoch
-    pub provider: String,      // lower-case, "" if unknown
-    pub model: String,
+    pub provider: Arc<str>,      // lower-case, "" if unknown
+    pub model: Arc<str>,
     pub uncached_input_tokens: u64, pub cache_read_tokens: u64,
     pub cache_write_tokens: Vec<(String, u64)>,   // sorted (ttl, tokens), no zeros; use cache_writes()
     pub output_tokens: u64, pub reasoning_tokens: u64,   // reasoning is INSIDE output
-    pub service_tier: String,  // "default" unless the source says otherwise
+    pub service_tier: Arc<str>,  // "default" unless the source says otherwise
     pub status: Status,        // Ok | Error | Timeout | RateLimited | Unknown
     pub request_count: u64,    // 1 per call; the bucket count for aggregates
     pub aggregate: bool,
-    pub trace_id: Option<String>, pub span_id: Option<String>, pub attempt: Option<u64>,
-    pub idempotency_key: Option<String>, pub input_hash: Option<String>, pub prefix_hash: Option<String>,
-    pub error_type: Option<String>, pub latency_ms: Option<u64>,
-    pub feature_tag: Option<String>, pub region: Option<String>,
+    pub trace_id: Option<Arc<str>>, pub span_id: Option<Arc<str>>, pub attempt: Option<u64>,
+    pub idempotency_key: Option<Arc<str>>, pub input_hash: Option<Arc<str>>, pub prefix_hash: Option<Arc<str>>,
+    pub error_type: Option<Arc<str>>, pub latency_ms: Option<u64>,
+    pub feature_tag: Option<Arc<str>>, pub region: Option<Arc<str>>,
     pub provider_reported_cost: Option<Decimal>,   // cross-check only
-    pub source: String,        // adapter name
+    pub source: Arc<str>,        // adapter name
     pub line: usize,           // 1-based record position in the file
 }
 pub struct EvalCase { pub case_id: String, pub passed: bool, pub trace_id: Option<String>, pub cost: Option<Decimal>, pub source: String }
@@ -47,7 +48,7 @@ impl Adapter for LitellmAdapter {
 }
 ```
 
-All seven v0.1 usage adapters (`jsonl`, `otel`, `bedrock`, `litellm`, `langfuse`, `openai_usage`,
+All seven v0.2 usage adapters (`jsonl`, `otel`, `bedrock`, `litellm`, `langfuse`, `openai_usage`,
 `anthropic_usage`) and two eval readers (`jsonl`, `promptfoo`) are implemented and registered in
 `src/adapters/mod.rs` and `src/evals/mod.rs`. New adapters implement `Adapter` (`pub static ADAPTER`)
 and register in `src/adapters/mod.rs`; eval readers implement `EvalReader` (`pub static READER`).

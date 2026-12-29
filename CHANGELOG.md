@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (v0.2.0-dev)
+## [0.2.0]
 
 - **SPEC-CHANGE S13** replaces the single HTML page layout with four keyboard-accessible
   panels, dark mode, print styles and a Verify command with input digests. HTML changes for
@@ -25,7 +25,10 @@
   `a3e450bf844e` → `f7a3fe914360` and demo head `fd9eaa74215c` → `bcaf5c08c0fc`.
 - **SPEC-CHANGE S10** adds `init` for bounded discovery, commented configuration and optional
   workflows pinned to a reviewed commit. It checks all destinations before writing.
-- **SPEC-CHANGE S9** matches trace costs and passes, reports missing joins and compares paired
+  Existing report output and digests stay unchanged.
+- **SPEC-CHANGE S9** changes partial trace coverage from measured 0.004500 to estimated
+  0.009000 in the partial-join fixture. With zero matched passes the cost is unavailable.
+  It matches trace costs and passes, reports missing joins and compares paired
   prices. The fixture map now compares 0.090750 → 0.009625 (−89.393939%) in place of
   0.104400 → 0.009625 (−90.780651%). The basic report and demo remain unchanged.
 - OTel fixture input and prefix hashes on rows 5–7 change together. Messages

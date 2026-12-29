@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE PR6 (2026-12-29) — align 0.2.0 versions and document report, adapter and installer behavior
+
+- Regression: git grep found stale 0.1 references including the USD error in src/pricing.rs. scripts/install.sh --dry-run printed v0.1.0.
+- Align current examples, plugin versions, docs/SPEC.md, docs/API.md, cost and memory guidance and the dry-run version. Retain historical evidence and external identifiers.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S13 (2026-12-29) — refresh genai-prices at 18b6cbfbea4f and reproduce demo reports
 
 - Regression: pricing.lock pinned 555477bbe2a5. A completed import would leave the showcase copies stale without regeneration.

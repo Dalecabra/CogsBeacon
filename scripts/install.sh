@@ -17,7 +17,7 @@ Usage: install.sh [OPTIONS]
 Install a prebuilt cogsbeacon release archive from GitHub Releases.
 
 Options:
-  --version X.Y.Z           Release version to install (e.g. 0.1.0; tag v0.1.0). Required unless
+  --version X.Y.Z           Release version to install (e.g. 0.2.0; tag v0.2.0). Required unless
                             resolved via latest release.
   --prefix DIR              Installation prefix (binary goes to DIR/bin; default: ~/.local).
   --repo OWNER/REPO         GitHub repository (default: dalecabra/cogsbeacon).
@@ -83,7 +83,7 @@ TARGET="$(detect_target)"
 
 if [ -z "$VERSION" ]; then
   if [ "$DRY_RUN" = 1 ]; then
-    VERSION="0.1.0"
+    VERSION="0.2.0"
   elif command -v gh >/dev/null 2>&1; then
     TAG="$(gh release view --repo "$REPO" --json tagName --jq '.tagName' 2>/dev/null || true)"
     if [ -z "$TAG" ]; then
