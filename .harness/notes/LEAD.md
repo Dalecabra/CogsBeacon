@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S9 / RF-02 (2026-12-29) — identify absent trace joins in reports and doctor
+
+- Regression: `trace_join_zero_matches_is_not_available` and `doctor_checks_trace_join_only_with_both_inputs` failed.
+- In src/analyze.rs withhold the cost when no eval trace matches. Share coverage with src/doctor.rs and warn unless every case joins priced usage.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S9 / RF-01 (2026-12-29) — divide joined cost by matched passes
 
 - Regression: `trace_join_partial_coverage_is_like_for_like` measured 0.004500 instead of 0.009000.

@@ -405,7 +405,13 @@ fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Result
             "Pass --evals (promptfoo JSON or JSONL {case_id, pass, trace_id}).",
         ));
     }
-    if !priced.iter().any(|p| p.cost.is_some()) {
+    let join = cases
+        .iter()
+        .any(|c| c.trace_id.is_some())
+        .then(|| trace_join(priced, &cases))
+        .transpose()?;
+    let missing_join = join.as_ref().is_some_and(|j| j.matched == 0);
+    if !missing_join && !priced.iter().any(|p| p.cost.is_some()) {
         return Ok(cell(
             Evidence::NotAvailable,
             Value::Null,
@@ -415,12 +421,14 @@ fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Result
     let passed = cases.iter().filter(|c| c.passed).count();
     let mut denominator = passed;
     let (mut label, mut notes, method, cost);
-    if cases.iter().any(|c| c.trace_id.is_some()) {
-        let join = trace_join(priced, &cases)?;
+    if let Some(join) = join {
         cost = join.cost;
         denominator = join.passed;
         notes = Vec::new();
-        label = if join.complete(cases.len()) {
+        label = if join.matched == 0 {
+            notes.push("No eval trace matched a usage record. Check trace_id on both inputs.".to_string());
+            Evidence::NotAvailable
+        } else if join.complete(cases.len()) {
             Evidence::Measured
         } else {
             notes.push(join.coverage(cases.len()));
@@ -443,13 +451,16 @@ fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Result
     } else {
         None
     };
-    if denominator == 0 {
+    if denominator == 0 && !missing_join {
         notes.push("No passing cases in the cost population. Cost per success is undefined.".to_string());
         label = Evidence::NotAvailable;
     }
     let mut m = cell(label, oval(value), &notes.join(" "));
     m.insert("method".to_string(), json!(method));
-    m.insert("eval_cost".to_string(), dval(cost));
+    m.insert(
+        "eval_cost".to_string(),
+        if missing_join { Value::Null } else { dval(cost) },
+    );
     m.insert("cases".to_string(), json!(cases.len()));
     m.insert("passed".to_string(), json!(passed));
     m.insert(

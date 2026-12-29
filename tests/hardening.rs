@@ -997,3 +997,51 @@ fn shared_trace_counts_cost_once_and_discloses_unpriced_records() {
     assert_eq!(o["label"], "ESTIMATED");
     assert!(o["note"].as_str().unwrap().contains("1 joined record(s) unpriced"));
 }
+#[test]
+fn trace_join_zero_matches_is_not_available() {
+    let o = outcome_rows(&[json!({"case_id":"a","pass":true,"trace_id":"missing"})]);
+    assert_eq!(o["label"], "NOT_AVAILABLE");
+    assert!(o["value"].is_null());
+    assert!(o["note"].as_str().unwrap().contains("No eval trace"));
+    assert!(o["eval_cost"].is_null());
+}
+
+#[test]
+fn doctor_checks_trace_join_only_with_both_inputs() {
+    let dir = tmpdir();
+    let usage = fixtures().join("usage_basic.jsonl");
+    let pricing = pricing_path();
+    let check = |e: Option<&Path>| {
+        let mut args = vec![
+            "doctor",
+            "--usage",
+            usage.to_str().unwrap(),
+            "--pricing",
+            pricing.to_str().unwrap(),
+            "--json",
+        ];
+        if let Some(p) = e {
+            args.extend(["--evals", p.to_str().unwrap()]);
+        }
+        let (code, out, err) = run_cli(&args);
+        assert_eq!(code, 0, "{err}");
+        let v: Value = serde_json::from_str(&out).unwrap();
+        v["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["id"] == "trace_join")
+            .map(|c| c["status"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(check(None).is_empty());
+    assert_eq!(check(Some(&fixtures().join("evals_basic.jsonl"))), [json!("PASS")]);
+    for tid in [json!("missing"), Value::Null] {
+        let e = write_rows(
+            &dir,
+            "evals.jsonl",
+            &[json!({"case_id":"a","pass":true,"trace_id":tid})],
+        );
+        assert_eq!(check(Some(&e)), [json!("WARN")]);
+    }
+}
