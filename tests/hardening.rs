@@ -852,3 +852,23 @@ fn untrusted_metadata_preserves_the_output_structure() {
         assert_eq!(html, render_html(&r));
     }
 }
+
+#[test]
+fn terminal_messages_keep_untrusted_fields_on_one_line() {
+    let d = tmpdir();
+    let p = d.join("metadata.json");
+    let mut pricing: Value = serde_json::from_slice(&std::fs::read(pricing_path()).unwrap()).unwrap();
+    pricing["snapshot"]["id"] = json!("before\nFORGED");
+    pricing["models"][0]["source_url"] = json!("before\nFORGED");
+    std::fs::write(&p, pricing.to_string()).unwrap();
+    for mut args in [
+        vec!["doctor"],
+        vec!["pricing", "show", "acme-large"],
+        vec!["pricing", "show", "x\nFORGED"],
+    ] {
+        args.extend(["--pricing", p.to_str().unwrap()]);
+        let (_, out, _) = run_cli(&args);
+        assert!(out.contains("FORGED"));
+        assert!(!out.contains("\nFORGED"));
+    }
+}

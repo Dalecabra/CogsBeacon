@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-19 (2026-12-29) — separate terminal line breaks from user metadata
+
+- Regression: `cargo test --locked --test hardening terminal_messages_keep_untrusted_fields_on_one_line` failed before the fix.
+- Sanitize individual output path, verification, pricing and diagnostic fields before joining terminal lines in cli.rs and doctor.rs.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-20 (2026-12-29) — MSRV lint
 
 - Rust 1.85.0 clippy flagged the rounded sign comparisons in render.rs. Match the ordering once and preserve the zero-sign rule.
