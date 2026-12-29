@@ -2,6 +2,21 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE PR0 (2026-12-29) — independent digest expectations
+
+- The pending version-only reports needed independent checks before committing. Recorded the expected digests in `docs/EXPECTED_NUMBERS.md` using the old JSON bodies and new version, with base before head.
+- All three digests matched and no financial values changed.
+
+## CORE-CHANGE PR0 (2026-12-29): regenerate tests/golden and derived demo files
+
+- Change: regenerated `tests/golden/basic/report.{json,md,html}`, `examples/demo/{base,head}/report.{json,md,html}`, `docs/sample-comment.md`, and `site/demo.html` with `scripts/regen_derived.sh`. Only `tool.version`, `integrity.report_sha256`, and `provenance.baseline.report_sha256` changed.
+- Result: basic golden digest `2f9df9274b68...` -> `d7d2fd73c9ed...` matches the predicted value; demo base `3736f6814362...` -> `a3e450bf844e...`; demo head `c877444bcdcd...` -> `fd9eaa74215c...`. `tests/derived_sync.rs` now checks showcase copies and six-file demo reproduction.
+
+## CORE-CHANGE PR0 (2026-12-29): bump package version to 0.2.0
+
+- Change: `Cargo.toml` package version `0.1.0` -> `0.2.0`; one unlocked `cargo check` changed only the `cogsbeacon` version line in `Cargo.lock`. Owner-approved version-first step so digests recorded by later PRs stay final.
+- Result: no dependency change; gate green.
+
 ## Owner override for v0.2.0 (2026-12-29)
 
 - The owner (@kakashi3lite) authorises, for the v0.2.0 build on kakashi3lite/CogsBeacon only: work on
