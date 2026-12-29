@@ -13,3 +13,6 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "sha2"
+        versions: [">=0.11.1"]
