@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S10 (2026-12-29) — scaffold the pinned producer and byte-identical companion
+
+- Regression: `workflow_templates_only_change_at_the_documented_lines` failed on the missing --workflows flag.
+- In src/init.rs validate the commit and paths, check every destination before writing and apply only the documented edits to the embedded producer. Added tests for both pin rules and overwrite refusal.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S10 (2026-12-29) — detect usage and eval files and write a commented project config
 
 - Regression: The three initial tests in tests/init.rs failed with an unknown subcommand.

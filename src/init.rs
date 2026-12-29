@@ -50,6 +50,12 @@ pub(crate) struct InitArgs {
     /// Overwrite existing generated files
     #[arg(long)]
     force: bool,
+    /// Also generate the fork-safe GitHub Actions producer and companion
+    #[arg(long)]
+    workflows: bool,
+    /// Full lowercase commit SHA of the upstream Action
+    #[arg(long)]
+    action_ref: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -75,7 +81,8 @@ struct Input {
 }
 
 fn relative(name: &str) -> Result<String> {
-    let path = name.replace('\\', "/");
+    let normalized = name.replace('\\', "/");
+    let path = normalized.trim_start_matches("./").to_string();
     if !path.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b))
         || path.split('/').any(|s| matches!(s, "" | "." | ".."))
     {
@@ -101,6 +108,9 @@ fn detect(root: &Path, name: &str, kind: Option<Kind>) -> Result<Option<Input>> 
         (None | Some(Kind::Evals), _, Some(e)) => (Kind::Evals, e.name()),
         _ => return Ok(None),
     };
+    if cfg!(unix) && name.contains('\\') {
+        return Err(Error::input("ambiguous input path"));
+    }
     let path = relative(name)?;
     // Only parse a complete document when the initial buffer already contains it.
     let buf = src.reader.fill_buf()?;
@@ -198,6 +208,37 @@ fn discover(a: &InitArgs) -> Result<Vec<Input>> {
     Ok(inputs)
 }
 
+fn producer(inputs: &[Input], pin: &str) -> String {
+    let mut result = String::new();
+    let template = include_str!("../examples/workflows/cogsbeacon.yml");
+    for line in template.split_inclusive('\n') {
+        let end = if line.ends_with("\r\n") { "\r\n" } else { "\n" };
+        match line.trim() {
+            s if s.starts_with("# Copy with cogsbeacon-comment.yml") || s.starts_with("# with `uses:") => {}
+            s if s.starts_with("uses: ./") => {
+                let _ = write!(
+                    result,
+                    "        uses: Dalecabra/CogsBeacon@{pin} # v{}{end}",
+                    crate::VERSION
+                );
+            }
+            "evals: |" if !inputs.iter().any(|i| i.kind == Kind::Evals) => {}
+            s @ ("examples/demo/usage-head.jsonl" | "examples/demo/evals-head.jsonl") => {
+                let kind = if s.contains("/usage-") {
+                    Kind::Usage
+                } else {
+                    Kind::Evals
+                };
+                for i in inputs.iter().filter(|i| i.kind == kind) {
+                    let _ = write!(result, "            {}{end}", i.path);
+                }
+            }
+            _ => result.push_str(line),
+        }
+    }
+    result
+}
+
 fn prepare(root: &Path, files: &[(&str, String)], force: bool) -> Result<()> {
     for (name, _) in files {
         let mut target = root.to_path_buf();
@@ -223,7 +264,31 @@ fn prepare(root: &Path, files: &[(&str, String)], force: bool) -> Result<()> {
 
 pub(crate) fn run(a: &InitArgs, out: &mut String) -> Result<i32> {
     let inputs = discover(a)?;
-    let files = vec![(".cogsbeacon.toml", CONFIG.to_string())];
+    let mut files = vec![(".cogsbeacon.toml", CONFIG.to_string())];
+    if a.workflows {
+        let pin = a
+            .action_ref
+            .as_deref()
+            .filter(|s| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+        let Some(pin) = pin else {
+            let tag = format!("refs/tags/v{}", crate::VERSION);
+            let _ = writeln!(
+                out,
+                "Once the upstream tag exists, find its commit with\ngit ls-remote https://github.com/Dalecabra/CogsBeacon '{tag}^{{}}' '{tag}'\nUse the line ending in ^{{}} when present. The plain line for an annotated tag identifies the tag object."
+            );
+            return Err(Error::input(
+                "--workflows needs --action-ref with 40 lowercase hexadecimal characters",
+            ));
+        };
+        if !inputs.iter().any(|i| i.kind == Kind::Usage) {
+            return Err(Error::input("--workflows needs at least one detected usage file"));
+        }
+        files.push((".github/workflows/cogsbeacon.yml", producer(&inputs, pin)));
+        files.push((
+            ".github/workflows/cogsbeacon-comment.yml",
+            include_str!("../examples/workflows/cogsbeacon-comment.yml").to_string(),
+        ));
+    }
     prepare(&a.out_dir, &files, a.force)?;
     for i in &inputs {
         let _ = writeln!(out, "{}  {}  {}  {}", i.path, i.kind.flag(), i.format, i.count);
