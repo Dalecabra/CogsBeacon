@@ -947,3 +947,53 @@ fn path_based_adapter_and_reader_implementations_still_compile() {
     assert!(Adapter::parse(&Legacy, Path::new("test")).is_ok());
     assert!(EvalReader::parse(&Legacy, Path::new("test")).is_ok());
 }
+
+fn outcome_rows(rows: &[Value]) -> Value {
+    let e = write_rows(&tmpdir(), "evals.jsonl", rows);
+    report_for(&[&fixtures().join("usage_basic.jsonl")], &[&e], &cfg(None), None, &[])["outcomes"].clone()
+}
+
+#[test]
+fn trace_join_partial_coverage_is_like_for_like() {
+    for other in [
+        json!({"case_id":"b","pass":true}),
+        json!({"case_id":"b","pass":true,"trace_id":"missing"}),
+    ] {
+        let o = outcome_rows(&[json!({"case_id":"a","pass":true,"trace_id":"t1"}), other]);
+        assert_eq!(o["value"], "0.009000");
+        assert_eq!(o["passed"], 2);
+        assert_eq!(o["label"], "ESTIMATED");
+        assert!(o["note"].as_str().unwrap().contains("1/2"));
+    }
+    let o = outcome_rows(&[
+        json!({"case_id":"a","pass":false,"trace_id":"t1"}),
+        json!({"case_id":"b","pass":true}),
+    ]);
+    assert_eq!(o["label"], "NOT_AVAILABLE");
+    assert!(o["value"].is_null());
+}
+#[test]
+fn shared_trace_counts_cost_once_and_discloses_unpriced_records() {
+    let d = tmpdir();
+    let u = write_rows(
+        &d,
+        "usage.jsonl",
+        &[
+            json!({"ts":1767225600,"trace_id":"t","model":"acme-large","input_tokens":1000}),
+            json!({"ts":1767225601,"trace_id":"t","model":"unknown","input_tokens":1000}),
+        ],
+    );
+    let e = write_rows(
+        &d,
+        "eval.jsonl",
+        &[
+            json!({"trace_id":"t","case_id":"a","pass":true}),
+            json!({"trace_id":"t","case_id":"b","pass":true}),
+        ],
+    );
+    let r = report_for(&[&u], &[&e], &cfg(None), None, &[]);
+    let o = &r["outcomes"];
+    assert_eq!(o["value"], "0.001500");
+    assert_eq!(o["label"], "ESTIMATED");
+    assert!(o["note"].as_str().unwrap().contains("1 joined record(s) unpriced"));
+}

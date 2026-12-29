@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S9 / RF-01 (2026-12-29) — divide joined cost by matched passes
+
+- Regression: `trace_join_partial_coverage_is_like_for_like` measured 0.004500 instead of 0.009000.
+- In src/analyze.rs count every matched case and each joined record once. Keep run-wide pass statistics and qualify incomplete coverage.
+- Local gate passed. No golden or demo changes.
+
 ## SPEC-CHANGE S8 / CORE-CHANGE S8 (2026-12-29) — hardening contracts
 
 - Document the regression cases in `tests/hardening.rs` in SPEC sections 3, 6, 8–12 and 15 and the new reader entry point in API. No golden, fixture or demo edits.

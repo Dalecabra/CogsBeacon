@@ -347,6 +347,55 @@ fn summary(
     Ok(Summary { value, total, run_rate })
 }
 
+/// Counts are per case, while the cost of any shared trace is counted only once.
+pub(crate) struct TraceJoin {
+    pub matched: usize,
+    pub passed: usize,
+    pub unpriced: usize,
+    pub cost: Decimal,
+}
+
+impl TraceJoin {
+    pub fn complete(&self, cases: usize) -> bool {
+        cases != 0 && self.matched == cases && self.unpriced == 0
+    }
+
+    pub fn coverage(&self, cases: usize) -> String {
+        format!(
+            "{}/{} cases matched usage by trace_id, {} joined record(s) unpriced.",
+            self.matched, cases, self.unpriced
+        )
+    }
+}
+
+pub(crate) fn trace_join(priced: &[Priced], cases: &[&crate::model::EvalCase]) -> Result<TraceJoin> {
+    let traced: HashSet<&str> = cases.iter().filter_map(|c| c.trace_id.as_deref()).collect();
+    let mut seen = HashSet::new();
+    let mut join = TraceJoin {
+        matched: 0,
+        passed: 0,
+        unpriced: 0,
+        cost: Decimal::ZERO,
+    };
+    for p in priced {
+        if let Some(t) = p.record.trace_id.as_deref().filter(|t| traced.contains(t)) {
+            seen.insert(t);
+            if let Some(cost) = p.cost {
+                join.cost = join.cost.checked_add(cost).ok_or_else(overflow)?;
+            } else {
+                join.unpriced += 1;
+            }
+        }
+    }
+    for case in cases {
+        if case.trace_id.as_deref().is_some_and(|t| seen.contains(t)) {
+            join.matched += 1;
+            join.passed += usize::from(case.passed);
+        }
+    }
+    Ok(join)
+}
+
 fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Result<Map<String, Value>> {
     let cases: Vec<&crate::model::EvalCase> = evals.iter().flat_map(|e| e.cases.iter()).collect();
     if cases.is_empty() {
@@ -364,33 +413,19 @@ fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Result
         ));
     }
     let passed = cases.iter().filter(|c| c.passed).count();
-    let traced: HashSet<&str> = cases.iter().filter_map(|c| c.trace_id.as_deref()).collect();
+    let mut denominator = passed;
     let (mut label, mut notes, method, cost);
-    if !traced.is_empty() {
-        let joined: Vec<&Priced> = priced
-            .iter()
-            .filter(|p| p.record.trace_id.as_deref().is_some_and(|t| traced.contains(t)))
-            .collect();
-        let seen: HashSet<&str> = joined.iter().filter_map(|p| p.record.trace_id.as_deref()).collect();
-        let unmatched = traced.len() - traced.intersection(&seen).count();
-        let unpriced = joined.iter().filter(|p| p.cost.is_none()).count();
-        cost = joined.iter().filter_map(|p| p.cost).sum::<Decimal>();
-        label = if unpriced == 0 && unmatched == 0 {
+    if cases.iter().any(|c| c.trace_id.is_some()) {
+        let join = trace_join(priced, &cases)?;
+        cost = join.cost;
+        denominator = join.passed;
+        notes = Vec::new();
+        label = if join.complete(cases.len()) {
             Evidence::Measured
         } else {
+            notes.push(join.coverage(cases.len()));
             Evidence::Estimated
         };
-        notes = Vec::new();
-        if unmatched > 0 {
-            notes.push(format!("{unmatched} eval trace(s) had no usage records."));
-        }
-        if unpriced > 0 {
-            notes.push(format!("{unpriced} joined record(s) unpriced."));
-        }
-        let untraced = cases.iter().filter(|c| c.trace_id.is_none()).count();
-        if untraced > 0 {
-            notes.push(format!("{untraced} case(s) had no trace_id."));
-        }
         method = "trace_join";
     } else if cases.iter().all(|c| c.cost.is_some()) {
         cost = checked_sum(cases.iter().filter_map(|c| c.cost))?;
@@ -403,13 +438,13 @@ fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Result
         notes = vec!["Assumes every usage record belongs to this eval run.".to_string()];
         method = "whole_run";
     }
-    let value = if passed > 0 {
-        Some(cost / Decimal::from(passed))
+    let value = if denominator > 0 {
+        Some(cost / Decimal::from(denominator))
     } else {
         None
     };
-    if passed == 0 {
-        notes.push("No passing cases: cost per success is undefined.".to_string());
+    if denominator == 0 {
+        notes.push("No passing cases in the cost population. Cost per success is undefined.".to_string());
         label = Evidence::NotAvailable;
     }
     let mut m = cell(label, oval(value), &notes.join(" "));
