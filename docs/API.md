@@ -43,7 +43,7 @@ impl Adapter for LitellmAdapter {
     fn description(&self) -> &'static str { "LiteLLM proxy SpendLogs export (CSV or JSON)" }
     // `built()` defaults to true; delete the `built` override from the stub when you replace it.
     fn sniff(&self, path: &Path, head: &str) -> bool { /* first 4,096 chars; cheap, no full parse */ }
-    fn parse(&self, path: &Path) -> Result<Vec<Record>> { /* raise Error::adapter on bad input */ }
+    fn parse_stream(&self, source: &mut Source) -> Result<Vec<Record>> { /* consume through EOF */ }
 }
 ```
 
@@ -51,6 +51,13 @@ All seven v0.1 usage adapters (`jsonl`, `otel`, `bedrock`, `litellm`, `langfuse`
 `anthropic_usage`) and two eval readers (`jsonl`, `promptfoo`) are implemented and registered in
 `src/adapters/mod.rs` and `src/evals/mod.rs`. New adapters implement `Adapter` (`pub static ADAPTER`)
 and register in `src/adapters/mod.rs`; eval readers implement `EvalReader` (`pub static READER`).
+
+Built-in adapters and eval readers implement `parse_stream`. The path-based `parse` entry
+point opens a `Source` for them. Existing implementations overriding `parse` can still be
+called directly by path. For the registry, parse `source.reader` to EOF so provenance covers
+the same bytes. Use `source.head()?` to inspect the prefix without consuming it. Bedrock and
+OTLP increment `source.skipped_lines` for unrecognized input rows. The loader passes this
+count through `LoadedInput.skipped_lines` (use 0 for constructed inputs).
 
 ## Helpers (`crate::adapters::base`)
 
@@ -64,7 +71,7 @@ and register in `src/adapters/mod.rs`; eval readers implement `EvalReader` (`pub
 | `uncached_from_inclusive(total, read, write, src, line)` | Use whenever the source input count includes cached tokens. |
 | `cache_writes(Option<&Value>, src, line)` | int or {ttl: n} -> sorted vec without zeros. |
 | `text_hashes(&str) -> (input_hash, prefix_hash)` | Hash, keep the hashes, drop the text. |
-| `each_json(path, src, \|line, Value\| ...)` | Calls you for each record of a JSON array, one document, or JSONL. |
+| `each_json_stream(&mut source.reader, src, \|line, Value\| ...)` | Calls you for each record of a JSON array, one document, or JSONL. |
 | `first_json_line(head) -> Option<Value>` | For `sniff` on JSONL-like formats. |
 | `record_to_value(&Record) -> Value` | Stable form used by `expected.jsonl`. |
 | `read_head(path)` | First 4,096 chars (used by detection). |

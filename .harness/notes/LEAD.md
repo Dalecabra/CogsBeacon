@@ -2,6 +2,13 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## SPEC-CHANGE S8 / CORE-CHANGE S8 (2026-12-29) — hardening contracts
+
+- Document the regression cases in `tests/hardening.rs` in SPEC sections 3, 6, 8–12 and 15 and the new reader entry point in API. No golden, fixture or demo edits.
+- RF-26 had fixed shared paths in the doctor, focus and share tests. Each now uses the common temporary-directory helper with no assertion changes.
+- The million-record macOS benchmark before/after release overflow checks was 3.73 s / 949,272,576 bytes and 3.59 s / 941,342,720 bytes. The isolated Linux ARM64 Rust 1.85.0 scale run took 4.42 s and peaked at 946,176,000 bytes.
+- RF-24 retains ceiling days. S11 will use cost per success for the primary trend. Share mentions can still be live (D1).
+
 ## CORE-CHANGE S8 / RF-23 (2026-12-29) — retain compatibility for path-based reader implementations
 
 - Regression: `cargo test --locked --test hardening path_based_adapter_and_reader_implementations_still_compile` failed before the fix.
