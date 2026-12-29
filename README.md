@@ -413,6 +413,22 @@ OIDC.
 - **Inspect pricing (`pricing`):** shows the bundled snapshot provenance (`cogsbeacon pricing info`) or a model's rates (`cogsbeacon pricing show <model>`).
 - **List adapters (`adapters`):** prints all registered usage adapters and eval readers (`cogsbeacon adapters`).
 
+### Simulate a static routing policy
+
+Try this example with the synthetic fixture pricing. The first matching rule wins.
+Use a final `--map` for calls that match no route.
+
+```sh
+cogsbeacon what-if --usage tests/fixtures/usage_basic.jsonl --pricing tests/fixtures/pricing_test.json \
+  --route "feature:support=acme-small" --route "input_tokens<=2000=acme-small" \
+  --format markdown --out .cogsbeacon
+```
+
+Inspect `what-if.md` for matched and changed request shares, then check the
+exclusions in `what-if.json`. A missing price never counts as savings. Validate
+quality with evals before switching. The estimate reuses token counts, cache
+behavior and pass rates even when the target tokenizer differs.
+
 ### Supported adapters and pricing snapshot
 
 | Adapter | Source | Level | What it can measure |

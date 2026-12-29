@@ -845,14 +845,128 @@ pub fn parse_model_mapping(spec: &str) -> Result<ModelMapping> {
     })
 }
 
+#[derive(Clone, Debug)]
+enum Condition {
+    Feature(String),
+    InputAtMost(u64),
+}
+
+/// A validated static route. Resolve targets against the same book used for simulation.
+#[derive(Clone, Debug)]
+pub struct Route {
+    condition: Condition,
+    provider: String,
+    model: String,
+}
+
+impl Route {
+    fn matches(&self, r: &Record) -> bool {
+        match &self.condition {
+            Condition::Feature(tag) if tag == "(untagged)" => r.feature_tag.is_none(),
+            Condition::Feature(tag) => r.feature_tag.as_deref() == Some(tag.as_str()),
+            Condition::InputAtMost(max) => r.input_tokens_total() <= *max,
+        }
+    }
+
+    fn label(&self) -> String {
+        match &self.condition {
+            Condition::Feature(tag) => format!("feature:{tag}"),
+            Condition::InputAtMost(n) => format!("input_tokens<={n}"),
+        }
+    }
+}
+
+pub fn parse_route(spec: &str, book: &PriceBook) -> Result<Route> {
+    let (condition, target) = spec
+        .rsplit_once('=')
+        .ok_or_else(|| Error::input("--route expects CONDITION=TARGET"))?;
+    let condition = if let Some(tag) = condition.strip_prefix("feature:").filter(|s| !s.trim().is_empty()) {
+        Condition::Feature(tag.to_owned())
+    } else if let Some(size) = condition.strip_prefix("input_tokens<=") {
+        Condition::InputAtMost(
+            size.parse()
+                .map_err(|_| Error::input("--route needs an unsigned input token limit"))?,
+        )
+    } else {
+        return Err(Error::input("--route needs feature:TAG or input_tokens<=N"));
+    };
+    let (provider, model) =
+        split_model_spec(target).map_err(|_| Error::input("--route needs a model or provider/model"))?;
+    let entries = book.entries_for(&model);
+    let mut providers: std::collections::BTreeSet<_> = entries.iter().map(|e| e.provider.clone()).collect();
+    if providers.is_empty() {
+        let (hit, _, reason) = book.lookup(provider.as_deref().unwrap_or_default(), &model, "default");
+        if let Some(entry) = hit {
+            providers.insert(entry.provider.clone());
+        } else if reason.is_some_and(|s| s.contains("several providers")) {
+            return Err(Error::input("ambiguous --route target, use provider/model"));
+        }
+    }
+    let provider = match provider {
+        Some(p) if providers.contains(&p) => p,
+        None if providers.len() > 1 => return Err(Error::input("ambiguous --route target, use provider/model")),
+        None => providers
+            .pop_first()
+            .ok_or_else(|| Error::input("unknown --route target"))?,
+        _ => return Err(Error::input("unknown --route provider/model")),
+    };
+    Ok(Route {
+        condition,
+        provider,
+        model,
+    })
+}
+
+struct RouteResult<'a> {
+    rule: &'a Route,
+    matched: u64,
+    changed: u64,
+}
+
+impl RouteResult<'_> {
+    fn as_json(&self, requests: u64) -> Value {
+        let share = |n: u64| oval(pct(Decimal::from(n), Decimal::from(requests)));
+        json!({
+            "condition":self.rule.label(),"target":format!("{}/{}",self.rule.provider,self.rule.model),
+            "matched_requests":self.matched,"matched_share_pct":share(self.matched),
+            "changed_requests":self.changed,"changed_share_pct":share(self.changed)
+        })
+    }
+}
+
 /// Clone usage inputs with matching models remapped; preserves all token counts, timestamps, and hashes.
 pub fn remap_usage(usage: &[LoadedInput], mappings: &[ModelMapping]) -> (Vec<LoadedInput>, usize) {
+    apply_policy(usage, mappings, &mut [])
+}
+
+fn apply_policy(
+    usage: &[LoadedInput],
+    mappings: &[ModelMapping],
+    routes: &mut [RouteResult],
+) -> (Vec<LoadedInput>, usize) {
     let mut remapped_count = 0usize;
     let mut out = Vec::with_capacity(usage.len());
     for inp in usage {
         let mut records = Vec::with_capacity(inp.records.len());
         for r in &inp.records {
             let mut rec = r.clone();
+            if !routes.is_empty() && r.aggregate {
+                records.push(rec);
+                continue;
+            }
+            if let Some(hit) = routes.iter_mut().find(|s| s.rule.matches(r)) {
+                hit.matched += r.request_count;
+                if !r.model.eq_ignore_ascii_case(&hit.rule.model)
+                    || (!r.provider.is_empty() && !r.provider.eq_ignore_ascii_case(&hit.rule.provider))
+                {
+                    hit.changed += r.request_count;
+                }
+                rec.provider = std::sync::Arc::from(hit.rule.provider.as_str());
+                rec.model = std::sync::Arc::from(hit.rule.model.as_str());
+                remapped_count += 1;
+                records.push(rec);
+                continue;
+            }
             let rec_prov = rec.provider.trim().to_lowercase();
             let rec_model = rec.model.trim().to_lowercase();
             let rec_tail = rec_model.rsplit('/').next().unwrap_or(rec_model.as_str());
@@ -915,6 +1029,17 @@ impl ComparisonCosts {
         Ok(())
     }
 
+    fn exclude_aggregate(&mut self, r: &Record, book: &PriceBook) -> Result<()> {
+        let price = book.checked_cost(r)?.cost;
+        self.different_coverage |= price.is_some();
+        self.excluded += 1;
+        let e = self.reasons.entry("aggregate usage".to_string()).or_default();
+        e.0 += 1;
+        if let Some(v) = price {
+            e.1 = Some(e.1.unwrap_or_default().checked_add(v).ok_or_else(overflow)?);
+        }
+        Ok(())
+    }
     fn exclusions(&self) -> Vec<Value> {
         self.reasons
             .iter()
@@ -932,14 +1057,43 @@ pub fn build_what_if(
     cfg: &Config,
     mappings: &[ModelMapping],
 ) -> Result<Value> {
-    if mappings.is_empty() {
-        return Err(Error::input("what-if requires at least one --map FROM=TO"));
+    build_what_if_routes(usage, evals, billing, book, cfg, mappings, &[])
+}
+
+/// Evaluate request-level routes in order, with ordinary maps as the fallback.
+pub fn build_what_if_routes(
+    usage: &[LoadedInput],
+    evals: &[LoadedEvals],
+    billing: &[LoadedInput],
+    book: &PriceBook,
+    cfg: &Config,
+    mappings: &[ModelMapping],
+    routes: &[Route],
+) -> Result<Value> {
+    if mappings.is_empty() && routes.is_empty() {
+        return Err(Error::input("what-if requires at least one --map or --route"));
     }
     let base = build(usage, evals, billing, book, cfg, None)?;
-    let (mut remapped, remapped_records) = remap_usage(usage, mappings);
+    let mut results = routes
+        .iter()
+        .map(|rule| RouteResult {
+            rule,
+            matched: 0,
+            changed: 0,
+        })
+        .collect::<Vec<_>>();
+    let (mut remapped, remapped_records) = apply_policy(usage, mappings, &mut results);
     let mut costs = ComparisonCosts::default();
+    let mut aggregates = 0;
+    let mut requests = 0u64;
     for (input, projected) in usage.iter().zip(&mut remapped) {
         for (before, after) in input.records.iter().zip(&mut projected.records) {
+            if !routes.is_empty() && before.aggregate {
+                aggregates += 1;
+                costs.exclude_aggregate(before, book)?;
+                continue;
+            }
+            requests = requests.checked_add(before.request_count).ok_or_else(overflow)?;
             if after.provider.is_empty() {
                 if let Some(target) = book.lookup("", &after.model, &after.service_tier).0 {
                     after.provider = std::sync::Arc::from(target.provider.as_str());
@@ -958,7 +1112,7 @@ pub fn build_what_if(
             Value::Object(cell(
                 Evidence::NotAvailable,
                 Value::Null,
-                "Records priced on only one side were excluded. Finance requires identical coverage.",
+                "Records were excluded. Finance requires identical coverage of the full population.",
             ))
         } else {
             head["headline"][key].clone()
@@ -980,7 +1134,7 @@ pub fn build_what_if(
         })
         .collect();
 
-    Ok(json!({
+    let mut output = json!({
         "schema": "cogsbeacon/what-if@1",
         "tool": {"name": "cogsbeacon", "version": VERSION},
         "label": Evidence::Estimated.as_str(),
@@ -998,7 +1152,19 @@ pub fn build_what_if(
         "unpriced_records": head["summary"]["unpriced_records"],
         "base_report_sha256": base["integrity"]["report_sha256"],
         "projected_report_sha256": head["integrity"]["report_sha256"],
-    }))
+    });
+    if !routes.is_empty() {
+        output["schema"] = json!("cogsbeacon/what-if@2");
+        output["requests"] = json!(requests);
+        output["excluded_aggregate_records"] = json!(aggregates);
+        output["routes"] = Value::Array(results.iter().map(|s| s.as_json(requests)).collect());
+        output["caveats"] = json!([
+            "Validate quality equivalence with evals. The simulation predicts no model quality.",
+            "Token counts are held constant even though tokenizers differ.",
+            "Cache behavior and pass rate are assumed unchanged."
+        ]);
+    }
+    Ok(output)
 }
 
 /// Extract a compact, privacy-safe shareable summary from a `cogsbeacon/report@1` value (SPEC-CHANGE Y4).

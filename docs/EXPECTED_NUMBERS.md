@@ -85,3 +85,19 @@ before applying the 41% and 80% savings bounds. Estimates can overlap.
 For a synthetic trend from 0.0510 to 0.0540 the change is
 100 × 0.003 / 0.051 = 5.882353%. With four pixels of padding the coordinates
 on a 240 × 40 canvas are `4.0,36.0 236.0,4.0`. The demo has no historical inputs.
+
+## S12 — static repricing on the basic fixture
+
+Both policies omit row 11 because it lacks a baseline price. Shares use all 12
+request-level calls as the denominator, including unpriced requests.
+
+| Policy | Matched | Changed | Paired baseline | Projection | Delta | Delta % |
+|---|---:|---:|---:|---:|---:|---:|
+| `--route "feature:support=acme-small"` | 5 (41.666667%) | 5 | 0.090750 | 0.030250 | −0.060500 | −66.666667 |
+| `--route "input_tokens<=2000=acme-small"` | 6 (50.000000%) | 4 | 0.104400 | 0.0961875 | −0.0082125 | −7.866379 |
+
+The first policy also excludes the 0.013650 cache-write row. The four remaining
+support calls change from 4 × 0.016500 to 4 × 0.001375. For the second policy
+two matched calls already use the target. The two chat calls fall from 0.009000
+to 0.000750 and row 12 rises from zero to 0.0000375. The projected amount and
+delta round independently to 0.096188 and −0.008212 at six decimal places.

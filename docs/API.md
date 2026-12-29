@@ -96,3 +96,10 @@ checked reports. Load each with `verify::load_checked_report`.
 as a pair in its first argument. Its remaining arguments are unchanged.
 See [the history contract](SPEC.md#121-report-history-spec-change-s11) for how
 repeated runs and digests are handled.
+
+## Routing
+
+Resolve each rule using `analyze::parse_route(spec, book)` before loading logs.
+Pass the resulting slice as the final argument to `analyze::build_what_if_routes`
+after the same six arguments accepted by `analyze::build_what_if`. Use the same
+price book for parsing and simulation. The original entry point remains map-only.
