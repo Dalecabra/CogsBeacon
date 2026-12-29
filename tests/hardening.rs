@@ -898,3 +898,47 @@ fn billing_percentages_outside_decimal_range_are_unavailable() {
         assert!(r["reconciliation"]["note"].is_string());
     }
 }
+
+#[test]
+fn path_based_adapter_and_reader_implementations_still_compile() {
+    use cogsbeacon::{
+        adapters::base::Adapter,
+        error::Result,
+        evals::base::EvalReader,
+        model::{EvalCase, Record},
+    };
+    struct Legacy;
+    impl Adapter for Legacy {
+        fn name(&self) -> &'static str {
+            "legacy"
+        }
+        fn description(&self) -> &'static str {
+            "existing path-based adapter"
+        }
+        fn request_level(&self) -> bool {
+            true
+        }
+        fn sniff(&self, _: &Path, _: &str) -> bool {
+            true
+        }
+        fn parse(&self, _: &Path) -> Result<Vec<Record>> {
+            Ok(vec![])
+        }
+    }
+    impl EvalReader for Legacy {
+        fn name(&self) -> &'static str {
+            "legacy"
+        }
+        fn description(&self) -> &'static str {
+            "existing path-based reader"
+        }
+        fn sniff(&self, _: &Path, _: &str) -> bool {
+            true
+        }
+        fn parse(&self, _: &Path) -> Result<Vec<EvalCase>> {
+            Ok(vec![])
+        }
+    }
+    assert!(Adapter::parse(&Legacy, Path::new("test")).is_ok());
+    assert!(EvalReader::parse(&Legacy, Path::new("test")).is_ok());
+}

@@ -16,7 +16,11 @@ pub trait EvalReader: Sync {
     fn parse(&self, path: &Path) -> Result<Vec<EvalCase>> {
         self.parse_stream(&mut crate::adapters::base::Source::open(path)?)
     }
-    fn parse_stream(&self, source: &mut crate::adapters::base::Source) -> Result<Vec<EvalCase>>;
+    /// Built-in readers implement this method. Existing path-only implementations
+    /// can still be called with parse(path).
+    fn parse_stream(&self, _source: &mut crate::adapters::base::Source) -> Result<Vec<EvalCase>> {
+        Err(Error::input("this reader only supports parsing by path"))
+    }
 }
 
 pub fn to_bool(value: &Value, field: &str, src: &str, line: usize) -> Result<bool> {

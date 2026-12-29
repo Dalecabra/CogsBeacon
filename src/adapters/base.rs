@@ -29,7 +29,11 @@ pub trait Adapter: Sync {
     fn parse(&self, path: &Path) -> Result<Vec<Record>> {
         self.parse_stream(&mut Source::open(path)?)
     }
-    fn parse_stream(&self, source: &mut Source) -> Result<Vec<Record>>;
+    /// Built-in readers implement this method. Existing path-only implementations
+    /// can still be called with parse(path).
+    fn parse_stream(&self, _source: &mut Source) -> Result<Vec<Record>> {
+        Err(Error::input("this reader only supports parsing by path"))
+    }
 }
 
 /// A single buffered open file for detection, parsing and provenance.

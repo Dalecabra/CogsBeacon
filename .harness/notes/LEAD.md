@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-23 (2026-12-29) — retain compatibility for path-based reader implementations
+
+- Regression: `cargo test --locked --test hardening path_based_adapter_and_reader_implementations_still_compile` failed before the fix.
+- The compile test for existing trait implementers failed with E0046. Make streaming opt-in for external adapters and readers. All registered implementations parse the opened stream.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-11 (2026-12-29) — mark undefined and overflowing billing gaps unavailable
 
 - Regression: `cargo test --locked --test hardening billing_percentages_outside_decimal_range_are_unavailable` failed before the fix.
