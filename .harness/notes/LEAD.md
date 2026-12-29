@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S10 (2026-12-29) — document project setup and annotated tag pins
+
+- Regression: The child-process tests in tests/init.rs exercise discovery, refusals and the complete verify flow.
+- Document S10 in docs/SPEC.md, README.md, CHANGELOG.md and docs/sources/S10.md. No Action or workflow template edits.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S10 (2026-12-29) — scaffold the pinned producer and byte-identical companion
 
 - Regression: `workflow_templates_only_change_at_the_documented_lines` failed on the missing --workflows flag.
