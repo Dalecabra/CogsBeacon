@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-12 (2026-12-29) — break autolinks and escape entities in Markdown
+
+- Regression: `cargo test --locked --test hardening markdown_payloads_stay_inert` failed before the fix.
+- Apply a shared autolink breaker to both Markdown renderers and keep their distinct at-sign handling.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-07 (2026-12-29) — neutralize spreadsheet prefixes in FOCUS metadata
 
 - Regression: `cargo test --locked --test hardening focus_neutralises_formula_cells` failed before the fix.

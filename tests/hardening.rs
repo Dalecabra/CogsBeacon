@@ -294,3 +294,18 @@ fn focus_neutralises_formula_cells() {
         assert_eq!(&row[1], "0.003000");
     }
 }
+#[test]
+fn markdown_payloads_stay_inert() {
+    use cogsbeacon::{
+        render::esc,
+        share::{ShareFormat, render_share},
+    };
+    let text = "HTTP://abc WWW.domain &commat;name abc://host www.foo";
+    let mut report = basic_report();
+    report["provenance"]["pricing"]["snapshot_id"] = json!(text);
+    for output in [esc(text, 100), render_share(&report, ShareFormat::Markdown).unwrap()] {
+        assert!(!output.contains("://"));
+        assert!(!output.to_ascii_lowercase().contains("www."));
+        assert!(output.contains("&amp;commat;"));
+    }
+}

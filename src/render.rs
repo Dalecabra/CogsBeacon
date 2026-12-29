@@ -33,8 +33,9 @@ pub fn esc(text: &str, limit: usize) -> String {
         collapsed
     };
     let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
+    for ch in break_links(&s).chars() {
         match ch {
+            '&' => out.push_str("&amp;"),
             '|' => out.push_str("\\|"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
@@ -47,6 +48,24 @@ pub fn esc(text: &str, limit: usize) -> String {
             '@' => out.push_str("@\u{200b}"),
             '\\' => out.push_str("\\\\"),
             c => out.push(c),
+        }
+    }
+    out
+}
+
+pub(crate) fn break_links(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (i, c) in text.char_indices() {
+        if c == '.'
+            && text
+                .get(i.saturating_sub(3)..i)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("www"))
+        {
+            out.push('\u{200b}');
+        }
+        out.push(c);
+        if c == ':' && text.get(i..).is_some_and(|rest| rest.starts_with("://")) {
+            out.push('\u{200b}');
         }
     }
     out

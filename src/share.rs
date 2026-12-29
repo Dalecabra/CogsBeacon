@@ -21,8 +21,9 @@ pub enum ShareFormat {
 
 fn escape_md(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
+    for ch in crate::render::break_links(s).chars() {
         match ch {
+            '&' => out.push_str("&amp;"),
             '\\' | '|' | '<' | '>' | '`' | '[' | ']' | '*' | '_' | '#' | '@' => {
                 out.push('\\');
                 out.push(ch);
@@ -134,7 +135,7 @@ fn render_markdown(s: &Value) -> String {
     let _ = writeln!(out);
     let _ = writeln!(
         out,
-        "_Pricing snapshot: `{snap}` · Report hash: `{short_hash}` · Integrity: {}_",
+        "_Pricing snapshot: {snap} · Report hash: `{short_hash}` · Integrity: {}_",
         integrity
     );
     truncate(out)
