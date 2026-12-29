@@ -2,6 +2,14 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## Owner override for v0.2.0 (2026-12-29)
+
+- The owner (@kakashi3lite) authorises, for the v0.2.0 build on kakashi3lite/CogsBeacon only: work on
+  branches instead of main, git push to the fork, and changes to the frozen core listed in AGENTS.md
+  section 2. AGENTS.md itself is unchanged.
+- Still forbidden: any write to Dalecabra/CogsBeacon, tags, GitHub Releases, crates.io, the Marketplace.
+- Each frozen-core change has its own CORE-CHANGE entry above this one. SPEC-CHANGE identifiers S8 to S13.
+
 ## SPEC-CHANGE S7 (2026-12-20): static offline HTML report (`src/html.rs`, `report.html`)
 
 - SPEC 11.1: added `src/html.rs` (`render_html`, `esc_html`) so `cogsbeacon report` writes an offline, deterministic, zero-JavaScript, zero-network `report.html` alongside `report.json` and `report.md`. Uses inline CSS, system font stack, inline SVG bars sized by Decimal dollar amount, and native `<details>/<summary>`. Added footer line to `report.md` pointing to the output directory / CI artifact. Added golden file `tests/golden/basic/report.html` and HTML escaping/determinism tests in `tests/report.rs`.
