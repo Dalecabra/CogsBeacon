@@ -149,3 +149,13 @@ fn config_extremes_are_safe() {
         assert_eq!(retry["cost"], "0.004125");
     }
 }
+
+#[test]
+fn render_tolerates_short_model_key() {
+    let mut report = basic_report();
+    for key in [json!(null), json!([]), json!(["short"]), json!(["x", "y"])] {
+        report["summary"]["by_model"][0]["key"] = key;
+        assert!(cogsbeacon::render::render(&report).starts_with(cogsbeacon::render::MARKER));
+        assert!(cogsbeacon::html::render_html(&report).contains("Reasoning cost share"));
+    }
+}

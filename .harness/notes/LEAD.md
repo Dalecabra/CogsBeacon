@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-21 (2026-12-29) — skip incomplete model keys in Markdown
+
+- Regression: `cargo test --locked --test hardening render_tolerates_short_model_key` failed before the fix.
+- Use slice pattern matching in render.rs for malformed model rows.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-17 (2026-12-29) — saturate retry windows at the timestamp limit
 
 - Regression: `cargo test --locked --test hardening config_extremes_are_safe` failed before the fix.

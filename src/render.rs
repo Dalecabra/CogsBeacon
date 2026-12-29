@@ -299,7 +299,9 @@ fn details(rep: &Value) -> Vec<String> {
     out.push("|---|---|---|---|---|".to_string());
     for row in get(s, "by_model").as_array().into_iter().flatten().take(10) {
         let key: Vec<String> = get(row, "key").as_array().into_iter().flatten().map(text_of).collect();
-        let (prov, model, tier) = (&key[0], &key[1], &key[2]);
+        let [prov, model, tier, ..] = key.as_slice() else {
+            continue;
+        };
         let name = if prov.is_empty() {
             model.clone()
         } else {
