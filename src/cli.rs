@@ -16,7 +16,7 @@ use crate::jsonutil::pretty;
 use crate::pricing::{PriceBook, load_pricebook, load_pricebook_bytes};
 use crate::render::{money, pct, render};
 use crate::share::{ShareFormat, render_share};
-use crate::verify::{load_report, verify};
+use crate::verify::{load_checked_report, load_report, verify};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use std::ffi::OsString;
@@ -215,7 +215,7 @@ fn do_report(a: &ReportArgs, out: &mut String) -> Result<i32> {
     let cfg = config(c.config.as_deref())?;
     let book = pricebook(c.pricing.as_deref())?;
     let base = match &c.baseline {
-        Some(p) => Some(load_report(Path::new(p))?),
+        Some(p) => Some(load_checked_report(Path::new(p))?),
         None => None,
     };
     let usage = c.usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
@@ -258,8 +258,8 @@ fn do_verify(a: &VerifyArgs, out: &mut String) -> Result<i32> {
 
 fn do_compare(a: &CompareArgs, out: &mut String) -> Result<i32> {
     let comp = compare(
-        &load_report(Path::new(&a.base))?,
-        &load_report(Path::new(&a.head))?,
+        &load_checked_report(Path::new(&a.base))?,
+        &load_checked_report(Path::new(&a.head))?,
         &config(a.config.as_deref())?,
     );
     let c = &comp["cost_per_success"];

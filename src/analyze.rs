@@ -614,6 +614,7 @@ pub fn build(
         report["summary"]["price_staleness"] = json!(note);
     }
     if let Some(base) = baseline {
+        crate::verify::check_report(base)?;
         let hash = base
             .get("integrity")
             .and_then(|i| i.get("report_sha256"))

@@ -159,3 +159,37 @@ fn render_tolerates_short_model_key() {
         assert!(cogsbeacon::html::render_html(&report).contains("Reasoning cost share"));
     }
 }
+
+#[test]
+fn edited_baseline_is_rejected_everywhere() {
+    let d = tmpdir();
+    let mut original = basic_report();
+    let valid = golden().join("basic/report.json");
+    let bad = d.join("edited.json");
+    original["summary"]["requests"] = json!(99);
+    std::fs::write(&bad, original.to_string()).unwrap();
+    let bad = bad.to_str().unwrap();
+    let valid = valid.to_str().unwrap();
+    for (a, b) in [(bad, valid), (valid, bad)] {
+        let (code, _, e) = run_cli(&["compare", a, b]);
+        assert_eq!(code, 2);
+        assert!(e.contains("integrity"));
+    }
+    let usage = fixtures().join("usage_basic.jsonl");
+    let price = pricing_path();
+    let args = [
+        "--usage",
+        usage.to_str().unwrap(),
+        "--pricing",
+        price.to_str().unwrap(),
+        "--baseline",
+        bad,
+    ];
+    let (code, _, _) = run_cli(&[&["report", "--out", d.to_str().unwrap()][..], &args].concat());
+    assert_eq!(code, 2);
+    let (code, out, _) = run_cli(&[&["verify", valid][..], &args].concat());
+    assert_eq!(code, 1);
+    assert!(out.contains("FAIL baseline") && out.contains("integrity"), "{out}");
+    let u = cogsbeacon::inputs::load_usage(usage.to_str().unwrap()).unwrap();
+    assert!(cogsbeacon::analyze::build(&[u], &[], &[], &book(), &cfg(None), Some(&original)).is_err());
+}

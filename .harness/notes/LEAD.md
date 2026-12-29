@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-03 (2026-12-29) — validate stored reports before comparison
+
+- Regression: `cargo test --locked --test hardening edited_baseline_is_rejected_everywhere` failed before the fix.
+- Check the schema and canonical body hash in verify.rs for CLI comparisons and baselines, including direct calls to analyze::build.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-21 (2026-12-29) — skip incomplete model keys in Markdown
 
 - Regression: `cargo test --locked --test hardening render_tolerates_short_model_key` failed before the fix.
