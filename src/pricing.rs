@@ -412,7 +412,7 @@ pub fn load_pricebook_bytes(raw: &[u8], name: &str) -> Result<PriceBook> {
     if let Some(c) = root.get("currency") {
         if c.as_str() != Some("USD") {
             return Err(Error::pricing(format!(
-                "{name}: only USD price books are supported in v0.1"
+                "{name}: only USD price books are supported in v0.2"
             )));
         }
     }

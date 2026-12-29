@@ -6,6 +6,12 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+tree="$(git status --porcelain)"
+if [ -n "$tree" ]; then
+  echo "rehearse: FAIL commit changes before running the release rehearsal" >&2
+  exit 1
+fi
+
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
 HOST_TARGET="$(rustc -vV | sed -n 's/^host: //p')"
 OUT_DIR="$(mktemp -d)"
@@ -64,9 +70,23 @@ fi
   --baseline examples/demo/base/report.json \
   --config examples/demo/cogsbeacon.toml
 
-PKG_LIST="$(cargo package --list --locked --allow-dirty)"
-if printf '%s\n' "$PKG_LIST" | grep -E '^(\.harness/|\.github/|docs/dev/)'; then
-  echo "rehearse: FAIL excluded paths present in cargo package --list" >&2
+for ext in json md html; do
+  cmp "examples/demo/head/report.$ext" "$OUT_DIR/smoke/report/report.$ext"
+done
+
+PKG_LIST="$(cargo package --list --locked)" || {
+  echo "rehearse: FAIL cargo package --list exited $?" >&2
+  exit 1
+}
+if [ -z "$PKG_LIST" ]; then
+  echo "rehearse: FAIL empty package list" >&2
   exit 1
 fi
+found=0
+printf '%s\n' "$PKG_LIST" | grep -E '^(\.harness/|\.github/|docs/dev/|reference/|site/)' || found=$?
+if [ "$found" -ne 1 ]; then
+  echo "rehearse: FAIL excluded paths found or grep failed (exit $found)" >&2
+  exit 1
+fi
+printf 'rehearse: package files %s\n' "$(printf '%s\n' "$PKG_LIST" | wc -l | tr -d ' ')"
 echo "rehearse: PASS package list clean, archive verified, smoke + verify green"

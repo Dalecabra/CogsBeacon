@@ -1,6 +1,19 @@
 # Performance
 
-## v0.1 budget
+## Release budget
+
+The budget applies to 1,000,000 records. One GB means 1,000,000,000 bytes.
+Run `make bench` on the host. On Linux, run the peak-memory test alone in a fresh
+process so another test cannot contribute to its high-water mark.
+
+```sh
+cargo test --release --locked --test hardening million_records_stay_within_budget -- --ignored --nocapture
+```
+
+Require exit 0, exactly one passing test and `peak_rss_bytes` within the printed budget.
+Compare benchmark runs with other benchmark runs and test peaks with other test peaks.
+
+### Historical measurements after F3
 
 | Metric | Budget | Worst of 3 runs after F3 (1M records) | Result |
 |---|---|---|---|

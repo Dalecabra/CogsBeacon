@@ -20,5 +20,11 @@ artifact pattern in `examples/workflows/`:
 - **Fork PRs:** both workflows use read-only tokens (`contents: read`, `actions: read`) and never
   use `pull_request_target`. Pair with `examples/workflows/cogsbeacon-comment.yml` (`workflow_run`)
   to post sticky PR comments without checking out PR code.
-- **Pinning:** replace `uses: ./` with `uses: dalecabra/cogsbeacon@<40-char SHA> # v0.1.0` when
-  copying these workflows into another repository.
+- **Pinning:** replace `uses: ./` with `uses: Dalecabra/CogsBeacon@<commit SHA of v0.2.0> # v0.2.0` when
+  copying these workflows into another repository. Once the tag is published, use
+
+  ```sh
+  git ls-remote https://github.com/Dalecabra/CogsBeacon 'refs/tags/v0.2.0^{}' 'refs/tags/v0.2.0'
+  ```
+
+  Copy the full commit ID from the `^{}` line for an annotated tag. Otherwise use the tag line.

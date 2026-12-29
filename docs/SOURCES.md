@@ -3,8 +3,9 @@
 Every external schema, field name, price or API shape the code depends on is listed in
 `docs/sources/<TASK>.md`, one row per item: ID, topic, official URL, access date, a quote of at
 most two lines, and what uses it. If an item could not be confirmed, the row says `UNCONFIRMED`
-and the adapter does not depend on it. This index was built by H7 from the files below on
-2026-12-17 and extended on 2026-12-18 with F1/F2/F6; the per-task files are the evidence, this page is only the map.
+and the adapter does not depend on it. The dated per-task files preserve the evidence at the time of each change.
+For the bundled snapshot, see [pricing.lock](../pricing.lock). The S13 rows record the 0.2.0
+refresh. Older model counts and comparison results below describe previous snapshots.
 
 | File | Covers | Rows | IDs | Used by | UNCONFIRMED |
 |---|---|---|---|---|---|
@@ -19,6 +20,7 @@ and the adapter does not depend on it. This index was built by H7 from the files
 | [F6.md](sources/F6.md) | immutable/draft releases, action context fields, release tooling, yanking | 10 | S-F6-01–S-F6-10 | `.github/workflows/release.yml`, `scripts/use_release.sh`, `docs/RELEASING.md` | 0 |
 | [Y3.md](sources/Y3.md) | FinOps FOCUS v1.2 Cost and Usage column names and semantics | 16 | S-Y3-01–S-Y3-16 | `src/focus.rs` | 0 |
 | [S2.md](sources/S2.md) | Claude Code `SKILL.md` frontmatter and `.claude-plugin/marketplace.json` schema | 7 | S-S2-01–S-S2-07 | `SKILL.md`, `.claude-plugin/marketplace.json` | 0 |
+| [PR6.md](sources/PR6.md) | First publication, Marketplace and attribution | 4 | S-PR6-01–S-PR6-04 | Release runbook | 0 |
 | [S13.md](sources/S13.md) | Local HTML and refresh workflow and snapshot | 8 | S-S13-01–S-S13-08 | HTML and pricing | 0 |
 | [S12.md](sources/S12.md) | Static policy motivation | 1 | S-S12-01 | what-if | 0 |
 | [S11.md](sources/S11.md) | Reasoning token accounting | 1 | S-S11-01 | OTel and report | 0 |

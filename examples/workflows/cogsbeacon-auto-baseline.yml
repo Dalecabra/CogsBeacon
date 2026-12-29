@@ -2,7 +2,7 @@
 # report.json artifact published by cogsbeacon-baseline.yml using read-only tokens.
 # Pair with examples/workflows/cogsbeacon-comment.yml for sticky PR comments.
 # In another repository replace `uses: ./` with
-# `uses: dalecabra/cogsbeacon@<40-char commit SHA> # v0.1.0`.
+# `uses: Dalecabra/CogsBeacon@<commit SHA of v0.2.0> # v0.2.0`.
 name: CogsBeacon
 
 on:

@@ -128,7 +128,7 @@ and any requested workflows. See [setup options](docs/SPEC.md#155-init-spec-chan
 Copy [examples/workflows/cogsbeacon.yml](examples/workflows/cogsbeacon.yml) (the `pull_request` producer, read-only
 token) and [examples/workflows/cogsbeacon-comment.yml](examples/workflows/cogsbeacon-comment.yml) (the `workflow_run`
 comment job, `actions: read` and `pull-requests: write`, no checkout) into `.github/workflows/`. In another
-repository, replace `uses: ./` with `uses: dalecabra/cogsbeacon@<40-char commit SHA> # vX.Y.Z`. Action inputs
+repository, replace `uses: ./` with `uses: Dalecabra/CogsBeacon@<commit SHA of v0.2.0> # v0.2.0`. Action inputs
 (`usage`, `evals`, `billing`, `baseline`, `config`, `pricing`, `fail-on-gate`, `comment`, `use-release`) and
 outputs are defined in [action.yml](action.yml).
 
@@ -140,7 +140,7 @@ outputs are defined in [action.yml](action.yml).
 ```yaml
 # Fork-safe report producer: the pull_request token is read-only.
 # Copy with cogsbeacon-comment.yml. In another repository replace `uses: ./`
-# with `uses: dalecabra/cogsbeacon@<40-char commit SHA> # vX.Y.Z`.
+# with `uses: Dalecabra/CogsBeacon@<commit SHA of v0.2.0> # v0.2.0`.
 name: CogsBeacon
 
 on:
@@ -391,7 +391,7 @@ Once a release tag (`vX.Y.Z`) is published, [scripts/install.sh](scripts/install
 release archive with SHA-256 verification (and optional `gh attestation verify`):
 
 ```bash
-bash scripts/install.sh --dry-run --version 0.1.0
+bash scripts/install.sh --dry-run --version 0.2.0
 ```
 
 To rehearse the full release build, packaging, checksums, and binary smoke tests offline before tagging, run

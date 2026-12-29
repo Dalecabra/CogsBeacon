@@ -1,7 +1,7 @@
 # Publish the main-branch baseline report.json as a workflow artifact.
 # Companion to examples/workflows/cogsbeacon-auto-baseline.yml.
 # In another repository replace `uses: ./` with
-# `uses: dalecabra/cogsbeacon@<40-char commit SHA> # v0.1.0`.
+# `uses: Dalecabra/CogsBeacon@<commit SHA of v0.2.0> # v0.2.0`.
 name: CogsBeacon baseline
 
 on:
