@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S13 (2026-12-29) — check and regenerate automated pricing updates and fix site instructions
+
+- Regression: The refresh missed generated files and had no repository guard. The README linked to /site/ and duplicated stale output.
+- Update .github/workflows/pricing-refresh.yml, README.md and site/index.html. Document the offline report in docs/SPEC.md. Mock GitHub tests passed for no diff, pass, draft and failed creation.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S13 (2026-12-29) — build an offline four-panel report with reproducible verify commands
 
 - Regression: Both tests in tests/html_contract.rs failed on the old report.

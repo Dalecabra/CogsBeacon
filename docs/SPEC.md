@@ -252,7 +252,7 @@ SPEC-CHANGE S8 replaces control and bidirectional formatting characters with U+F
 display, escapes ampersands in Markdown and breaks URL autolinking with U+200B. The separate
 `share` renderer retains backslash-style Markdown escapes. Its at-sign mentions can remain live.
 
-### 11.1 Static HTML report (`report.html`, SPEC-CHANGE S7)
+### 11.1 Static HTML report (`report.html`, SPEC-CHANGE S7 and S13)
 
 Whenever `cogsbeacon report` writes to `--out` (default `.cogsbeacon`), it also writes `report.html`
 alongside `report.json` and `report.md`. It is a deterministic, offline, zero-JavaScript, zero-network
@@ -261,6 +261,15 @@ HTML5 page using system fonts, inline CSS only, inline SVG bars sized by Decimal
 links). Every input-derived string passes through `esc_html()` (`&`, `<`, `>`, `"`, `'`), never Markdown
 escaping. `report.html` is never embedded in the PR comment or job summary; `report.md`'s footer directs
 readers to the output directory / CI artifact.
+
+The S13 layout follows the system colour scheme. Four labelled radio buttons switch panels
+with the arrow keys. All panels remain readable in print or without styles. A meta element sets
+`Content-Security-Policy` to `default-src 'none'; style-src 'unsafe-inline'`. No pricing source
+URL is rendered. The Verify panel lists input digests and a reproducible command. It emits
+usage, evals, billing, baseline, config, pricing and history flags in that order, omitting unused
+inputs and default config and pricing. Only names matching `[A-Za-z0-9._-]+` appear literally.
+Replace the uppercase placeholders with local paths matching the listed digests. Baseline and
+history digests identify reports. The final report digest covers the complete report under §12.
 
 ## 12. Determinism and verify
 

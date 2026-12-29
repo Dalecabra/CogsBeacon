@@ -2,6 +2,12 @@
 
 ## Unreleased (v0.2.0-dev)
 
+- **SPEC-CHANGE S13** replaces the single HTML page layout with four keyboard-accessible
+  panels, dark mode, print styles and a Verify command with input digests. HTML changes for
+  the basic and both demo reports. The layout leaves JSON, Markdown and report digests intact.
+- Pricing refreshes rebuild the demo, run checks and open a draft on failure. The workflow
+  supersedes older matching bot PRs after opening a replacement. Site examples now start
+  from a clone and link to the generated sample and pricing metadata.
 - **SPEC-CHANGE S12** adds first-match `--route` policies, per-rule shares and Markdown output
   in `what-if@2`. Map-only runs retain `@1`. The fixture support route compares 0.090750 →
   0.030250. The 2,000-input-token route compares 0.104400 → 0.096188.
