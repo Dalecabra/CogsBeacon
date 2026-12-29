@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Integration tests for `cogsbeacon share` (SPEC-CHANGE Y4).
 
+mod common;
 use cogsbeacon::cli::execute;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -34,7 +35,7 @@ fn share_escapes_markdown_and_preserves_privacy() {
     let mut rep: Value =
         serde_json::from_str(&std::fs::read_to_string(fixture("examples/demo/head/report.json")).unwrap()).unwrap();
     rep["summary"]["by_model"][0]["key"][1] = serde_json::json!("[evil](https://x)<script>@all");
-    let tmp = std::env::temp_dir().join("cb_share_escape.json");
+    let tmp = common::tmpdir().join("cb_share_escape.json");
     std::fs::write(&tmp, serde_json::to_string_pretty(&rep).unwrap()).unwrap();
     let o = execute(["cogsbeacon", "share", tmp.to_str().unwrap(), "--format", "markdown"]);
     let _ = std::fs::remove_file(&tmp);
@@ -47,7 +48,7 @@ fn share_escapes_markdown_and_preserves_privacy() {
 
 #[test]
 fn share_invalid_report_exits_2() {
-    let tmp = std::env::temp_dir().join("cb_share_bad.json");
+    let tmp = common::tmpdir().join("cb_share_bad.json");
     std::fs::write(&tmp, r#"{"schema":"wrong/1"}"#).unwrap();
     let o = execute(["cogsbeacon", "share", tmp.to_str().unwrap()]);
     let _ = std::fs::remove_file(&tmp);
@@ -57,7 +58,7 @@ fn share_invalid_report_exits_2() {
 #[test]
 fn share_writes_output_file() {
     let rep = fixture("examples/demo/head/report.json");
-    let out_file = std::env::temp_dir().join("cb_share_out.md");
+    let out_file = common::tmpdir().join("cb_share_out.md");
     let _ = std::fs::remove_file(&out_file);
     let o = execute([
         "cogsbeacon",
