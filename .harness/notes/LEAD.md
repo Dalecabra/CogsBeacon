@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S12 (2026-12-29) — write text, JSON and escaped Markdown simulations
+
+- Regression: `formats_preserve_numbers_and_escape_policy_text` initially saw multiple text lines and unsupported --format.
+- Use a shared format enum in src/cli.rs. Show rule shares, caveats and exclusions in src/render.rs. JSON remains available for every --out invocation.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S12 (2026-12-29) — route request records by feature and total input tokens
 
 - Regression: `cargo test --locked --test routing` failed on all initial examples because --route was unknown.

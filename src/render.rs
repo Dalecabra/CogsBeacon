@@ -552,6 +552,68 @@ fn footer(rep: &Value) -> Vec<String> {
     ]
 }
 
+/// Render only the simulation summary, never request content.
+pub(crate) fn what_if_markdown(rep: &Value) -> String {
+    use std::fmt::Write as _;
+    let amount = |v: &Value| {
+        v.as_str()
+            .and_then(crate::jsonutil::parse_decimal)
+            .map(crate::jsonutil::dec_str)
+            .unwrap_or_else(|| DASH.to_owned())
+    };
+    let field = |v: &Value| esc(v.as_str().unwrap_or_default(), 160);
+    let mut out = String::from(
+        "### Model cost simulation · Estimated\n\n| Baseline USD | Projected USD | Change USD | Change % |\n|---:|---:|---:|---:|\n",
+    );
+    let _ = writeln!(
+        out,
+        "| {} | {} | {} | {} |",
+        amount(&rep["base_effective_cost"]),
+        amount(&rep["projected_effective_cost"]),
+        amount(&rep["delta_cost"]),
+        amount(&rep["delta_pct"])
+    );
+    if let Some(routes) = rep["routes"].as_array() {
+        out.push_str(
+            "\n| Rule | Target | Matched | Matched % | Changed | Changed % |\n|---|---|---:|---:|---:|---:|\n",
+        );
+        for r in routes {
+            let _ = writeln!(
+                out,
+                "| {} | {} | {} | {} | {} | {} |",
+                field(&r["condition"]),
+                field(&r["target"]),
+                r["matched_requests"],
+                amount(&r["matched_share_pct"]),
+                r["changed_requests"],
+                amount(&r["changed_share_pct"])
+            );
+        }
+    }
+    for m in rep["mappings"].as_array().into_iter().flatten() {
+        let _ = writeln!(out, "\nModel map · {} → {}", field(&m["from"]), field(&m["to"]));
+    }
+    let _ = writeln!(out, "\n**Excluded records** · {}\n", rep["excluded_records"]);
+    for row in rep["exclusions"].as_array().into_iter().flatten() {
+        let _ = writeln!(
+            out,
+            "- {} × {} (baseline USD {})",
+            row["records"],
+            field(&row["reason"]),
+            amount(&row["baseline_cost"])
+        );
+    }
+    if let Some(caveats) = rep["caveats"].as_array() {
+        out.push_str("\n**Assumptions**\n\n");
+        for note in caveats {
+            let _ = writeln!(out, "- {}", field(note));
+        }
+    } else {
+        let _ = writeln!(out, "\n{}", field(&rep["assumption"]));
+    }
+    out
+}
+
 pub fn render(rep: &Value) -> String {
     let verdict = text_of(get(get(rep, "gates"), "verdict"));
     let mut head = vec![

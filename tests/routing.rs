@@ -164,3 +164,49 @@ fn aggregate_rows_cannot_be_routed() {
     assert_eq!(v["routes"][0]["matched_share_pct"], "100.000000");
     assert_eq!(v["routes"][0]["matched_requests"], 1);
 }
+
+#[test]
+fn formats_preserve_numbers_and_escape_policy_text() {
+    let flags = ["--route", "input_tokens<=2000=acme-small"];
+    let (code, default, _) = command(&flags);
+    assert_eq!(code, 0);
+    assert_eq!(default.lines().count(), 1);
+    let fmt = |s: &str| command(&["--route", flags[1], "--format", s]);
+    assert_eq!(fmt("text").1, default);
+    let json = fmt("json").1;
+    assert_eq!(json, command(&["--route", flags[1], "--json"]).1);
+    assert_eq!(json, command(&["--route", flags[1], "--json", "--format", "json"]).1);
+    for other in ["text", "markdown"] {
+        assert_eq!(command(&["--route", flags[1], "--json", "--format", other]).0, 2);
+    }
+    let dir = tmpdir();
+    let (code, md, err) = command(&[
+        "--route",
+        flags[1],
+        "--format",
+        "markdown",
+        "--out",
+        dir.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(md, std::fs::read_to_string(dir.join("what-if.md")).unwrap());
+    assert_eq!(json, std::fs::read_to_string(dir.join("what-if.json")).unwrap());
+    for word in [
+        "Estimated",
+        "Matched",
+        "Changed",
+        "evals",
+        "tokenizers",
+        "pass rate",
+        "Excluded",
+        "0.096188",
+    ] {
+        assert!(md.contains(word), "{md}");
+    }
+    let (_, md, _) = command(&["--format", "markdown", "--route", "feature:@team|<demo>=acme-small"]);
+    assert!(!md.contains("@team") && !md.contains("<demo>") && !md.contains("CB-SECRET-MARKER"));
+    assert!(md.contains("demo"));
+    let (code, md, _) = command(&["--format", "markdown", "--map", "acme-large=acme-small"]);
+    assert_eq!(code, 0);
+    assert!(md.contains("acme-large"));
+}

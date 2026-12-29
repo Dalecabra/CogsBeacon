@@ -155,7 +155,10 @@ struct WhatIfArgs {
     /// Route on a feature or maximum input token count (repeatable, first match wins)
     #[arg(long, value_name = "CONDITION=TARGET")]
     route: Vec<String>,
-    /// Optional directory to write what-if.json
+    /// Output format (default text)
+    #[arg(long, value_enum)]
+    format: Option<OutputFormat>,
+    /// Optional directory to write what-if.json and, for Markdown, what-if.md
     #[arg(long)]
     out: Option<String>,
     /// Emit deterministic JSON output
@@ -177,7 +180,7 @@ struct FocusArgs {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum ShareFormatArg {
+enum OutputFormat {
     Markdown,
     Text,
     Json,
@@ -188,8 +191,8 @@ struct ShareArgs {
     /// Path to report.json
     report: String,
     /// Output format (markdown, text, or json)
-    #[arg(long, value_enum, default_value_t = ShareFormatArg::Markdown)]
-    format: ShareFormatArg,
+    #[arg(long, value_enum, default_value_t = OutputFormat::Markdown)]
+    format: OutputFormat,
     /// Output file path (omit or `-` for stdout)
     #[arg(long)]
     out: Option<String>,
@@ -392,6 +395,13 @@ fn do_doctor(a: &DoctorArgs, out: &mut String) -> Result<i32> {
 }
 
 fn do_what_if(a: &WhatIfArgs, out: &mut String) -> Result<i32> {
+    let format = match (a.json, a.format) {
+        (true, Some(OutputFormat::Text | OutputFormat::Markdown)) => {
+            return Err(Error::input("--json conflicts with the requested --format"));
+        }
+        (true, _) => OutputFormat::Json,
+        (_, fmt) => fmt.unwrap_or(OutputFormat::Text),
+    };
     let c = &a.common;
     if c.usage.is_empty() {
         return Err(Error::input("at least one --usage file is required"));
@@ -412,34 +422,31 @@ fn do_what_if(a: &WhatIfArgs, out: &mut String) -> Result<i32> {
     let ev = c.evals.iter().map(|s| load_evals(s)).collect::<Result<Vec<_>>>()?;
     let billing = c.billing.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
     let rep = build_what_if_routes(&usage, &ev, &billing, &book, &cfg, &mappings, &routes)?;
+    match format {
+        OutputFormat::Json => out.push_str(&pretty(&rep)),
+        OutputFormat::Markdown => out.push_str(&crate::render::what_if_markdown(&rep)),
+        OutputFormat::Text => {
+            let _ = write!(
+                out,
+                "what-if [ESTIMATED]  remapped {} record(s)  {} -> {}  ({} / {})",
+                rep["remapped_records"],
+                money(&rep["base_effective_cost"], false),
+                money(&rep["projected_effective_cost"], false),
+                money(&rep["delta_cost"], true),
+                pct(&rep["delta_pct"], true)
+            );
+            if rep["excluded_records"].as_u64().unwrap_or_default() > 0 {
+                let _ = write!(out, "  excluded {} record(s)", rep["excluded_records"]);
+            }
+            out.push('\n');
+        }
+    }
     if let Some(dir_str) = &a.out {
         let dir = PathBuf::from(dir_str);
         std::fs::create_dir_all(&dir)?;
         std::fs::write(dir.join("what-if.json"), pretty(&rep))?;
-    }
-    if a.json {
-        out.push_str(&pretty(&rep));
-    } else {
-        let _ = writeln!(
-            out,
-            "what-if [{}]  remapped {} record(s)  {} -> {}  ({} / {})",
-            rep["label"].as_str().unwrap_or("ESTIMATED"),
-            rep["remapped_records"].as_u64().unwrap_or(0),
-            money(&rep["base_effective_cost"], false),
-            money(&rep["projected_effective_cost"], false),
-            money(&rep["delta_cost"], true),
-            pct(&rep["delta_pct"], true),
-        );
-        if let Some(rows) = rep["exclusions"].as_array() {
-            for row in rows {
-                let _ = writeln!(
-                    out,
-                    "  excluded {} record(s): {} (baseline {})",
-                    row["records"],
-                    clean_text(row["reason"].as_str().unwrap_or("unpriced")),
-                    money(&row["baseline_cost"], false)
-                );
-            }
+        if matches!(format, OutputFormat::Markdown) {
+            std::fs::write(dir.join("what-if.md"), out.as_bytes())?;
         }
     }
     Ok(0)
@@ -475,9 +482,9 @@ fn do_focus(a: &FocusArgs, out: &mut String) -> Result<i32> {
 fn do_share(a: &ShareArgs, out: &mut String) -> Result<i32> {
     let rep = load_report(Path::new(&a.report))?;
     let fmt = match a.format {
-        ShareFormatArg::Markdown => ShareFormat::Markdown,
-        ShareFormatArg::Text => ShareFormat::Text,
-        ShareFormatArg::Json => ShareFormat::Json,
+        OutputFormat::Markdown => ShareFormat::Markdown,
+        OutputFormat::Text => ShareFormat::Text,
+        OutputFormat::Json => ShareFormat::Json,
     };
     let rendered = render_share(&rep, fmt)?;
     match a.out.as_deref() {
