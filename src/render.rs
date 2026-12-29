@@ -76,7 +76,11 @@ pub fn commas(n: u64) -> String {
 
 pub fn money(v: &Value, signed: bool) -> String {
     let Some(d) = dec(v) else { return DASH.to_string() };
-    let places = if d.abs() < Decimal::ONE { 4 } else { 2 };
+    let places = if d.abs().round_dp_with_strategy(4, RoundingStrategy::MidpointNearestEven) < Decimal::ONE {
+        4
+    } else {
+        2
+    };
     let q = d.round_dp_with_strategy(places, RoundingStrategy::MidpointNearestEven);
     let sign = if q < Decimal::ZERO {
         "-"
@@ -93,7 +97,7 @@ pub fn money(v: &Value, signed: bool) -> String {
 pub fn pct(v: &Value, signed: bool) -> String {
     let Some(d) = dec(v) else { return DASH.to_string() };
     let q = d.round_dp_with_strategy(1, RoundingStrategy::MidpointNearestEven);
-    let sign = if d < Decimal::ZERO {
+    let sign = if q < Decimal::ZERO {
         "-"
     } else if signed && q > Decimal::ZERO {
         "+"
@@ -106,7 +110,7 @@ pub fn pct(v: &Value, signed: bool) -> String {
 pub fn pts(v: &Value) -> String {
     let Some(d) = dec(v) else { return DASH.to_string() };
     let q = d.round_dp_with_strategy(2, RoundingStrategy::MidpointNearestEven);
-    let sign = if d < Decimal::ZERO {
+    let sign = if q < Decimal::ZERO {
         "-"
     } else if q > Decimal::ZERO {
         "+"

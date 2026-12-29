@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-20 (2026-12-29) — format money and percentage signs after rounding
+
+- Regression: `cargo test --locked --test hardening money_and_pct_boundaries` failed before the fix.
+- Use the four-place rounded magnitude to choose precision and the rounded value for signs in render.rs.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-13 (2026-12-29) — qualify comparisons across pricing, configuration or version changes
 
 - Regression: `cargo test --locked --test hardening compare_flags_incomparable_reports` failed before the fix.

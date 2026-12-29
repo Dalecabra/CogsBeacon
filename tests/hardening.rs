@@ -232,3 +232,13 @@ fn compare_flags_incomparable_reports() {
     assert_eq!(c["cost_per_success"]["label"], "MEASURED");
     assert!(c["cost_per_success"].get("note").is_none());
 }
+
+#[test]
+fn money_and_pct_boundaries() {
+    use cogsbeacon::render::{money, pct, pts};
+    assert_eq!(money(&json!("0.99995"), false), "$1.00");
+    assert_eq!(money(&json!("-0.99995"), true), "-$1.00");
+    assert_eq!(money(&json!("0.99994"), false), "$0.9999");
+    assert_eq!(pct(&json!("-0.05"), true), "0.0%");
+    assert_eq!(pts(&json!("-0.005")), "0.00 pts");
+}
