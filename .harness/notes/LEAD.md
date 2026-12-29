@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE PR6 (2026-12-29) — verify package exclusions and document the first and later releases
+
+- Regression: The rehearsal accepted a mocked reference/ path and allowed dirty checkouts. The old runbook required a trusted publisher before the first crate version.
+- Check clean status and Cargo and grep results separately. Compare three smoke artifacts. Document the owner steps, demo copies, first publish and source provenance.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE PR6 (2026-12-29) — align 0.2.0 versions and document report, adapter and installer behavior
 
 - Regression: git grep found stale 0.1 references including the USD error in src/pricing.rs. scripts/install.sh --dry-run printed v0.1.0.
