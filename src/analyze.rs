@@ -232,13 +232,28 @@ fn summary(
     } else {
         " Unpriced records excluded."
     };
-    let effective = cell(
-        Evidence::Measured,
-        dval(total),
-        &format!("Usage from your logs priced at the snapshot rates.{unpriced_note}"),
-    );
-    let run_rate = days.map(|d| total * thirty() / Decimal::from(d));
+    let effective = if priced.iter().any(|p| p.cost.is_some()) {
+        cell(
+            Evidence::Measured,
+            dval(total),
+            &format!("Usage from your logs priced at the snapshot rates.{unpriced_note}"),
+        )
+    } else {
+        cell(
+            Evidence::NotAvailable,
+            Value::Null,
+            "No priced records. Supply request data and matching rates.",
+        )
+    };
+    let run_rate = days
+        .filter(|_| priced.iter().any(|p| p.cost.is_some()))
+        .map(|d| total * thirty() / Decimal::from(d));
     let monthly = match (run_rate, days) {
+        (None, Some(_)) => cell(
+            Evidence::NotAvailable,
+            Value::Null,
+            "No priced records. Supply request data and matching rates.",
+        ),
         (Some(v), Some(d)) => cell(
             Evidence::Estimated,
             dval(v),
@@ -339,6 +354,13 @@ fn outcomes(priced: &[Priced], evals: &[&LoadedEvals], total: Decimal) -> Result
             Evidence::NotAvailable,
             Value::Null,
             "Pass --evals (promptfoo JSON or JSONL {case_id, pass, trace_id}).",
+        ));
+    }
+    if !priced.iter().any(|p| p.cost.is_some()) {
+        return Ok(cell(
+            Evidence::NotAvailable,
+            Value::Null,
+            "No priced records. Supply request data and matching rates.",
         ));
     }
     let passed = cases.iter().filter(|c| c.passed).count();
@@ -610,6 +632,10 @@ pub fn build(
         "finance": finance(cfg, s.run_rate)?,
         "reconciliation": Value::Object(reconcile(&priced, &billing, book)?),
     });
+    let skipped: usize = usage.iter().chain(billing.iter()).map(|i| i.skipped_lines).sum();
+    if skipped > 0 {
+        report["summary"]["skipped_lines"] = json!(skipped);
+    }
     if let Some(note) = price_staleness(&usage, book) {
         report["summary"]["price_staleness"] = json!(note);
     }
@@ -705,6 +731,7 @@ pub fn remap_usage(usage: &[LoadedInput], mappings: &[ModelMapping]) -> (Vec<Loa
             sha256: inp.sha256.clone(),
             adapter: inp.adapter.clone(),
             request_level: inp.request_level,
+            skipped_lines: inp.skipped_lines,
             records,
         });
     }

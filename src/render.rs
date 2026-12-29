@@ -325,6 +325,9 @@ fn details(rep: &Value) -> Vec<String> {
         label(fin),
         why(fin)
     ));
+    if let Some(n) = get(s, "skipped_lines").as_u64() {
+        out.push(format!("- Skipped {n} unrecognized input row(s)."));
+    }
     if let Some(staleness) = get(s, "price_staleness").as_str() {
         out.push(String::new());
         out.push(format!("- {}", esc(staleness, 240)));

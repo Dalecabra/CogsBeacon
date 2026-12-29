@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-15 (2026-12-29) — distinguish unavailable costs from zero-priced calls
+
+- Regression: `cargo test --locked --test hardening empty_inputs_never_pass_silently` failed before the fix.
+- Show the empty filename, distinguish an empty ledger from aggregate data, count unrecognized Bedrock and OTLP rows and warn when no record can be priced. Configured failure gates still take precedence.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-23 (2026-12-29) — hash the same byte stream used by adapters and eval readers
 
 - Regression: `cargo test --locked --test hardening digest_covers_the_stream_that_was_parsed` failed before the fix.

@@ -15,6 +15,7 @@ pub struct LoadedInput {
     pub adapter: String,
     pub request_level: bool,
     pub records: Vec<Record>,
+    pub skipped_lines: usize,
 }
 
 pub struct LoadedEvals {
@@ -56,6 +57,12 @@ pub fn load_usage(spec: &str) -> Result<LoadedInput> {
         Some(n) => adapters::get(&n)?,
         None => {
             let head = source.head()?;
+            if head.trim().is_empty() {
+                return Err(Error::input(format!(
+                    "{}: empty input or no data in header",
+                    source.name
+                )));
+            }
             adapters::built()
                 .into_iter()
                 .find(|a| a.sniff(&path, &head))
@@ -80,6 +87,7 @@ pub fn load_usage(spec: &str) -> Result<LoadedInput> {
     intern_record_strings(&mut records);
     records.shrink_to_fit();
     Ok(LoadedInput {
+        skipped_lines: source.skipped_lines,
         name: base_name(&path),
         sha256: source.digest(),
         adapter: adapter.name().to_string(),
@@ -96,6 +104,12 @@ pub fn load_evals(spec: &str) -> Result<LoadedEvals> {
         Some(n) => evals::get(&n)?,
         None => {
             let head = source.head()?;
+            if head.trim().is_empty() {
+                return Err(Error::input(format!(
+                    "{}: empty input or no data in header",
+                    source.name
+                )));
+            }
             evals::built()
                 .into_iter()
                 .find(|a| a.sniff(&path, &head))

@@ -372,6 +372,9 @@ fn render_details(out: &mut String, rep: &Value) {
     );
     out.push_str("</tbody></table>\n");
 
+    if let Some(n) = get(s, "skipped_lines").as_u64() {
+        let _ = write!(out, "<p>Skipped {n} unrecognized input row(s).</p>");
+    }
     if let Some(staleness) = get(s, "price_staleness").as_str() {
         let _ = writeln!(out, "<p class=\"note\">{}</p>", esc_html(staleness));
     }

@@ -357,3 +357,47 @@ fn digest_covers_the_stream_that_was_parsed() {
     assert_eq!(rows[0].uncached_input_tokens, 7);
     assert_eq!(source.digest(), sha256_bytes(data.as_bytes()));
 }
+
+#[test]
+fn empty_inputs_never_pass_silently() {
+    let d = tmpdir();
+    let p = d.join("empty.jsonl");
+    std::fs::write(&p, " \n").unwrap();
+    let price = pricing_path();
+    let run = |usage: &str| {
+        run_cli(&[
+            "report",
+            "--usage",
+            usage,
+            "--pricing",
+            price.to_str().unwrap(),
+            "--out",
+            d.to_str().unwrap(),
+        ])
+    };
+    let (code, _, e) = run(p.to_str().unwrap());
+    assert_eq!(code, 2);
+    assert!(e.contains("empty.jsonl") && e.contains("empty input"), "{e}");
+    for (format, body, skipped) in [
+        ("bedrock", "{}\n{}\n", 2),
+        ("otel", "{}", 1),
+        ("jsonl", "[]", 0),
+        (
+            "jsonl",
+            "{\"ts\":1767225600,\"model\":\"missing\",\"input_tokens\":2}",
+            0,
+        ),
+    ] {
+        std::fs::write(&p, body).unwrap();
+        let (code, _, err) = run(&format!("{format}={}", p.display()));
+        assert_eq!(code, 0, "{err}");
+        let r: serde_json::Value = serde_json::from_slice(&std::fs::read(d.join("report.json")).unwrap()).unwrap();
+        assert_eq!(r["gates"]["verdict"], "WARN");
+        assert_eq!(r["summary"]["effective_cost"]["label"], "NOT_AVAILABLE");
+        assert!(r["summary"]["effective_cost"]["value"].is_null());
+        assert_eq!(r["headline"]["cost_per_success"]["label"], "NOT_AVAILABLE");
+        assert_eq!(r["summary"]["skipped_lines"].as_u64().unwrap_or(0), skipped);
+        assert!(!r["waste"]["items"].to_string().contains("only aggregate"));
+    }
+    assert!(basic_report()["summary"].get("skipped_lines").is_none());
+}

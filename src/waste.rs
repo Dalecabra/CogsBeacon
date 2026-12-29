@@ -443,7 +443,11 @@ pub fn ledger(priced: &[Priced], book: &PriceBook, cfg: &Config) -> Vec<Item> {
         priced
     };
     if req.is_empty() {
-        let note = "Inputs contain only aggregate billing data, which cannot show individual calls.";
+        let note = if priced.is_empty() {
+            "No usage records. Supply request-level logs."
+        } else {
+            "Inputs contain only aggregate billing data, which cannot show individual calls."
+        };
         return [
             ("retry_duplication", T_RETRY),
             ("failed_calls", T_FAILED),

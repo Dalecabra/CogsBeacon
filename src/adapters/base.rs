@@ -36,6 +36,7 @@ pub trait Adapter: Sync {
 pub struct Source {
     pub name: String,
     pub reader: BufReader<HashingFile>,
+    pub skipped_lines: usize,
 }
 
 pub struct HashingFile {
@@ -56,6 +57,7 @@ impl Source {
     pub fn open(path: &Path) -> Result<Self> {
         let file = std::fs::File::open(path).map_err(|e| Error::input(format!("{}: {e}", path.display())))?;
         Ok(Self {
+            skipped_lines: 0,
             name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
             reader: BufReader::with_capacity(
                 16 * 1024,

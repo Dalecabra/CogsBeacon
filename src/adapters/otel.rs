@@ -46,6 +46,7 @@ impl Adapter for OtelAdapter {
         let mut out = Vec::new();
         each_json_stream(&mut source.reader, &src, |line, doc| {
             let Some(resources) = doc.get("resourceSpans").and_then(Value::as_array) else {
+                source.skipped_lines += 1;
                 return Ok(());
             };
             for span in resources
