@@ -86,7 +86,7 @@
     }
   },
   "integrity": {
-    "report_sha256": "fd9eaa74215c66f25fcda3059a546fec72800e9950ee28542eddb59b4de1790a"
+    "report_sha256": "bcaf5c08c0fcc6d3489bb964225951cea9ebe437bd0503376ecae399e8cf9a98"
   },
   "outcomes": {
     "cases": 12,
@@ -99,7 +99,7 @@
   },
   "provenance": {
     "baseline": {
-      "report_sha256": "a3e450bf844e481608ca49735031a970318930665feac5d20f0bd0f9df54d161"
+      "report_sha256": "f7a3fe91436046a45378ee4cf99be1e8f412fe8784523fec60f3528e3f748002"
     },
     "billing": [],
     "config_sha256": "c828580a7cc5265be40b8cb2ee24d2b36766e772f4da3ed7525a5533b1be9105",
@@ -171,6 +171,9 @@
         "key": [
           "triage"
         ],
+        "largest_estimated": null,
+        "measured_waste": "0.012000",
+        "measured_waste_pct": "1.754386",
         "requests": 34,
         "share_pct": "54.679537"
       },
@@ -179,6 +182,14 @@
         "key": [
           "summary"
         ],
+        "largest_estimated": {
+          "cost": "0.143360",
+          "high": "0.143360",
+          "id": "cache_opportunity",
+          "low": "0.073472"
+        },
+        "measured_waste": "0.012800",
+        "measured_waste_pct": "4.166667",
         "requests": 29,
         "share_pct": "24.557827"
       },
@@ -187,6 +198,9 @@
         "key": [
           "chat"
         ],
+        "largest_estimated": null,
+        "measured_waste": "0.001250",
+        "measured_waste_pct": "0.481278",
         "requests": 29,
         "share_pct": "20.762636"
       }
@@ -237,9 +251,9 @@
     },
     "provider_reported": null,
     "reasoning_cost_share_pct": {
-      "label": "ESTIMATED",
-      "note": "Reasoning tokens are billed as output tokens with no separate rate; attributed at each model's output rate.",
-      "value": "0.000000"
+      "label": "NOT_AVAILABLE",
+      "note": "No priced record reports positive reasoning tokens. Zero and an omitted count cannot be distinguished.",
+      "value": null
     },
     "records": 92,
     "requests": 92,

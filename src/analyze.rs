@@ -14,7 +14,7 @@ use crate::jsonutil::{canonical, dval, oval, sha256_text};
 use crate::model::{Evidence, Record};
 use crate::pricing::{PriceBook, million};
 use crate::timeutil::{MICROS_PER_DAY, MICROS_PER_SEC, format_day, format_iso_secs, parse_iso};
-use crate::waste::{Item, Priced, ledger};
+use crate::waste::{Attribution, Item, Priced, attributed_ledger};
 use rust_decimal::Decimal;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -175,6 +175,69 @@ fn breakdown(priced: &[Priced], key: impl Fn(&Record) -> Vec<String>, total: Dec
     )
 }
 
+fn annotate_features(summary: &mut Value, priced: &[Priced], items: &[Item], features: &Attribution) {
+    let mut costs: BTreeMap<&str, (Decimal, bool)> = BTreeMap::new();
+    for p in priced {
+        if let Some(c) = p.cost {
+            let e = costs
+                .entry(p.record.feature_tag.as_deref().unwrap_or("(untagged)"))
+                .or_default();
+            e.0 += c;
+            e.1 |= !p.record.aggregate;
+        }
+    }
+    // Reconcile the visible six-decimal amounts to the rounded ledger. Assign
+    // individual microdollars to the largest residuals, breaking ties in tag order.
+    let mut rounded = BTreeMap::new();
+    let mut residuals = Vec::new();
+    let mut difference: Decimal = items.iter().map(|i| i.measured_part).sum::<Decimal>().round_dp(6);
+    for (tag, f) in features {
+        if f.measured.is_zero() {
+            continue;
+        }
+        let amount = f.measured.round_dp(6);
+        rounded.insert(tag.as_str(), amount);
+        difference -= amount;
+        residuals.push((f.measured - amount, tag.as_str()));
+    }
+    if !difference.is_zero() {
+        let step = if difference.is_sign_negative() {
+            Decimal::new(-1, 6)
+        } else {
+            Decimal::new(1, 6)
+        };
+        residuals.sort_by_key(|(res, _)| if step.is_sign_negative() { *res } else { -*res });
+        for (_, tag) in residuals {
+            if difference.is_zero() {
+                break;
+            }
+            if let Some(value) = rounded.get_mut(tag) {
+                *value += step;
+                difference -= step;
+            }
+        }
+    }
+    for row in summary["by_feature"].as_array_mut().into_iter().flatten() {
+        let tag = row["key"].get(0).and_then(Value::as_str).unwrap_or_default();
+        let (total, requests) = costs.get(tag).copied().unwrap_or_default();
+        let feature = features.get(tag);
+        let measured = requests.then(|| feature.map(|f| f.measured).unwrap_or_default());
+        row["measured_waste"] = oval(measured.map(|v| rounded.get(tag).copied().unwrap_or(v)));
+        row["measured_waste_pct"] = oval(measured.and_then(|m| pct(m, total)));
+        let largest = feature.and_then(|f| {
+            f.estimates
+                .iter()
+                .filter(|(id, _)| items.iter().any(|i| i.id == **id && i.label != Evidence::NotAvailable))
+                .max_by_key(|(_, (cost, _))| *cost)
+        });
+        row["largest_estimated"] = largest.map_or(Value::Null, |(id, (cost, low))| {
+            json!({
+                "id":id, "cost":dval(*cost), "low":oval(*low), "high":oval(low.map(|_|*cost))
+            })
+        });
+    }
+}
+
 struct Summary {
     value: Value,
     total: Decimal,
@@ -306,7 +369,13 @@ fn summary(
                 Some(Decimal::from(rt) * out_rate * mult)
             }),
     )?;
-    let reasoning_share = if !total.is_zero() {
+    let reasoning_share = if !priced.iter().any(|p| p.cost.is_some() && p.record.reasoning_tokens > 0) {
+        cell(
+            Evidence::NotAvailable,
+            Value::Null,
+            "No priced record reports positive reasoning tokens. Zero and an omitted count cannot be distinguished.",
+        )
+    } else if !total.is_zero() {
         cell(
             Evidence::Estimated,
             dval(pct(reasoning_cost_scaled, total * million()).ok_or_else(overflow)?),
@@ -635,6 +704,21 @@ pub fn report_hash(report: &Value) -> String {
     sha256_text(&canonical(&Value::Object(body)))
 }
 
+pub fn build_with_history(
+    usage: &[LoadedInput],
+    evals: &[LoadedEvals],
+    billing: &[LoadedInput],
+    book: &PriceBook,
+    cfg: &Config,
+    baseline: Option<&Value>,
+    history: &[Value],
+) -> Result<Value> {
+    let mut report = build(usage, evals, billing, book, cfg, baseline)?;
+    crate::trend::unique_files(history)?;
+    crate::trend::attach(&mut report, history)?;
+    Ok(report)
+}
+
 pub fn build(
     usage: &[LoadedInput],
     evals: &[LoadedEvals],
@@ -657,8 +741,10 @@ pub fn build(
 
     let (priced, unpriced) = price_all(&usage, |r| book.checked_cost(r))?;
     let (window_json, days) = window(&priced, cfg);
-    let s = summary(&priced, &unpriced, book, days)?;
-    let items = ledger(&priced, book, cfg);
+    let mut s = summary(&priced, &unpriced, book, days)?;
+    let mut features = Attribution::new();
+    let items = attributed_ledger(&priced, book, cfg, &mut features);
+    annotate_features(&mut s.value, &priced, &items, &features);
     let measured: Decimal = items.iter().map(|i| i.measured_part).sum();
 
     let mut meta = Map::new();

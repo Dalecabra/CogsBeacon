@@ -29,7 +29,7 @@ Rates are fake test rates (acme-large: in 3.00, out 15.00, cache read 0.30, writ
 | Cost per 1k requests | $9.49 | 0.1044 x 1000 / 11 priced requests |
 | Effective cost per 1M tokens | $2.48 | 0.1044 x 1e6 / 42,110 priced tokens |
 | Cache hit ratio | 19.9% | 8,000 / 40,200 input tokens |
-| Reasoning cost share | 0.0% (ESTIMATED) | 0 reasoning tokens attributed at each model's output rate / $0.1044 total cost |
+| Reasoning cost share | NOT_AVAILABLE | No priced record has positive reasoning tokens. An omitted counter is indistinguishable from zero. |
 | Eval pass rate | 66.7% (2/3) | |
 | Cost per successful outcome | $0.012375 (MEASURED, trace_join) | (0.009 + 0.00225 + 0.0135) / 2 |
 | Retry duplication | $0.004125, 2 calls, ESTIMATED; measured part $0.003 | key chain k1 (0.003, measured) + hash chain h-same (0.001125, estimated) |
@@ -64,3 +64,24 @@ Both hashes on each of the three affected records have these values.
 | 5 | `27de0aa6aabe61303b5464429acd3d78` | `99471cd19ffc958a2434ef0f61138890` | 219 bytes of system and messages pairs |
 | 6 | `6510c2cd4d32dfcfe549b8d3ad729a1b` | `a400a0a0b2deb561cb2792f0cde59868` | 52 bytes of legacy prompt pair |
 | 7 | `ce896dc4ca01230ed4e462ef1aa9bd08` | null | Events only, no input attributes |
+
+## S11 — attribution on the basic fixture
+
+| Feature | Cost | Share % | Priced requests | Measured waste | Measured % | Largest estimate |
+|---|---:|---:|---:|---:|---:|---|
+| support | 0.079650 | 76.293103 | 5 | 0.000000 | 0.000000 | cache 0.018450–0.036000 |
+| extract | 0.013500 | 12.931034 | 1 | 0.013500 | 100.000000 | none |
+| chat | 0.009000 | 8.620690 | 2 | 0.003000 | 33.333333 | none |
+| search | 0.002250 | 2.155172 | 2 | 0.000000 | 0.000000 | retry 0.001125 |
+| (untagged) | 0.000000 | 0.000000 | 1 | 0.000000 | unavailable | none |
+| Total | 0.104400 | 100.000000 | 11 | 0.016500 | 15.804598 | |
+
+Chat's first attempt costs 1,000 × 3 / 1,000,000. Extract's failed call costs
+(4,000 × 3 + 100 × 15) / 1,000,000. Together they account for all measured
+waste. The estimated part of retry is 0.004125 − 0.003000 = 0.001125 in search.
+Support's three repeated prefixes cost 15,000 × 3 / 1,000,000 = 0.045000
+before applying the 41% and 80% savings bounds. Estimates can overlap.
+
+For a synthetic trend from 0.0510 to 0.0540 the change is
+100 × 0.003 / 0.051 = 5.882353%. With four pixels of padding the coordinates
+on a 240 × 40 canvas are `4.0,36.0 236.0,4.0`. The demo has no historical inputs.

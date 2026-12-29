@@ -78,7 +78,7 @@ Measured waste: $0.0260 (2.1% of cost).
 | Cost per 1k requests | $13.60 | Measured |
 | Effective cost per 1M tokens | $5.39 | Measured |
 | Cache hit ratio | 19.1% | Measured |
-| Reasoning cost share | 0.0% | Estimated |
+| Reasoning cost share | — | Not available — No priced record reports positive reasoning tokens. Zero and an omitted count cannot be distinguished. |
 | Requests | 92 | Measured |
 | Eval pass rate | 66.7% (8/12) | Measured |
 | Gap vs billed cost | — | Not available — Pass --billing (provider cost export) to reconcile against your bill. |
@@ -96,7 +96,6 @@ Measured waste: $0.0260 (2.1% of cost).
 - Retried or duplicated calls: Attempts linked by idempotency\_key or attempt&gt;1.
 - Failed calls (billed tokens): Token cost of calls whose status is error, timeout or rate\_limited.
 - Agent runs longer than the step limit: Calls after step 25 in a trace (analysis.max\_spans\_per\_trace).
-- Reasoning cost share: Reasoning tokens are billed as output tokens with no separate rate; attributed at each model's output rate.
 
 | Gate | Limit | Actual | Result |
 |---|---|---|---|
@@ -106,7 +105,17 @@ Measured waste: $0.0260 (2.1% of cost).
 
 </details>
 
-<sub>cogsbeacon 0.2.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report fd9eaa74215c · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
+<details><summary>By feature</summary>
+
+| Feature | Cost | Share | Requests | Measured waste | Waste % | Largest estimate |
+|---|---:|---:|---:|---:|---:|---|
+| triage | $0.6840 | 54.7% | 34 | $0.0120 | 1.8% | — |
+| summary | $0.3072 | 24.6% | 29 | $0.0128 | 4.2% | Cache $0.0735–$0.1434 |
+| chat | $0.2597 | 20.8% | 29 | $0.0012 | 0.5% | — |
+
+</details>
+
+<sub>cogsbeacon 0.2.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report bcaf5c08c0fc · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
 <sub>a styled report.html is also written to this run's output directory / CI artifact</sub>
 
 </details>
@@ -130,6 +139,18 @@ Other tools' numbers sometimes don't match the real invoice; this one is checkab
 - **Build provenance and release attestations:** release archives are built on GitHub-hosted runners across 5 targets, published with SHA-256 checksums and SLSA build-provenance attestations (`actions/attest-build-provenance` in [.github/workflows/release.yml](.github/workflows/release.yml)). [scripts/install.sh](scripts/install.sh) verifies the archive checksum and supports `gh attestation verify` against `Dalecabra/CogsBeacon`.
 - **OpenSSF Scorecard and supply-chain posture:** [.github/workflows/scorecard.yml](.github/workflows/scorecard.yml) runs [ossf/scorecard-action](https://github.com/ossf/scorecard-action) with `publish_results: true` on `main` and weekly. Third-party GitHub Actions are SHA-pinned, workflows are checked with `zizmor` and `actionlint`, dependencies are checked with `cargo-deny`, and the PR comment workflow never uses `pull_request_target`.
 - **Offline and zero-text:** no API keys, no telemetry, no network calls except posting the PR comment, and prompt/response text is never stored. See [SECURITY.md](SECURITY.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
+
+### Compare recent runs
+
+Add one `--history previous/report.json` per historical report, repeating the same
+arguments on `verify`. The report includes up to 29 earlier runs and the current
+run. Cost per success is the main series. Monthly run rate is an estimate.
+A repeated run is omitted with a note. The same file supplied twice is an error.
+Keep the original files to reproduce the report. [History format and digest rules](docs/SPEC.md#121-report-history-spec-change-s11)
+
+The **By feature** table reports measured waste and the largest individual estimate
+for each feature. Tags are visible to pull request readers. Use non-sensitive
+labels and avoid customer identifiers.
 
 ## Evidence labels and known limits
 

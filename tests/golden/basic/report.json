@@ -50,7 +50,7 @@
     }
   },
   "integrity": {
-    "report_sha256": "d7d2fd73c9edcfb2e94fdf4c29a02bc28323d453131768a6a502bad43b614424"
+    "report_sha256": "049267852dc6539d4213fc7f26ea4ce87fd1350ccbd29f59a2adadbc9701c991"
   },
   "outcomes": {
     "cases": 3,
@@ -125,6 +125,14 @@
         "key": [
           "support"
         ],
+        "largest_estimated": {
+          "cost": "0.036000",
+          "high": "0.036000",
+          "id": "cache_opportunity",
+          "low": "0.018450"
+        },
+        "measured_waste": "0.000000",
+        "measured_waste_pct": "0.000000",
         "requests": 5,
         "share_pct": "76.293103"
       },
@@ -133,6 +141,9 @@
         "key": [
           "extract"
         ],
+        "largest_estimated": null,
+        "measured_waste": "0.013500",
+        "measured_waste_pct": "100.000000",
         "requests": 1,
         "share_pct": "12.931034"
       },
@@ -141,6 +152,9 @@
         "key": [
           "chat"
         ],
+        "largest_estimated": null,
+        "measured_waste": "0.003000",
+        "measured_waste_pct": "33.333333",
         "requests": 2,
         "share_pct": "8.620690"
       },
@@ -149,6 +163,14 @@
         "key": [
           "search"
         ],
+        "largest_estimated": {
+          "cost": "0.001125",
+          "high": null,
+          "id": "retry_duplication",
+          "low": null
+        },
+        "measured_waste": "0.000000",
+        "measured_waste_pct": "0.000000",
         "requests": 2,
         "share_pct": "2.155172"
       },
@@ -157,6 +179,9 @@
         "key": [
           "(untagged)"
         ],
+        "largest_estimated": null,
+        "measured_waste": "0.000000",
+        "measured_waste_pct": null,
         "requests": 1,
         "share_pct": "0.000000"
       }
@@ -217,9 +242,9 @@
     },
     "provider_reported": null,
     "reasoning_cost_share_pct": {
-      "label": "ESTIMATED",
-      "note": "Reasoning tokens are billed as output tokens with no separate rate; attributed at each model's output rate.",
-      "value": "0.000000"
+      "label": "NOT_AVAILABLE",
+      "note": "No priced record reports positive reasoning tokens. Zero and an omitted count cannot be distinguished.",
+      "value": null
     },
     "records": 12,
     "requests": 12,

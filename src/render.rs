@@ -437,6 +437,101 @@ fn details(rep: &Value) -> Vec<String> {
     out
 }
 
+pub(crate) const FEATURE_HEADERS: [&str; 7] = [
+    "Feature",
+    "Cost",
+    "Share",
+    "Requests",
+    "Measured waste",
+    "Waste %",
+    "Largest estimate",
+];
+
+fn estimate(v: &Value) -> String {
+    let title = match v["id"].as_str() {
+        Some("cache_opportunity") => "Cache",
+        Some("retry_duplication") => "Retry",
+        Some("output_bloat") => "Output bloat",
+        Some("agent_loops") => "Agent loops",
+        _ => return DASH.into(),
+    };
+    if v["low"].is_null() {
+        format!("{title} {}", money(&v["cost"], false))
+    } else {
+        format!("{title} {}–{}", money(&v["low"], false), money(&v["high"], false))
+    }
+}
+
+/// Escape the first cell for the destination when emitting these display rows.
+pub(crate) fn feature_rows(rep: &Value) -> Vec<[String; 7]> {
+    let Some(rows) = rep["summary"]["by_feature"].as_array() else {
+        return Vec::new();
+    };
+    let mut result = Vec::new();
+    for row in rows.iter().take(10) {
+        result.push([
+            row["key"]
+                .get(0)
+                .and_then(Value::as_str)
+                .unwrap_or("(untagged)")
+                .to_string(),
+            money(&row["effective_cost"], false),
+            pct(&row["share_pct"], false),
+            commas(row["requests"].as_u64().unwrap_or_default()),
+            money(&row["measured_waste"], false),
+            pct(&row["measured_waste_pct"], false),
+            estimate(&row["largest_estimated"]),
+        ]);
+    }
+    if let Some(rest) = rows.get(10..).filter(|s| !s.is_empty()) {
+        let sum = |key: &str| {
+            let mut amounts = rest.iter().filter_map(|r| dec(&r[key]));
+            let first = amounts.next()?;
+            amounts.try_fold(first, Decimal::checked_add)
+        };
+        let cost = sum("effective_cost");
+        let waste = sum("measured_waste");
+        let ratio = waste.and_then(|v| v.checked_mul(Decimal::from(100))?.checked_div(cost?));
+        let count = rest
+            .iter()
+            .filter_map(|r| r["requests"].as_u64())
+            .fold(0, u64::saturating_add);
+        use crate::jsonutil::oval;
+        result.push([
+            format!("Other ({})", rest.len()),
+            money(&oval(cost), false),
+            pct(&oval(sum("share_pct")), false),
+            commas(count),
+            money(&oval(waste), false),
+            pct(&oval(ratio), false),
+            DASH.to_string(),
+        ]);
+    }
+    result
+}
+
+fn features(rep: &Value) -> Vec<String> {
+    let rows = feature_rows(rep);
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = vec![
+        String::new(),
+        "<details><summary>By feature</summary>".to_string(),
+        String::new(),
+        format!("| {} |", FEATURE_HEADERS.join(" | ")),
+        "|---|---:|---:|---:|---:|---:|---|".into(),
+    ];
+    for [tag, cost, share, n, waste, ratio, opportunity] in rows {
+        lines.push(format!(
+            "| {} | {cost} | {share} | {n} | {waste} | {ratio} | {opportunity} |",
+            esc(&tag, 100)
+        ));
+    }
+    lines.extend([String::new(), "</details>".into()]);
+    lines
+}
+
 fn footer(rep: &Value) -> Vec<String> {
     let p = get(get(rep, "provenance"), "pricing");
     let digest: String = get(get(rep, "integrity"), "report_sha256")
@@ -465,6 +560,16 @@ pub fn render(rep: &Value) -> String {
         String::new(),
     ];
     head.extend(headline(rep));
+    if let Some(t) = rep.get("trend") {
+        head.push(String::new());
+        let change = pct(&t["cost_per_success_change_pct"], true);
+        let note = esc(t["note"].as_str().unwrap_or_default(), 180);
+        head.push(
+            format!("**Trend** · Cost per success {change} ({}). {note}", label(t))
+                .trim_end()
+                .to_string(),
+        );
+    }
     head.push(String::new());
     head.push("**Waste ledger** (measured waste and estimated opportunities are never added together)".to_string());
     head.push(String::new());
@@ -479,6 +584,7 @@ pub fn render(rep: &Value) -> String {
     head.push(String::new());
     let mut full = head.clone();
     full.extend(details(rep));
+    full.extend(features(rep));
     full.extend(footer(rep));
     let full = full.join("\n") + "\n";
     if full.chars().count() <= LIMIT {

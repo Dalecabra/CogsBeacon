@@ -208,6 +208,7 @@ fn span_record(span: &Value, src: &str, line: usize) -> Result<Option<Record>> {
         r.cache_write_tokens = vec![("default".to_string(), write)];
     }
     r.output_tokens = output;
+    r.reasoning_tokens = num_attr(&attrs, &["gen_ai.usage.reasoning.output_tokens"], src, line)?.min(output);
     r.status = status;
     r.trace_id = to_opt_str(span.get("traceId"));
     r.span_id = to_opt_str(span.get("spanId"));

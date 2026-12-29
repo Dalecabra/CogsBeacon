@@ -86,3 +86,13 @@ count through `LoadedInput.skipped_lines` (use 0 for constructed inputs).
 * Keep each adapter at or below 220 non-blank, non-comment lines (`scripts/check.sh` enforces it).
 * `sniff` must not claim another adapter's fixture (the contract test checks every pair).
 * No `unwrap()` or `expect()` on input-derived data; return `Error::adapter`.
+
+## Optional report history
+
+`analyze::build` and `verify::verify` retain their existing signatures.
+`analyze::build_with_history` takes the same six arguments followed by a slice of
+checked reports. Load each with `verify::load_checked_report`.
+`verify::verify_with_history` takes the report path and the slice of history paths
+as a pair in its first argument. Its remaining arguments are unchanged.
+See [the history contract](SPEC.md#121-report-history-spec-change-s11) for how
+repeated runs and digests are handled.

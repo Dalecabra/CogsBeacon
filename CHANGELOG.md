@@ -2,6 +2,14 @@
 
 ## Unreleased (v0.2.0-dev)
 
+- **SPEC-CHANGE S11** shows measured waste and the largest individual estimate by feature.
+  Feature tags now appear in pull request comments. Use non-sensitive tags. On the basic
+  fixture, measured waste remains 0.016500 (chat 0.003000, extract 0.013500). The estimate
+  for search is 0.001125. Reasoning share changes from estimated 0% to unavailable when
+  no priced call reports a positive count. OTel now reads and caps reasoning tokens.
+- Repeat `--history` on report and verify for an optional 30-run trend. Duplicate runs are
+  omitted. The basic digest changes `d7d2fd73c9ed` → `049267852dc6`, demo base
+  `a3e450bf844e` → `f7a3fe914360` and demo head `fd9eaa74215c` → `bcaf5c08c0fc`.
 - **SPEC-CHANGE S10** adds `init` for bounded discovery, commented configuration and optional
   workflows pinned to a reviewed commit. It checks all destinations before writing.
 - **SPEC-CHANGE S9** matches trace costs and passes, reports missing joins and compares paired

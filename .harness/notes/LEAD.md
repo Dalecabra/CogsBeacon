@@ -2,6 +2,30 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S11 (2026-12-29) — explain feature attribution and reproducible report histories
+
+- Regression: The tests in tests/features.rs and tests/trend.rs pin the new schema and command behavior.
+- Describe scope, circular digest avoidance and sorting in docs/SPEC.md, update docs/API.md and mirror the regenerated demo comment in README.md.
+- Local gate passed. No further derived changes.
+
+## CORE-CHANGE S11 (2026-12-29) — attribute waste per feature and qualify reasoning evidence (RF-14)
+
+- Regression: `cargo test --test features` failed on all four initial cases. Two half-microdollar failures also exposed a rounding discrepancy.
+- Track contributing records in src/waste.rs and allocate six-place residuals in src/analyze.rs. Render escaped feature rows in src/render.rs and src/html.rs. Clamp OTel reasoning in src/adapters/otel.rs and change only the two approved basic assertions in tests/report.rs.
+- Local gate passed. Golden and demo changed only for attribution, reasoning availability and dependent hashes.
+
+## CORE-CHANGE S11 (2026-12-29) — render trend evidence and decimal sparklines
+
+- Regression: `sparkline_geometry_truncation_and_missing_values` found no sparkline on the initial report.
+- Render from trend alone in src/render.rs and src/html.rs. Cover two-point and flat coordinates, a single dot, weak evidence and retained text.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S11 (2026-12-29) — bind history to checked reports and distinguish repeated runs
+
+- Regression: The new chain, sorting and cap tests in tests/trend.rs failed when --history was unknown.
+- Add src/trend.rs and connect it through src/lib.rs, src/analyze.rs, src/cli.rs and src/verify.rs. Use the plain report digest for the current point. Compare retained history and the rebuilt trend during verification.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S10 (2026-12-29) — document project setup and annotated tag pins
 
 - Regression: The child-process tests in tests/init.rs exercise discovery, refusals and the complete verify flow.
