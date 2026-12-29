@@ -1045,3 +1045,85 @@ fn doctor_checks_trace_join_only_with_both_inputs() {
         assert_eq!(check(Some(&e)), [json!("WARN")]);
     }
 }
+
+fn swap_result(usage: &Path, price: &Path, mapping: &str) -> Value {
+    let (code, out, err) = run_cli(&[
+        "what-if",
+        "--usage",
+        usage.to_str().unwrap(),
+        "--pricing",
+        price.to_str().unwrap(),
+        "--config",
+        fixtures().join("config_basic.toml").to_str().unwrap(),
+        "--map",
+        mapping,
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    serde_json::from_str(&out).unwrap()
+}
+
+#[test]
+fn what_if_compares_like_for_like() {
+    let v = swap_result(
+        &fixtures().join("usage_basic.jsonl"),
+        &pricing_path(),
+        "acme-large=acme-small",
+    );
+    for (k, s) in [
+        ("base_effective_cost", "0.090750"),
+        ("projected_effective_cost", "0.009625"),
+        ("delta_cost", "-0.081125"),
+        ("delta_pct", "-89.393939"),
+    ] {
+        assert_eq!(v[k], s, "{k}");
+    }
+    assert_eq!(v["unpriced_records"], 2);
+    assert_eq!(v["excluded_records"], 2);
+    let rows = v["exclusions"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|r| r["records"] == 1 && r["reason"].is_string()));
+    assert!(
+        rows.iter()
+            .any(|r| r["baseline_cost"] == "0.013650" && r["reason"].as_str().unwrap().contains("cache_write"))
+    );
+    assert!(rows.iter().any(|r| r["baseline_cost"].is_null()));
+    for k in ["gross_margin_pts", "delta_monthly_cogs"] {
+        assert_eq!(v[k]["label"], "NOT_AVAILABLE");
+        assert!(v[k]["value"].is_null());
+        assert!(v[k]["note"].as_str().unwrap().contains("excluded"));
+    }
+}
+
+#[test]
+fn what_if_resolves_or_reports_target_provider() {
+    let dir = tmpdir();
+    let u = write_rows(
+        &dir,
+        "usage.jsonl",
+        &[json!({"ts":1767225600,"model":"acme-large","provider":"acme","input_tokens":1000})],
+    );
+    let v = swap_result(&u, &pricing_path(), "acme-large=globex-nocache");
+    assert_eq!(v["projected_effective_cost"], "0.001000");
+    assert_eq!(v["excluded_records"], 0);
+    let mut prices: Value = serde_json::from_slice(&std::fs::read(pricing_path()).unwrap()).unwrap();
+    prices["models"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"provider":"globex","model":"acme-small","input":"2","output":"2"}));
+    let p = dir.join("ambiguous.json");
+    std::fs::write(&p, prices.to_string()).unwrap();
+    let v = swap_result(&u, &p, "acme-large=acme-small");
+    assert_eq!(v["unpriced_records"], 1);
+    assert!(
+        v["exclusions"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("several providers")
+    );
+    assert_eq!(v["delta_cost"], "0.000000");
+    assert_eq!(
+        swap_result(&u, &p, "acme-large=globex/acme-small")["projected_effective_cost"],
+        "0.002000"
+    );
+}

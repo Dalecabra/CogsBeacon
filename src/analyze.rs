@@ -774,9 +774,8 @@ pub fn remap_usage(usage: &[LoadedInput], mappings: &[ModelMapping]) -> (Vec<Loa
                 let prov_ok = m.from_provider.as_deref().is_none_or(|p| p == rec_prov);
                 let model_ok = rec_model == m.from_model || rec_tail == m.from_model;
                 if prov_ok && model_ok {
-                    if let Some(tp) = &m.to_provider {
-                        rec.provider = std::sync::Arc::from(tp.as_str());
-                    }
+                    // An omitted provider must be resolved against the target model, never inherited.
+                    rec.provider = std::sync::Arc::from(m.to_provider.as_deref().unwrap_or_default());
                     rec.model = std::sync::Arc::from(m.to_model.as_str());
                     remapped_count += 1;
                     break;
@@ -796,6 +795,48 @@ pub fn remap_usage(usage: &[LoadedInput], mappings: &[ModelMapping]) -> (Vec<Loa
     (out, remapped_count)
 }
 
+/// Only paired prices contribute to a simulated saving. The input and its clone have identical order.
+#[derive(Default)]
+struct ComparisonCosts {
+    base: Decimal,
+    projected: Decimal,
+    excluded: usize,
+    different_coverage: bool,
+    reasons: BTreeMap<String, (usize, Option<Decimal>)>,
+}
+
+impl ComparisonCosts {
+    fn record(&mut self, before: &Record, after: &Record, book: &PriceBook) -> Result<()> {
+        let left = book.checked_cost(before)?;
+        let right = book.checked_cost(after)?;
+        let reason = match (left.cost, right.cost) {
+            (Some(a), Some(b)) => {
+                self.base = self.base.checked_add(a).ok_or_else(overflow)?;
+                self.projected = self.projected.checked_add(b).ok_or_else(overflow)?;
+                return Ok(());
+            }
+            (None, None) => "unpriced on both sides".to_string(),
+            (None, Some(_)) => format!("baseline unpriced: {}", left.reason.as_deref().unwrap_or("no rate")),
+            (Some(_), None) => format!("target unpriced: {}", right.reason.as_deref().unwrap_or("no rate")),
+        };
+        self.excluded += 1;
+        self.different_coverage |= left.cost.is_some() != right.cost.is_some();
+        let e = self.reasons.entry(reason).or_default();
+        e.0 += 1;
+        if let Some(a) = left.cost {
+            e.1 = Some(e.1.unwrap_or_default().checked_add(a).ok_or_else(overflow)?);
+        }
+        Ok(())
+    }
+
+    fn exclusions(&self) -> Vec<Value> {
+        self.reasons
+            .iter()
+            .map(|(reason, (records, cost))| json!({"reason":reason,"records":records,"baseline_cost":oval(*cost)}))
+            .collect()
+    }
+}
+
 /// Build an offline, deterministic what-if repricing comparison (SPEC-CHANGE Y2).
 pub fn build_what_if(
     usage: &[LoadedInput],
@@ -809,18 +850,34 @@ pub fn build_what_if(
         return Err(Error::input("what-if requires at least one --map FROM=TO"));
     }
     let base = build(usage, evals, billing, book, cfg, None)?;
-    let (remapped, remapped_records) = remap_usage(usage, mappings);
+    let (mut remapped, remapped_records) = remap_usage(usage, mappings);
+    let mut costs = ComparisonCosts::default();
+    for (input, projected) in usage.iter().zip(&mut remapped) {
+        for (before, after) in input.records.iter().zip(&mut projected.records) {
+            if after.provider.is_empty() {
+                if let Some(target) = book.lookup("", &after.model, &after.service_tier).0 {
+                    after.provider = std::sync::Arc::from(target.provider.as_str());
+                }
+            }
+            costs.record(before, after, book)?;
+        }
+    }
     let head = build(&remapped, evals, billing, book, cfg, Some(&base))?;
-
-    let dec = |v: &Value| -> Decimal {
-        v.as_str()
-            .and_then(|s| s.parse::<Decimal>().ok())
-            .unwrap_or(Decimal::ZERO)
-    };
-    let base_cost = dec(&base["summary"]["effective_cost"]["value"]);
-    let proj_cost = dec(&head["summary"]["effective_cost"]["value"]);
-    let delta_cost = proj_cost - base_cost;
+    let base_cost = costs.base;
+    let proj_cost = costs.projected;
+    let delta_cost = proj_cost.checked_sub(base_cost).ok_or_else(overflow)?;
     let delta_pct = pct(delta_cost, base_cost);
+    let finance = |key: &str| {
+        if costs.different_coverage {
+            Value::Object(cell(
+                Evidence::NotAvailable,
+                Value::Null,
+                "Records priced on only one side were excluded. Finance requires identical coverage.",
+            ))
+        } else {
+            head["headline"][key].clone()
+        }
+    };
 
     let map_json: Vec<Value> = mappings
         .iter()
@@ -848,8 +905,10 @@ pub fn build_what_if(
         "projected_effective_cost": dval(proj_cost),
         "delta_cost": dval(delta_cost),
         "delta_pct": oval(delta_pct),
-        "delta_monthly_cogs": head["headline"]["delta_monthly_cogs"],
-        "gross_margin_pts": head["headline"]["gross_margin_pts"],
+        "excluded_records": costs.excluded,
+        "exclusions": costs.exclusions(),
+        "delta_monthly_cogs": finance("delta_monthly_cogs"),
+        "gross_margin_pts": finance("gross_margin_pts"),
         "unpriced_records": head["summary"]["unpriced_records"],
         "base_report_sha256": base["integrity"]["report_sha256"],
         "projected_report_sha256": head["integrity"]["report_sha256"],

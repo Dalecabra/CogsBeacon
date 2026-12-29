@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S9 / RF-04 (2026-12-29) — compare only records priced under both models
+
+- Regression: `what_if_compares_like_for_like` gave 0.104400 on the left and `what_if_resolves_or_reports_target_provider` incorrectly returned zero.
+- In src/analyze.rs price paired records, group exclusions and resolve bare targets without carrying the source provider. Show exclusions in src/cli.rs and withhold finance if coverage differs.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S9 / RF-02 (2026-12-29) — identify absent trace joins in reports and doctor
 
 - Regression: `trace_join_zero_matches_is_not_available` and `doctor_checks_trace_join_only_with_both_inputs` failed.
