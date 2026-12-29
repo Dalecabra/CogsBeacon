@@ -309,3 +309,30 @@ fn markdown_payloads_stay_inert() {
         assert!(output.contains("&amp;commat;"));
     }
 }
+
+#[test]
+fn control_and_bidi_chars_neutralised() {
+    use cogsbeacon::{
+        html::esc_html,
+        render::esc,
+        share::{ShareFormat, render_share},
+    };
+    for ch in [
+        '\0', '\x1b', '\t', '\r', '\n', '\x7f', '\u{85}', '\u{61c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202e}',
+        '\u{2066}', '\u{2069}',
+    ] {
+        let raw = format!("hi{ch}there");
+        let mut report = basic_report();
+        report["provenance"]["pricing"]["snapshot_id"] = json!(raw);
+        for output in [
+            esc_html(&raw),
+            esc(&raw, 90),
+            render_share(&report, ShareFormat::Text).unwrap(),
+            render_share(&report, ShareFormat::Markdown).unwrap(),
+        ] {
+            assert!(output.contains("hi\u{fffd}there"), "U+{:04X}", ch as u32);
+        }
+    }
+    let (_, _, err) = run_cli(&["report", "--usage", "bad\u{1b}file.jsonl"]);
+    assert!(!err.contains('\x1b'));
+}

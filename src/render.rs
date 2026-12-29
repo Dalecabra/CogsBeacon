@@ -24,7 +24,7 @@ fn text_of(v: &Value) -> String {
 }
 
 pub fn esc(text: &str, limit: usize) -> String {
-    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let collapsed = clean_text(text).split_whitespace().collect::<Vec<_>>().join(" ");
     let s = if collapsed.chars().count() > limit {
         let mut t: String = collapsed.chars().take(limit.saturating_sub(1)).collect();
         t.push('\u{2026}');
@@ -51,6 +51,18 @@ pub fn esc(text: &str, limit: usize) -> String {
         }
     }
     out
+}
+
+pub(crate) fn display_char(c: char) -> char {
+    if c.is_control() || matches!(c,'\u{61c}'|'\u{200e}'|'\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}') {
+        char::REPLACEMENT_CHARACTER
+    } else {
+        c
+    }
+}
+
+pub(crate) fn clean_text(s: &str) -> String {
+    s.chars().map(display_char).collect()
 }
 
 pub(crate) fn break_links(text: &str) -> String {
@@ -415,7 +427,7 @@ fn details(rep: &Value) -> Vec<String> {
                 "| {} | {} | {actual} | {} |",
                 esc(&text_of(get(r, "gate")), 80),
                 num(get(r, "limit")),
-                text_of(get(r, "status"))
+                esc(&text_of(get(r, "status")), 80)
             ));
         }
     }

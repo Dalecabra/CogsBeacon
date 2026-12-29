@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-19 (2026-12-29) — neutralize control and bidirectional formatting characters
+
+- Regression: `cargo test --locked --test hardening control_and_bidi_chars_neutralised` failed before the fix.
+- Apply one display-character filter at text boundaries, including Markdown, HTML, share, CLI diagnostics and FOCUS. Leave raw bytes for report hashing unchanged.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-12 (2026-12-29) — break autolinks and escape entities in Markdown
 
 - Regression: `cargo test --locked --test hardening markdown_payloads_stay_inert` failed before the fix.

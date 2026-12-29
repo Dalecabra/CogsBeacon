@@ -189,7 +189,16 @@ fn render_text(s: &Value) -> String {
 
 /// Render a deterministic shareable summary from a `cogsbeacon/report@1` JSON value.
 pub fn render_share(report: &Value, format: ShareFormat) -> Result<String> {
-    let summary = extract_share_summary(report)?;
+    fn clean(value: &mut Value) {
+        match value {
+            Value::String(s) => *s = crate::render::clean_text(s),
+            Value::Array(items) => items.iter_mut().for_each(clean),
+            Value::Object(obj) => obj.values_mut().for_each(clean),
+            _ => {}
+        }
+    }
+    let mut summary = extract_share_summary(report)?;
+    clean(&mut summary);
     match format {
         ShareFormat::Markdown => Ok(render_markdown(&summary)),
         ShareFormat::Text => Ok(render_text(&summary)),

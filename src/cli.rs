@@ -488,6 +488,10 @@ where
         Cmd::Focus(a) => do_focus(a, &mut out),
         Cmd::Share(a) => do_share(a, &mut out),
     };
+    let out = out
+        .chars()
+        .map(|c| if c == '\n' { c } else { crate::render::display_char(c) })
+        .collect();
     match res {
         Ok(code) => Outcome {
             code,
@@ -497,7 +501,7 @@ where
         Err(e) => Outcome {
             code: EXIT_INPUT,
             out,
-            err: format!("error: {e}\n"),
+            err: format!("error: {}\n", crate::render::clean_text(&e.to_string())),
         },
     }
 }

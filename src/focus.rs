@@ -48,9 +48,9 @@ fn decimal_str(d: Decimal) -> String {
 
 fn spreadsheet_text(s: &str) -> String {
     if s.starts_with(['=', '+', '-', '@', '\t', '\r', '\n']) {
-        format!("'{s}")
+        format!("'{}", crate::render::clean_text(s))
     } else {
-        s.to_owned()
+        crate::render::clean_text(s)
     }
 }
 
@@ -83,7 +83,7 @@ pub fn export_focus_csv(usage: &[LoadedInput], book: &PriceBook) -> Result<Focus
 
         let mut tags = Map::new();
         if let Some(ft) = &r.feature_tag {
-            tags.insert("feature_tag".to_string(), json!(ft.as_ref()));
+            tags.insert("feature_tag".to_string(), json!(crate::render::clean_text(ft)));
         }
         tags.insert("status".to_string(), json!(r.status.as_str()));
         let tags_json = serde_json::to_string(&Value::Object(tags))

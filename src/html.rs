@@ -30,7 +30,7 @@ fn text_of(v: &Value) -> String {
 /// Never reuses Markdown escaping from `render.rs`.
 pub fn esc_html(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for ch in text.chars() {
+    for ch in text.chars().map(crate::render::display_char) {
         match ch {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
