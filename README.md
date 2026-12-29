@@ -11,7 +11,7 @@ change**, and **gross-margin impact**. Every number is labeled **Measured**, **E
 Zero API keys. Zero telemetry. Zero prompt or response text stored.
 
 - **Using a coding agent?** Point it at [SKILL.md](SKILL.md) (or install via [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json)).
-- **Live preview:** [sample report](https://cogsbeacon.dalecabra.com/site/demo) · [landing page](https://cogsbeacon.dalecabra.com/site/) (deployable source: [site/demo.html](site/demo.html), [site/index.html](site/index.html)).
+- **Live preview:** [sample report](https://cogsbeacon.dalecabra.com/demo) · [landing page](https://cogsbeacon.dalecabra.com/) (deployable source: [site/demo.html](site/demo.html), [site/index.html](site/index.html)).
 
 ## Quickstart (3 minutes)
 
@@ -45,80 +45,8 @@ cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/e
 The second command exits `1` because the `max_delta_monthly_usd` gate fails (`+$600.00/mo` against a `$500` limit); the
 report is still written. `cargo run --quiet --example make_demo` regenerates the demo inputs from constants.
 
-<details open>
-<summary>Sample PR comment: head report for the bundled demo (<code>docs/sample-comment.md</code>)</summary>
-
-<!-- cogsbeacon:v1 -->
-### cogsbeacon · FAIL
-
-| Metric | Base | This PR | Change | Evidence |
-|---|---|---|---|---|
-| Cost per successful outcome | $0.0510 | $0.0540 | +5.9% | Measured |
-| Projected monthly AI COGS | | | +$600.00/mo | Estimated |
-| Gross-margin impact | | | -0.24 pts | Estimated |
-
-**Waste ledger** (measured waste and estimated opportunities are never added together)
-
-| Finding | In window | Per month | Calls | Evidence | Fix |
-|---|---|---|---|---|---|
-| Repeated prompt prefixes with no cache hits | $0.0735–$0.1434 | $0.3149–$0.6144 | 28 | Estimated | Put the stable system prompt and tools first and enable prompt caching for this model. |
-| Outputs far above the norm for their feature | $0.0244 | $0.1046 | 1 | Estimated | Set max\_tokens per feature and ask for structured, shorter outputs. |
-| Retried or duplicated calls | $0.0136 | $0.0585 | 3 | Measured | Add idempotency keys, cap retries with backoff, and stop retrying non-retryable errors. |
-| Failed calls (billed tokens) | $0.0124 | $0.0531 | 2 | Measured | Validate inputs before calling, set max\_tokens, and fix the top error\_type. |
-| Agent runs longer than the step limit | $0.0000 | $0.0000 | 0 | Estimated | Add a step budget and a stop condition to the agent loop. |
-
-Measured waste: $0.0260 (2.1% of cost).
-
-<details><summary>Breakdown, assumptions and inputs</summary>
-
-| Summary | Value | Evidence |
-|---|---|---|
-| Total cost (window) | $1.25 | Measured |
-| Monthly run rate | $5.36 | Estimated |
-| Cost per 1k requests | $13.60 | Measured |
-| Effective cost per 1M tokens | $5.39 | Measured |
-| Cache hit ratio | 19.1% | Measured |
-| Reasoning cost share | — | Not available — No priced record reports positive reasoning tokens. Zero and an omitted count cannot be distinguished. |
-| Requests | 92 | Measured |
-| Eval pass rate | 66.7% (8/12) | Measured |
-| Gap vs billed cost | — | Not available — Pass --billing (provider cost export) to reconcile against your bill. |
-| AI COGS as % of revenue | 0.0% | Estimated |
-
-| Model | Tier | Cost | Share | Requests |
-|---|---|---|---|---|
-| anthropic/claude-opus-5-5 | default | $0.9912 | 79.2% | 63 |
-| anthropic/claude-opus-4-8 | default | $0.2597 | 20.8% | 29 |
-
-**Assumptions**
-
-- Repeated prompt prefixes with no cache hits: Savings of 41-80% of the input cost of repeat calls (arXiv 2601.06007), capped at the price-book cache-read discount.
-- Outputs far above the norm for their feature: Output tokens above the 95th percentile for the same feature and model.
-- Retried or duplicated calls: Attempts linked by idempotency\_key or attempt&gt;1.
-- Failed calls (billed tokens): Token cost of calls whose status is error, timeout or rate\_limited.
-- Agent runs longer than the step limit: Calls after step 25 in a trace (analysis.max\_spans\_per\_trace).
-
-| Gate | Limit | Actual | Result |
-|---|---|---|---|
-| max\_delta\_monthly\_usd | 500 | 600 | FAIL |
-| max\_cost\_per\_success\_increase\_pct | 10 | 5.882353 | PASS |
-| max\_waste\_pct | 5 | 2.082459 | PASS |
-
-</details>
-
-<details><summary>By feature</summary>
-
-| Feature | Cost | Share | Requests | Measured waste | Waste % | Largest estimate |
-|---|---:|---:|---:|---:|---:|---|
-| triage | $0.6840 | 54.7% | 34 | $0.0120 | 1.8% | — |
-| summary | $0.3072 | 24.6% | 29 | $0.0128 | 4.2% | Cache $0.0735–$0.1434 |
-| chat | $0.2597 | 20.8% | 29 | $0.0012 | 0.5% | — |
-
-</details>
-
-<sub>cogsbeacon 0.2.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report bcaf5c08c0fc · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
-<sub>a styled report.html is also written to this run's output directory / CI artifact</sub>
-
-</details>
+Read the [sample PR comment](docs/sample-comment.md) generated from the demo head report.
+Run `scripts/regen_derived.sh` to reproduce the checked-in reports and previews.
 
 The 41–80% cache-savings band printed in the sample's assumptions comes from [arXiv 2601.06007](https://arxiv.org/abs/2601.06007);
 for independent corroboration, *Tail-Optimized Caching for LLM Inference* ([arXiv 2510.15152](https://arxiv.org/html/2510.15152))
@@ -164,7 +92,7 @@ These limits are part of the evidence contract, not footnotes:
 
 - **Request-level logs are required for the waste ledger.** Aggregate billing/usage APIs (`openai_usage`, `anthropic_usage`) count toward cost totals and billing reconciliation only; retry and failed-call waste from them is `NOT_AVAILABLE`.
 - **Amazon Bedrock invocation logs have no documented error or status field** ([docs/sources/H2a.md](docs/sources/H2a.md), S-H2a-20): Bedrock records keep `status = unknown`, so status-based waste from them is `NOT_AVAILABLE`.
-- **Pricing snapshot limits (F1):** the bundled snapshot is `genai-prices-555477bbe2a5` (fetched 2026-12-16, 2,292 models). `start_date` conditionals are resolved at that fetched date (240 models had an active dated entry: 237 imported at the dated price, one omitted for multiple price tiers, two were already skipped). Future `start_date` entries are ignored, and DeepSeek time-of-day (off-peak) windows use the unconditional off-peak base (peak rates are not imported). Reports whose newest usage is >45 days after the fetched date print `prices were fetched N days before the newest usage`. Details: [docs/sources/F1.md](docs/sources/F1.md), [docs/dev/PRICING_SKIPPED.md](docs/dev/PRICING_SKIPPED.md).
+- **Pricing snapshot limits (F1)** — Run `cogsbeacon pricing info` for the snapshot ID and fetch date. In a checkout, `jq '.models | length' data/pricing.json` counts models. The importer resolves `start_date` conditions at that date. Future `start_date` entries are ignored, and DeepSeek time-of-day (off-peak) windows use the unconditional off-peak base (peak rates are not imported). Reports whose newest usage is >45 days after the fetched date print `prices were fetched N days before the newest usage`. Details: [docs/sources/F1.md](docs/sources/F1.md), [docs/dev/PRICING_SKIPPED.md](docs/dev/PRICING_SKIPPED.md).
 - **OpenTelemetry GenAI conventions are Development-stage** and may rename attributes; the `otel` adapter maintains an alias table.
 - **Out of scope:** latency cost, GPU/self-hosted inference, embeddings, and image/audio pricing beyond token rates ([docs/SPEC.md](docs/SPEC.md) section 14).
 
@@ -445,10 +373,9 @@ Eval readers: `jsonl` (`{case_id, pass, trace_id?, cost?}`) and `promptfoo` (pro
 Pass inputs as `[ADAPTER=]FILE` or `[READER=]FILE`; the format is auto-detected from the first 4,096 characters when
 the prefix is omitted.
 
-The bundled snapshot is `data/pricing.json` (`genai-prices-555477bbe2a5`, 2,292 models, fetched 2026-12-16) from
-[pydantic/genai-prices at commit 555477b](https://github.com/pydantic/genai-prices/blob/555477bbe2a59fae337d742407d5971dcbca8df7/prices/new_data/v3/data.json)
-(MIT). Provenance is recorded in [pricing.lock](pricing.lock) and [docs/sources/H3.md](docs/sources/H3.md); the importer
-is [examples/import_genai_prices.rs](examples/import_genai_prices.rs).
+The [bundled snapshot](data/pricing.json) comes from [pydantic/genai-prices](https://github.com/pydantic/genai-prices)
+(MIT). [pricing.lock](pricing.lock) records the exact commit, fetch date and digests.
+See the [import procedure](docs/sources/H3.md) and [importer](examples/import_genai_prices.rs).
 
 ### Recipes, workflows, and static site
 
@@ -456,7 +383,7 @@ is [examples/import_genai_prices.rs](examples/import_genai_prices.rs).
 - **Promptfoo evals:** end-to-end Promptfoo recipe and fork-safe workflow ([examples/promptfoo/README.md](examples/promptfoo/README.md), [examples/workflows/cogsbeacon-promptfoo.yml](examples/workflows/cogsbeacon-promptfoo.yml)).
 - **Fork-safe auto-baseline:** publish and consume a default-branch baseline artifact without `pull_request_target` ([docs/AUTO_BASELINE.md](docs/AUTO_BASELINE.md), [examples/workflows/cogsbeacon-baseline.yml](examples/workflows/cogsbeacon-baseline.yml), [examples/workflows/cogsbeacon-auto-baseline.yml](examples/workflows/cogsbeacon-auto-baseline.yml)).
 - **Fork-PR E2E testing:** consolidated E2E runbook using the owner's fork ([docs/E2E_TESTING.md](docs/E2E_TESTING.md)).
-- **Static demo site (`site/`):** zero-JS landing page and sample report, live at [cogsbeacon.dalecabra.com/site/](https://cogsbeacon.dalecabra.com/site/) and [cogsbeacon.dalecabra.com/site/demo](https://cogsbeacon.dalecabra.com/site/demo); source files are [site/index.html](site/index.html) and [site/demo.html](site/demo.html).
+- **Static demo site (`site/`):** zero-JS landing page and sample report, live at [cogsbeacon.dalecabra.com/](https://cogsbeacon.dalecabra.com/) and [cogsbeacon.dalecabra.com/demo](https://cogsbeacon.dalecabra.com/demo); source files are [site/index.html](site/index.html) and [site/demo.html](site/demo.html).
 
 ### Prebuilt binaries and release rehearsal
 

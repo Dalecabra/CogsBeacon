@@ -65,5 +65,5 @@ Measured waste: $0.0290 (2.1% of cost).
 
 </details>
 
-<sub>cogsbeacon 0.2.0 · prices genai-prices-555477bbe2a5 (2026-12-16) · report f7a3fe914360 · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
+<sub>cogsbeacon 0.2.0 · prices genai-prices-18b6cbfbea4f (2026-12-29) · report 47deb83c9b2c · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
 <sub>a styled report.html is also written to this run's output directory / CI artifact</sub>

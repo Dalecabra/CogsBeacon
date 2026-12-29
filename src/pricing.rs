@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::rc::Rc;
 
+pub(crate) static BUNDLED_PRICING: &[u8] = include_bytes!("../data/pricing.json");
 pub const PRICING_SCHEMA: &str = "cogsbeacon/pricing@1";
 pub const DEFAULT_TIER: &str = "default";
 

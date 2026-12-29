@@ -143,8 +143,9 @@
   <section class="section">
     <h2>Quickstart (3 minutes)</h2>
     <p style="margin:0;color:var(--muted);">One workflow: run <code>cogsbeacon report</code>, read the three headline numbers, and act on the top waste fix.</p>
-    <pre>cargo install --git https://github.com/Dalecabra/CogsBeacon --locked
-cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl</pre>
+    <pre>git clone https://github.com/Dalecabra/CogsBeacon
+cd CogsBeacon
+cargo run --release --locked -- report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl</pre>
     <p style="margin:12px 0 0;font-size:14px;color:var(--muted);">
       Writes <code>.cogsbeacon/report.json</code>, <code>.cogsbeacon/report.md</code> (for PR comments), and a static, zero-JavaScript
       <code>.cogsbeacon/report.html</code> you can open directly from disk or CI artifacts.
@@ -154,7 +155,7 @@ cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/e
   <section class="section">
     <h2>Evidence contract</h2>
     <p style="margin:0 0 10px;color:var(--muted);">Every number is labeled so finance and engineering know what is measured vs. assumed:</p>
-    <p style="margin:0 0 8px;"><span class="pill p-m">Measured</span> Computed directly from fields in your logs, priced at the bundled snapshot (2,292 models).</p>
+    <p style="margin:0 0 8px;"><span class="pill p-m">Measured</span> Computed directly from fields in your logs, priced at the <a href="https://github.com/Dalecabra/CogsBeacon/blob/main/pricing.lock">bundled snapshot</a>.</p>
     <p style="margin:0 0 8px;"><span class="pill p-e">Estimated</span> Depends on a stated assumption printed next to the number (never summed with measured waste).</p>
     <p style="margin:0;"><span class="pill p-n">Not available</span> Your inputs cannot support it; the note names the exact input that would.</p>
   </section>

@@ -13,7 +13,7 @@ use crate::gates::EXIT_INPUT;
 use crate::html::render_html;
 use crate::inputs::{load_evals, load_usage};
 use crate::jsonutil::pretty;
-use crate::pricing::{PriceBook, load_pricebook, load_pricebook_bytes};
+use crate::pricing::{BUNDLED_PRICING, PriceBook, load_pricebook, load_pricebook_bytes};
 use crate::render::{clean_text, money, pct, render};
 use crate::share::{ShareFormat, render_share};
 use crate::verify::{load_checked_report, load_report, verify_with_history};
@@ -24,7 +24,6 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 const DEFAULT_CONFIG: &str = ".cogsbeacon.toml";
-static BUNDLED_PRICING: &[u8] = include_bytes!("../data/pricing.json");
 
 #[derive(Parser)]
 #[command(

@@ -101,3 +101,25 @@ support calls change from 4 × 0.016500 to 4 × 0.001375. For the second policy
 two matched calls already use the target. The two chat calls fall from 0.009000
 to 0.000750 and row 12 rises from zero to 0.0000375. The projected amount and
 delta round independently to 0.096188 and −0.008212 at six decimal places.
+
+## S13 — HTML verification commands
+
+The HTML redesign alone changes no arithmetic or report digest. The basic
+fixture uses a non-default config and a custom price book. The demo head
+uses its non-default config, a baseline and bundled prices. Neither uses
+billing or history.
+
+```text
+cogsbeacon verify report.json --usage jsonl=usage_basic.jsonl --evals jsonl=evals_basic.jsonl --config CONFIG_FILE --pricing PRICING_FILE
+cogsbeacon verify report.json --usage jsonl=usage-head.jsonl --evals jsonl=evals-head.jsonl --baseline BASELINE_REPORT --config CONFIG_FILE
+```
+
+### S13 snapshot refresh
+
+Both demo models retain the same USD rates per million tokens. Opus 4.8 uses 5 input,
+25 output, 0.5 cache read and 6.25 default cache write. Opus 5.5 uses 4, 20, 0.2 and 5
+respectively. Base and head therefore remain 1.366925 and 1.250925 USD. The basic fixture
+uses separate pricing. To predict the new demo digests independently, replace only the pricing
+metadata in each previous report, recompute the base digest under §12, and substitute it into
+the head baseline before hashing the head. For snapshot `genai-prices-18b6cbfbea4f` the
+expected prefixes are `47deb83c9b2c` and `76df7d17242b`.

@@ -14,6 +14,7 @@ concurrency:
 jobs:
   refresh:
     name: Refresh genai-prices snapshot
+    if: github.repository == 'Dalecabra/CogsBeacon' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -34,6 +35,14 @@ jobs:
       - name: Regenerate LiteLLM cross-check
         run: cargo run --locked --example crosscheck_litellm
 
+      - name: Rebuild the demo and verify the head report
+        run: scripts/regen_derived.sh
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-deny@0.21.0
+
       - name: Open pull request when the snapshot changed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -43,14 +52,40 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           gh auth setup-git
           git add data/pricing.json pricing.lock docs/dev/PRICING_SKIPPED.md docs/dev/PRICING_DIFFS.md
+          git add examples/demo/{base,head}/report.{json,md,html} docs/sample-comment.md site/demo.html
           if git diff --cached --quiet; then
             echo "Pricing snapshot is unchanged."
             exit 0
+          fi
+          options=(--base main)
+          result="passed (exit 0)"
+          if scripts/check.sh; then
+            echo "Snapshot checks passed."
+          else
+            result="FAILED (exit $?)"
+            options+=(--draft)
           fi
           branch="pricing-refresh-${GITHUB_RUN_ID}"
           git checkout -b "$branch"
           git commit -s -m "pricing: refresh genai-prices snapshot"
           git push origin "$branch"
-          gh pr create --base main --head "$branch" \
-            --title "pricing: refresh genai-prices snapshot" \
-            --body "Automated weekly refresh from the latest pydantic/genai-prices main commit. Review docs/dev/PRICING_DIFFS.md and the spot checks in tests/pricing_snapshot.rs before merging."
+          title="pricing: refresh genai-prices snapshot"
+          body="Automated refresh from pydantic/genai-prices. See pricing.lock for the commit.
+          scripts/check.sh $result. See the [refresh log]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID).
+          Review docs/dev/PRICING_DIFFS.md and the spot checks in tests/pricing_snapshot.rs.
+          Checks on a PR opened with the workflow token wait for approval. Approve the workflows before merging."
+          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --head "$branch" \
+            --title "$title" --body "$body" "${options[@]}")
+          echo "$url"
+          current=${url##*/}
+          [[ $current =~ ^[0-9]+$ ]]
+          # Only supersede older same-repository refreshes created by this bot.
+          gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open --limit 100 \
+            --json author,headRefName,isCrossRepository,number,title |
+            jq -r --arg title "$title" --argjson current "$current" '
+              .[] | select(.number < $current and .isCrossRepository == false
+                and .author.login == "app/github-actions" and .title == $title
+                and (.headRefName | test("^pricing-refresh-[0-9]+$"))) | .number' |
+            while read -r old; do
+              gh pr close "$old" --repo "$GITHUB_REPOSITORY" --comment "Superseded by $url"
+            done
