@@ -186,6 +186,52 @@ fn render_headline(out: &mut String, rep: &Value) {
     out.push_str("</section>\n");
 }
 
+const TREND_CSS: &str = ".trend svg{display:block;max-width:100%;color:var(--accent,#146652)}.trend polyline{fill:none;stroke:currentColor;stroke-width:2}.trend circle{fill:currentColor}.trend figure{margin:12px 0}";
+
+fn sparkline(out: &mut String, points: &[Value], key: &str, title: &str) {
+    let values = points.iter().filter_map(|p| dec(&p[key])).collect::<Vec<_>>();
+    let Some((&min, &max)) = values.iter().min().zip(values.iter().max()) else {
+        return;
+    };
+    let _ = write!(
+        out,
+        r#"<figure><figcaption>{title} · {} to {}</figcaption><svg viewBox="0 0 240 40" width="240" height="40" role="img" aria-label="{title} over time">"#,
+        money(&crate::jsonutil::oval(values.first().copied()), false),
+        money(&crate::jsonutil::oval(values.last().copied()), false)
+    );
+    if values.len() == 1 {
+        out.push_str(r#"<circle cx="120.0" cy="20.0" r="3"/>"#);
+    } else {
+        let mut coords = Vec::new();
+        for (i, v) in values.iter().enumerate() {
+            let x = Decimal::from(4) + Decimal::from(232) * Decimal::from(i) / Decimal::from(values.len() - 1);
+            let y = max
+                .checked_sub(*v)
+                .and_then(|h| h.checked_div(max.checked_sub(min)?))
+                .map(|p| Decimal::from(4) + p * Decimal::from(32))
+                .unwrap_or(Decimal::from(20));
+            coords.push(format!("{x:.1},{y:.1}"));
+        }
+        let _ = write!(out, r#"<polyline points="{}"/>"#, coords.join(" "));
+    }
+    out.push_str("</svg></figure>\n");
+}
+
+fn render_trend(out: &mut String, rep: &Value) {
+    let t = &rep["trend"];
+    let Some(points) = t["points"].as_array() else { return };
+    let _ = writeln!(
+        out,
+        r#"<section class="panel trend"><h2>Trend</h2><p>Cost per success {} · {}. {}</p>"#,
+        pct(&t["cost_per_success_change_pct"], true),
+        label(t),
+        esc_html(t["note"].as_str().unwrap_or_default())
+    );
+    sparkline(out, points, "cost_per_success", "Cost per success");
+    sparkline(out, points, "monthly_run_rate", "Monthly run rate (estimated)");
+    out.push_str("</section>\n");
+}
+
 fn render_waste(out: &mut String, rep: &Value) {
     let items = waste_items(rep);
     let max_val = items
@@ -556,7 +602,11 @@ pub fn render_html(rep: &Value) -> String {
     out.push_str("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
     out.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
     let _ = writeln!(out, "<title>CogsBeacon Report \u{b7} {}</title>", esc_html(&verdict));
-    let _ = writeln!(out, "<style>{CSS}</style>\n</head>\n<body>\n<main class=\"wrap\">");
+    let trend_css = if rep.get("trend").is_some() { TREND_CSS } else { "" };
+    let _ = writeln!(
+        out,
+        "<style>{CSS}{trend_css}</style>\n</head>\n<body>\n<main class=\"wrap\">"
+    );
     let _ = writeln!(
         out,
         "<header><h1>CogsBeacon</h1><span class=\"badge {v_cls}\">{}</span></header>",
@@ -564,6 +614,7 @@ pub fn render_html(rep: &Value) -> String {
     );
 
     render_headline(&mut out, rep);
+    render_trend(&mut out, rep);
     render_waste(&mut out, rep);
     render_details(&mut out, rep);
 

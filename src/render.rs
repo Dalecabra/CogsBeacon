@@ -465,6 +465,16 @@ pub fn render(rep: &Value) -> String {
         String::new(),
     ];
     head.extend(headline(rep));
+    if let Some(t) = rep.get("trend") {
+        head.push(String::new());
+        let change = pct(&t["cost_per_success_change_pct"], true);
+        let note = esc(t["note"].as_str().unwrap_or_default(), 180);
+        head.push(
+            format!("**Trend** · Cost per success {change} ({}). {note}", label(t))
+                .trim_end()
+                .to_string(),
+        );
+    }
     head.push(String::new());
     head.push("**Waste ledger** (measured waste and estimated opportunities are never added together)".to_string());
     head.push(String::new());

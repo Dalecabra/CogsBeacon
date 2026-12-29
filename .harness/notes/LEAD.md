@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S11 (2026-12-29) — render trend evidence and decimal sparklines
+
+- Regression: `sparkline_geometry_truncation_and_missing_values` found no sparkline on the initial report.
+- Render from trend alone in src/render.rs and src/html.rs. Cover two-point and flat coordinates, a single dot, weak evidence and retained text.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S11 (2026-12-29) — bind history to checked reports and distinguish repeated runs
 
 - Regression: The new chain, sorting and cap tests in tests/trend.rs failed when --history was unknown.

@@ -137,3 +137,44 @@ fn cap_and_sort_apply_before_history_verification() {
     fs::write(&bad, edited.to_string()).unwrap();
     assert_eq!(verify_history(&early, &d, 1, &[&bad]).0, 1);
 }
+
+#[test]
+fn sparkline_geometry_truncation_and_missing_values() {
+    use cogsbeacon::{html::render_html, render::render};
+    let dir = tmpdir();
+    let (a, _) = make(&dir, 17, &[]);
+    let (_, mut r) = make(&dir, 18, &[&a]);
+    let html = render_html(&r);
+    assert!(html.contains("4.0,36.0 236.0,4.0"));
+    assert!(!html.contains("xmlns"));
+    assert!(html.contains("Monthly run rate"));
+    let md = render(&r);
+    assert!(md.contains("Trend") && md.contains("+5.9%"));
+    let mut long = r.clone();
+    long["provenance"]["usage"] = json!(vec![long["provenance"]["usage"][0].clone(); 2000]);
+    assert!(render(&long).contains("Trend"));
+    r["trend"]["points"][0]["cost_per_success"] = json!("0.054000");
+    assert!(render_html(&r).contains("4.0,20.0 236.0,20.0"));
+    r["trend"]["points"][0]["cost_per_success"] = Value::Null;
+    assert!(render_html(&r).contains("<circle "));
+}
+
+#[test]
+fn different_inputs_weaken_the_trend_without_changing_the_plain_report() {
+    let dir = tmpdir();
+    let (a, mut old) = make(&dir, 17, &[]);
+    for path in [
+        "/tool/version",
+        "/provenance/config_sha256",
+        "/provenance/pricing/sha256",
+    ] {
+        let previous = old.pointer(path).unwrap().clone();
+        *old.pointer_mut(path).unwrap() = json!("different");
+        old["integrity"]["report_sha256"] = json!(cogsbeacon::analyze::report_hash(&old));
+        fs::write(&a, old.to_string()).unwrap();
+        let (_, r) = make(&dir, 18, &[&a]);
+        assert_eq!(r["trend"]["label"], "ESTIMATED");
+        assert!(r["trend"]["note"].is_string());
+        *old.pointer_mut(path).unwrap() = previous;
+    }
+}
