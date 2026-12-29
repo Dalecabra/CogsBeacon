@@ -105,7 +105,7 @@ fn window(priced: &[Priced], cfg: &Config) -> (Value, Option<u64>) {
     }
     let start = priced.iter().map(|p| p.record.ts).min().unwrap_or(0);
     let end = priced.iter().map(|p| p.record.ts).max().unwrap_or(0);
-    let span = end - start;
+    let span = end.saturating_sub(start);
     let days = if cfg_days.is_some() {
         cfg_days
     } else if span >= 23 * 3600 * MICROS_PER_SEC {

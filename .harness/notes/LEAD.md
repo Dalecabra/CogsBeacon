@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-09 (2026-12-29) — bound timestamps to the supported UTC calendar
+
+- Regression: `cargo test --locked --test hardening timestamps_out_of_range_rejected` failed before the fix.
+- Validate normalized timestamps in adapters/base.rs and guard time differences in analyze.rs and waste.rs.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-06 (2026-12-29) — validate share digests and show integrity in every format
 
 - Regression: `cargo test --locked --test hardening share_survives_hostile_report_digest` failed before the fix.

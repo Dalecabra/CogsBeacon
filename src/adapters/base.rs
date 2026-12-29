@@ -49,11 +49,12 @@ fn repr(v: Option<&Value>) -> String {
 }
 
 fn int_to_micros(v: i128, src: &str, line: usize) -> Result<i64> {
-    let us: i128 = if v > 100_000_000_000_000_000 {
+    let magnitude = v.unsigned_abs();
+    let us: i128 = if magnitude > 100_000_000_000_000_000 {
         v / 1000
-    } else if v > 100_000_000_000_000 {
+    } else if magnitude > 100_000_000_000_000 {
         v
-    } else if v > 100_000_000_000 {
+    } else if magnitude > 100_000_000_000 {
         v * 1000
     } else {
         v * 1_000_000
@@ -63,6 +64,16 @@ fn int_to_micros(v: i128, src: &str, line: usize) -> Result<i64> {
 
 /// ISO-8601 (naive = UTC) or epoch seconds/ms/us/ns, as numbers or numeric strings -> UTC microseconds.
 pub fn parse_ts(value: Option<&Value>, src: &str, line: usize) -> Result<i64> {
+    let ts = parse_timestamp(value, src, line)?;
+    use crate::timeutil::{MICROS_PER_DAY, days_from_civil};
+    let day = ts.div_euclid(MICROS_PER_DAY);
+    if !(days_from_civil(1, 1, 1)..days_from_civil(10000, 1, 1)).contains(&day) {
+        return Err(Error::adapter(src, line, "timestamp outside years 0001 to 9999"));
+    }
+    Ok(ts)
+}
+
+fn parse_timestamp(value: Option<&Value>, src: &str, line: usize) -> Result<i64> {
     match value {
         None | Some(Value::Null) | Some(Value::Bool(_)) => Err(Error::adapter(
             src,
@@ -79,7 +90,7 @@ pub fn parse_ts(value: Option<&Value>, src: &str, line: usize) -> Result<i64> {
                 if !f.is_finite() {
                     return Err(Error::adapter(src, line, "timestamp is not finite"));
                 }
-                if f > 1e11 {
+                if f.abs() > 1e11 {
                     int_to_micros(f as i128, src, line)
                 } else {
                     Ok((f * 1_000_000.0).round_ties_even() as i64)
@@ -88,13 +99,13 @@ pub fn parse_ts(value: Option<&Value>, src: &str, line: usize) -> Result<i64> {
         }
         Some(Value::String(s)) => {
             let t = s.trim();
-            if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) {
+            if !t.is_empty() && t.strip_prefix('-').unwrap_or(t).bytes().all(|b| b.is_ascii_digit()) {
                 return match t.parse::<i128>() {
                     Ok(i) => int_to_micros(i, src, line),
                     Err(_) => Err(Error::adapter(src, line, "timestamp out of range")),
                 };
             }
-            parse_iso(t).ok_or_else(|| Error::adapter(src, line, format!("unparseable timestamp {s:?}")))
+            parse_iso(t).ok_or_else(|| Error::adapter(src, line, "unparseable timestamp"))
         }
         Some(_) => Err(Error::adapter(src, line, "unsupported timestamp type")),
     }

@@ -139,7 +139,7 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
         }
         let splits = g
             .windows(2)
-            .any(|w| req[w[1]].record.ts - req[w[0]].record.ts > window_us);
+            .any(|w| req[w[1]].record.ts.saturating_sub(req[w[0]].record.ts) > window_us);
         if !splits {
             chains.push((g, false));
             continue;
@@ -147,7 +147,7 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
         let mut run: Vec<usize> = Vec::new();
         for i in g {
             if let Some(last) = run.last() {
-                if req[i].record.ts - req[*last].record.ts > window_us {
+                if req[i].record.ts.saturating_sub(req[*last].record.ts) > window_us {
                     chains.push((std::mem::take(&mut run), false));
                 }
             }
