@@ -30,7 +30,7 @@ fn text_of(v: &Value) -> String {
 /// Never reuses Markdown escaping from `render.rs`.
 pub fn esc_html(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for ch in text.chars() {
+    for ch in text.chars().map(crate::render::display_char) {
         match ch {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
@@ -96,8 +96,11 @@ fn bar_px(val: Decimal, max_val: Decimal) -> u32 {
     if max_val.is_zero() || val <= Decimal::ZERO {
         return 0;
     }
-    let scaled =
-        (val * Decimal::from(BAR_WIDTH) / max_val).round_dp_with_strategy(0, RoundingStrategy::MidpointNearestEven);
+    let scaled = val
+        .checked_mul(Decimal::from(BAR_WIDTH))
+        .and_then(|v| v.checked_div(max_val))
+        .unwrap_or_else(|| (val.min(max_val) / max_val) * Decimal::from(BAR_WIDTH))
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointNearestEven);
     scaled.to_u32().unwrap_or(0).min(BAR_WIDTH)
 }
 
@@ -369,6 +372,9 @@ fn render_details(out: &mut String, rep: &Value) {
     );
     out.push_str("</tbody></table>\n");
 
+    if let Some(n) = get(s, "skipped_lines").as_u64() {
+        let _ = write!(out, "<p>Skipped {n} unrecognized input row(s).</p>");
+    }
     if let Some(staleness) = get(s, "price_staleness").as_str() {
         let _ = writeln!(out, "<p class=\"note\">{}</p>", esc_html(staleness));
     }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Integration tests for `cogsbeacon doctor` (SPEC-CHANGE Y1).
 
+mod common;
 use cogsbeacon::cli::execute;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -33,7 +34,7 @@ fn doctor_invalid_config_exits_2() {
 
 #[test]
 fn doctor_placeholder_pricing_fails_with_exit_2() {
-    let tmp = std::env::temp_dir().join("cb_doctor_placeholder.json");
+    let tmp = common::tmpdir().join("cb_doctor_placeholder.json");
     std::fs::write(
         &tmp,
         r#"{"schema":"cogsbeacon/pricing@1","snapshot":{"id":"placeholder-empty","source":"none","fetched":"2026-01-01"},"currency":"USD","models":[]}"#,

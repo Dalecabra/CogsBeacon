@@ -15,6 +15,22 @@ pub fn load_report(path: &Path) -> Result<Value> {
     serde_json::from_str(&text).map_err(|e| Error::input(format!("{}: not a report ({e})", path.display())))
 }
 
+pub(crate) fn check_report(report: &Value) -> Result<()> {
+    if report.get("schema").and_then(Value::as_str) != Some(crate::analyze::REPORT_SCHEMA) {
+        return Err(Error::input("unsupported report schema"));
+    }
+    if report["integrity"]["report_sha256"].as_str() != Some(report_hash(report).as_str()) {
+        return Err(Error::input("report integrity mismatch"));
+    }
+    Ok(())
+}
+
+pub fn load_checked_report(path: &Path) -> Result<Value> {
+    let report = load_report(path)?;
+    check_report(&report)?;
+    Ok(report)
+}
+
 fn counts<'a>(items: impl Iterator<Item = &'a str>) -> BTreeMap<String, usize> {
     let mut m = BTreeMap::new();
     for s in items {
@@ -61,6 +77,13 @@ pub fn verify(
         ));
     }
     let mut msgs = vec![format!("ok   integrity {}", &actual[..12])];
+    if rep["tool"]["version"].as_str() != Some(crate::VERSION) {
+        msgs.push(format!(
+            "FAIL version: use the CogsBeacon version recorded in the report (installed {}).",
+            crate::VERSION
+        ));
+        return Ok((false, msgs));
+    }
     let mut ok = true;
     let loaded_u = usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
     let loaded_e = evals.iter().map(|s| load_evals(s)).collect::<Result<Vec<_>>>()?;
@@ -107,7 +130,13 @@ pub fn verify(
         msgs.push("FAIL config: settings differ from those used for the report".to_string());
     }
     let base = match baseline {
-        Some(p) => Some(load_report(p)?),
+        Some(p) => match load_checked_report(p) {
+            Ok(v) => Some(v),
+            Err(e) => {
+                msgs.push(format!("FAIL baseline: {e}"));
+                return Ok((false, msgs));
+            }
+        },
         None => None,
     };
     let want_base = rep["provenance"]["baseline"]

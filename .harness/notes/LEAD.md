@@ -2,6 +2,143 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## SPEC-CHANGE S8 / CORE-CHANGE S8 (2026-12-29) — hardening contracts
+
+- Document the regression cases in `tests/hardening.rs` in SPEC sections 3, 6, 8–12 and 15 and the new reader entry point in API. No golden, fixture or demo edits.
+- RF-26 had fixed shared paths in the doctor, focus and share tests. Each now uses the common temporary-directory helper with no assertion changes.
+- The million-record macOS benchmark before/after release overflow checks was 3.73 s / 949,272,576 bytes and 3.59 s / 941,342,720 bytes. The isolated Linux ARM64 Rust 1.85.0 scale run took 4.42 s and peaked at 946,176,000 bytes.
+- RF-24 retains ceiling days. S11 will use cost per success for the primary trend. Share mentions can still be live (D1).
+
+## CORE-CHANGE S8 / RF-23 (2026-12-29) — retain compatibility for path-based reader implementations
+
+- Regression: `cargo test --locked --test hardening path_based_adapter_and_reader_implementations_still_compile` failed before the fix.
+- The compile test for existing trait implementers failed with E0046. Make streaming opt-in for external adapters and readers. All registered implementations parse the opened stream.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-11 (2026-12-29) — mark undefined and overflowing billing gaps unavailable
+
+- Regression: `cargo test --locked --test hardening billing_percentages_outside_decimal_range_are_unavailable` failed before the fix.
+- In analyze.rs retain reconciliation totals but distinguish zero billed amounts and percentage overflow from a measured gap.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-19 (2026-12-29) — separate terminal line breaks from user metadata
+
+- Regression: `cargo test --locked --test hardening terminal_messages_keep_untrusted_fields_on_one_line` failed before the fix.
+- Sanitize individual output path, verification, pricing and diagnostic fields before joining terminal lines in cli.rs and doctor.rs.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-20 (2026-12-29) — MSRV lint
+
+- Rust 1.85.0 clippy flagged the rounded sign comparisons in render.rs. Match the ordering once and preserve the zero-sign rule.
+
+## CORE-CHANGE S8 / privacy (2026-12-29) — keep rejected values out of parser diagnostics
+
+- Regression: `cargo test --locked --test hardening diagnostics_keep_input_values_private` failed before the fix.
+- The hardening matrix exposed value echoes in numeric fields, eval flags and TOML diagnostics. Report field names or the TOML line without reproducing the rejected material.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-15 (2026-12-29) — distinguish unavailable costs from zero-priced calls
+
+- Regression: `cargo test --locked --test hardening empty_inputs_never_pass_silently` failed before the fix.
+- Show the empty filename, distinguish an empty ledger from aggregate data, count unrecognized Bedrock and OTLP rows and warn when no record can be priced. Configured failure gates still take precedence.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-23 (2026-12-29) — hash the same byte stream used by adapters and eval readers
+
+- Regression: `cargo test --locked --test hardening digest_covers_the_stream_that_was_parsed` failed before the fix.
+- Introduce a buffered hashing source for detection and parsing, including CSV. Keep path-based entry points as wrappers.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-19 (2026-12-29) — neutralize control and bidirectional formatting characters
+
+- Regression: `cargo test --locked --test hardening control_and_bidi_chars_neutralised` failed before the fix.
+- Apply one display-character filter at text boundaries, including Markdown, HTML, share, CLI diagnostics and FOCUS. Leave raw bytes for report hashing unchanged.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-12 (2026-12-29) — break autolinks and escape entities in Markdown
+
+- Regression: `cargo test --locked --test hardening markdown_payloads_stay_inert` failed before the fix.
+- Apply a shared autolink breaker to both Markdown renderers and keep their distinct at-sign handling.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-07 (2026-12-29) — neutralize spreadsheet prefixes in FOCUS metadata
+
+- Regression: `cargo test --locked --test hardening focus_neutralises_formula_cells` failed before the fix.
+- Prefix formula-like provider, SKU and region cells in focus.rs. Record the FOCUS convention in SPEC section 15.3.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-18 (2026-12-29) — compute window ceilings and p95 ranks with integers
+
+- Regression: `cargo test --locked --test hardening window_days_boundaries` failed before the fix.
+- Use unsigned microsecond ceiling division in analyze.rs. Use n minus floor(n/20) for the nearest-rank p95 in waste.rs.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-22 (2026-12-29) — check normalized pricing prefixes
+
+- Regression: `cargo test --locked --test hardening blank_match_prefix_is_rejected` failed before the fix.
+- Count trimmed characters when validating match prefixes in pricing.rs.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-20 (2026-12-29) — format money and percentage signs after rounding
+
+- Regression: `cargo test --locked --test hardening money_and_pct_boundaries` failed before the fix.
+- Use the four-place rounded magnitude to choose precision and the rounded value for signs in render.rs.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-13 (2026-12-29) — qualify comparisons across pricing, configuration or version changes
+
+- Regression: `cargo test --locked --test hardening compare_flags_incomparable_reports` failed before the fix.
+- Check both provenance hashes and tool version in compare.rs. Preserve unavailable results and add a note to affected comparison cells.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-16 (2026-12-29) — explain version mismatch before rebuilding
+
+- Regression: `cargo test --locked --test hardening verify_explains_version_mismatch` failed before the fix.
+- Verify the tool version after body integrity and direct the user to the matching binary.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-03 (2026-12-29) — validate stored reports before comparison
+
+- Regression: `cargo test --locked --test hardening edited_baseline_is_rejected_everywhere` failed before the fix.
+- Check the schema and canonical body hash in verify.rs for CLI comparisons and baselines, including direct calls to analyze::build.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-21 (2026-12-29) — skip incomplete model keys in Markdown
+
+- Regression: `cargo test --locked --test hardening render_tolerates_short_model_key` failed before the fix.
+- Use slice pattern matching in render.rs for malformed model rows.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-17 (2026-12-29) — saturate retry windows at the timestamp limit
+
+- Regression: `cargo test --locked --test hardening config_extremes_are_safe` failed before the fix.
+- Use saturating conversion in waste.rs. Compare item totals separately from the notes that name different configured seconds.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-11 (2026-12-29) — handle decimal overflow across report calculations
+
+- Regression: `cargo test --locked --test hardening decimal_extremes_do_not_panic` failed before the fix.
+- Checked aggregate, price, estimate and comparison operations report invalid inputs or unavailable metrics instead of overflowing.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-10 (2026-12-29) — reject overflowing token and request totals
+
+- Regression: `cargo test --locked --test hardening token_totals_never_wrap` failed before the fix.
+- Check cache components during parsing, validate each loaded record and fold summary counters with checked addition. Enable release overflow checks in Cargo.toml.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-09 (2026-12-29) — bound timestamps to the supported UTC calendar
+
+- Regression: `cargo test --locked --test hardening timestamps_out_of_range_rejected` failed before the fix.
+- Validate normalized timestamps in adapters/base.rs and guard time differences in analyze.rs and waste.rs.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-06 (2026-12-29) — validate share digests and show integrity in every format
+
+- Regression: `cargo test --locked --test hardening share_survives_hostile_report_digest` failed before the fix.
+- In analyze.rs classify missing or malformed digests as unverified and suppress the original. Use checked prefixes in share.rs.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE PR0 (2026-12-29) — independent digest expectations
 
 - The pending version-only reports needed independent checks before committing. Recorded the expected digests in `docs/EXPECTED_NUMBERS.md` using the old JSON bodies and new version, with base before head.

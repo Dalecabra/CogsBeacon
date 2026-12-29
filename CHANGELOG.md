@@ -2,6 +2,16 @@
 
 ## Unreleased (v0.2.0-dev)
 
+- **SPEC-CHANGE S8** validates report hashes before comparison, identifies verify version mismatches,
+  checks arithmetic ranges and hashes the bytes parsed. Zero priced records now give WARN and
+  unavailable costs instead of a possible PASS with a measured zero. Explicit failure gates still win.
+- Show skipped Bedrock and OTLP rows and flag comparisons with differing pricing, configuration or
+  versions. An undefined reconciliation percentage is now unavailable. Suppress malformed share
+  digests and display integrity status in all formats. Neutralize control characters, automatic
+  Markdown links and formula-like FOCUS fields. The share command retains its at-sign escaping.
+- Display `$1.00` for a value rounding up from `0.99995`, and `0.0%` / `0.00 pts` for tiny negative
+  values rounding to zero. The basic and demo report bytes and digests are unchanged by S8.
+
 - Updated the tool version from `0.1.0` to `0.2.0` and added tests for reproducible demo reports and showcase copies. All metrics stayed the same. Digest prefixes changed for the basic report (`2f9df9274b68` → `d7d2fd73c9ed`), demo base (`3736f6814362` → `a3e450bf844e`) and demo head (`c877444bcdcd` → `fd9eaa74215c`).
 
 - Surface simplification & trust docs (S1, S2, S3, S5, S6): simplified `README.md` and `cogsbeacon --help` to lead with the single `cogsbeacon report` workflow and moved secondary commands under `## Advanced`; added root `SKILL.md` and `.claude-plugin/marketplace.json` with verified Claude Code schema sources (`docs/sources/S2.md`); added `## Trust and verification` with OpenSSF Scorecard badge, build-attestation story, and `cogsbeacon verify`; added *Tail-Optimized Caching for LLM Inference* (`arXiv:2510.15152`, 50–90% savings) alongside `arXiv:2601.06007` in `README.md` and `docs/SPEC.md` §7.3; added `docs/SPEC.md` §16 future research roadmap citing EcoAgent-Bench (`arXiv:2608.05519`) and *Three Types of Cost-Aware LLM Routing* (`arXiv:2612.07500`).

@@ -76,7 +76,10 @@ One JSON object per line. An optional first line `{"schema": "cogsbeacon/record@
 
 ### 3.3 Normalization rules (every adapter)
 
-* Timestamps become UTC microseconds (`parse_ts`).
+* Timestamps become UTC microseconds (`parse_ts`) and must fall in years 0001 through 9999
+  after timezone normalization. Overflowing token, request or cost totals are input errors.
+* SPEC-CHANGE S8 keeps detection, parsing and SHA-256 hashing on one opened byte stream.
+  Unrecognized Bedrock or OTLP rows contribute to `summary.skipped_lines` only when nonzero.
 * `uncached_input_tokens` excludes cache reads and writes. Sources whose input count includes cached
   tokens (OpenAI, OpenTelemetry GenAI, most gateways) MUST use `uncached_from_inclusive`. Test case:
   input 1000 with 800 cache reads -> 200 uncached + 800 read.
@@ -150,6 +153,10 @@ arXiv:2604.14853), breakdowns by model+tier, feature and UTC day, `unpriced` lis
 `provider_reported` cross-check. Window: `analysis.window_days` if set; else ceil(span / 24h) when
 span >= 23 hours; else no projection (NOT_AVAILABLE).
 
+When no records can be priced, effective cost and monthly projections are NOT_AVAILABLE.
+A record with an explicit zero rate still counts as priced. This distinction also applies to
+the cost-per-success headline.
+
 ## 7. Waste ledger
 
 Only non-aggregate records. Categories are evaluated in this order; a record counted under
@@ -190,17 +197,23 @@ descending, then id.
 * **Headline** = those three numbers. Without a baseline, delta and margin are NOT_AVAILABLE.
 * `ai_cogs_pct_of_revenue` = monthly run rate x 100 / monthly revenue (ESTIMATED).
 
+Comparisons across different pricing digests, config digests or tool versions carry a note
+and downgrade available cost deltas to ESTIMATED. Missing or unrepresentable results stay
+NOT_AVAILABLE.
+
 ## 9. Reconciliation
 
 `--billing` files (aggregate) are compared per UTC day with request-level cost on overlapping days:
 gap % = (request-level - billed) x 100 / billed. Billed amount = `provider_reported_cost` if present, else
 priced tokens. Billing data is never used to infer retries or failures.
 
+A zero billed total or an unrepresentable percentage makes the gap NOT_AVAILABLE.
+
 ## 10. Gates, verdict, exit codes
 
 Gates (config `[gates]`): `max_delta_monthly_usd`, `max_cost_per_success_increase_pct`, `max_waste_pct`,
 `fail_on_unpriced`. A configured gate that cannot be evaluated is SKIPPED. Verdict: FAIL if any gate
-fails; WARN if any gate SKIPPED or any record unpriced; else PASS. Exit codes: `0` PASS/WARN, `1` gate
+fails; WARN if any gate SKIPPED, any record is unpriced or no usage records were found. Otherwise PASS. Exit codes: `0` PASS/WARN, `1` gate
 failed (and `verify` mismatch), `2` input/config/pricing error, `3` unpriced records with
 `fail_on_unpriced` (takes precedence over 1).
 
@@ -211,6 +224,10 @@ ledger, a `<details>` block, and a footer with version, snapshot, report hash, t
 line pointing to `report.html` in the output directory / CI artifact. No sales copy. All input-derived
 text is escaped (`|`, `<`, `>`, backticks, brackets, `*`, `_`, `#`, `@`, backslash). Hard limit 60,000
 characters: drop details first, then truncate.
+
+SPEC-CHANGE S8 replaces control and bidirectional formatting characters with U+FFFD before
+display, escapes ampersands in Markdown and breaks URL autolinking with U+200B. The separate
+`share` renderer retains backslash-style Markdown escapes. Its at-sign mentions can remain live.
 
 ### 11.1 Static HTML report (`report.html`, SPEC-CHANGE S7)
 
@@ -229,6 +246,11 @@ canonical JSON (sorted keys, no spaces, decimals as 6-dp strings) of the report 
 `verify` checks: (1) the recorded hash matches the body, (2) provided files match the recorded hashes,
 (3) the pricing snapshot and config hashes match, (4) the baseline matches, (5) a rebuild reproduces the
 hash. Paths are recorded as basenames only.
+
+SPEC-CHANGE S8 requires `cogsbeacon/report@1` and a 64-character lowercase hexadecimal
+digest equal to the canonical body hash for baselines and both `compare` inputs. Invalid
+comparison inputs exit 2. For `verify`, edited reports, changed baselines and version
+mismatches exit 1 and name the failed check. Integrity precedes the version check.
 
 ## 13. Config (`.cogsbeacon.toml`, unknown keys are errors)
 
@@ -291,6 +313,11 @@ records as a deterministic FinOps FOCUS v1.2 CSV (16 columns, every column verif
 Costs are `rust_decimal` (6 dp, USD), timestamps are UTC ISO-8601, unpriced records are skipped
 and counted, and prompt/response text is never emitted.
 
+Under SPEC-CHANGE S8, the exporter prefixes a single quote on ProviderName, SkuId and
+RegionId cells starting with an equals sign, plus, minus, at sign, tab, CR or LF. This
+reduces the risk of spreadsheet formula execution when opening an export. Re-saving the
+CSV in a spreadsheet may undo that protection.
+
 ### 15.4 `share` (SPEC-CHANGE Y4)
 
 `cogsbeacon share <REPORT_JSON> [--format markdown|text|json] [--out FILE]` renders a compact,
@@ -298,6 +325,10 @@ deterministic, privacy-safe summary (`schema: cogsbeacon/share@1` in JSON mode) 
 `cogsbeacon/report@1` file. Includes verdict, headline metrics with evidence labels, top-3 waste
 items, top-3 models, pricing snapshot ID, and integrity verification status. All input-derived text
 is escaped in Markdown, local file paths are omitted, and output is capped at 16,000 characters.
+
+For a report with the expected schema, `share` can still render an edited body. Every format
+shows `verified`, `mismatch` or `unverified` (missing or malformed digest). JSON also keeps
+`integrity_verified` and emits null for an invalid `report_sha256`.
 
 ## 16. Future research roadmap (not built in v0.2)
 

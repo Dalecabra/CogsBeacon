@@ -46,6 +46,14 @@ fn decimal_str(d: Decimal) -> String {
         .unwrap_or_else(|| d.to_string())
 }
 
+fn spreadsheet_text(s: &str) -> String {
+    if s.starts_with(['=', '+', '-', '@', '\t', '\r', '\n']) {
+        format!("'{}", crate::render::clean_text(s))
+    } else {
+        crate::render::clean_text(s)
+    }
+}
+
 /// Export priced usage records as a deterministic FinOps FOCUS v1.2 CSV.
 pub fn export_focus_csv(usage: &[LoadedInput], book: &PriceBook) -> Result<FocusExport> {
     let (priced, unpriced) = priced_usage(usage, book)?;
@@ -75,7 +83,7 @@ pub fn export_focus_csv(usage: &[LoadedInput], book: &PriceBook) -> Result<Focus
 
         let mut tags = Map::new();
         if let Some(ft) = &r.feature_tag {
-            tags.insert("feature_tag".to_string(), json!(ft.as_ref()));
+            tags.insert("feature_tag".to_string(), json!(crate::render::clean_text(ft)));
         }
         tags.insert("status".to_string(), json!(r.status.as_str()));
         let tags_json = serde_json::to_string(&Value::Object(tags))
@@ -92,11 +100,11 @@ pub fn export_focus_csv(usage: &[LoadedInput], book: &PriceBook) -> Result<Focus
             "Tokens",
             &pricing_qty.normalize().to_string(),
             "1M Tokens",
-            r.provider.as_ref(),
+            &spreadsheet_text(&r.provider),
             "AI and Machine Learning",
             "LLM Inference",
-            sku_id.as_str(),
-            region,
+            &spreadsheet_text(&sku_id),
+            &spreadsheet_text(region),
             tags_json.as_str(),
         ])
         .map_err(|e| Error::input(format!("focus csv write error: {e}")))?;

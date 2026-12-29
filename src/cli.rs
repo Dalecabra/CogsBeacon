@@ -14,9 +14,9 @@ use crate::html::render_html;
 use crate::inputs::{load_evals, load_usage};
 use crate::jsonutil::pretty;
 use crate::pricing::{PriceBook, load_pricebook, load_pricebook_bytes};
-use crate::render::{money, pct, render};
+use crate::render::{clean_text, money, pct, render};
 use crate::share::{ShareFormat, render_share};
-use crate::verify::{load_report, verify};
+use crate::verify::{load_checked_report, load_report, verify};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use std::ffi::OsString;
@@ -215,7 +215,7 @@ fn do_report(a: &ReportArgs, out: &mut String) -> Result<i32> {
     let cfg = config(c.config.as_deref())?;
     let book = pricebook(c.pricing.as_deref())?;
     let base = match &c.baseline {
-        Some(p) => Some(load_report(Path::new(p))?),
+        Some(p) => Some(load_checked_report(Path::new(p))?),
         None => None,
     };
     let usage = c.usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
@@ -235,7 +235,7 @@ fn do_report(a: &ReportArgs, out: &mut String) -> Result<i32> {
         money(&rep["headline"]["cost_per_success"]["head"], false),
         money(&rep["summary"]["effective_cost"]["value"], false),
         money(&rep["waste"]["measured_total"], false),
-        dir.join("report.md").display()
+        clean_text(&dir.join("report.md").to_string_lossy())
     );
     Ok(g["exit_code"].as_i64().unwrap_or(0) as i32)
 }
@@ -252,14 +252,18 @@ fn do_verify(a: &VerifyArgs, out: &mut String) -> Result<i32> {
         &config(c.config.as_deref())?,
         &pricebook(c.pricing.as_deref())?,
     )?;
-    let _ = writeln!(out, "{}", msgs.join("\n"));
+    let _ = writeln!(
+        out,
+        "{}",
+        msgs.iter().map(|s| clean_text(s)).collect::<Vec<_>>().join("\n")
+    );
     Ok(if ok { 0 } else { 1 })
 }
 
 fn do_compare(a: &CompareArgs, out: &mut String) -> Result<i32> {
     let comp = compare(
-        &load_report(Path::new(&a.base))?,
-        &load_report(Path::new(&a.head))?,
+        &load_checked_report(Path::new(&a.base))?,
+        &load_checked_report(Path::new(&a.head))?,
         &config(a.config.as_deref())?,
     );
     let c = &comp["cost_per_success"];
@@ -295,33 +299,41 @@ fn do_pricing(a: &PricingArgs, out: &mut String) -> Result<i32> {
             };
             let entries = book.entries_for(model);
             if entries.is_empty() {
+                let model = clean_text(model);
                 let _ = writeln!(
                     out,
                     "{model}: not in snapshot {}",
-                    book.meta().get("snapshot_id").cloned().unwrap_or_default()
+                    book.meta()
+                        .get("snapshot_id")
+                        .map(|s| clean_text(s))
+                        .unwrap_or_default()
                 );
                 return Ok(1);
             }
             for e in entries {
                 let r = &e.rates;
                 let show = |d: Option<rust_decimal::Decimal>| d.map_or("-".to_string(), |x| x.to_string());
-                let writes: Vec<String> = r.cache_write.iter().map(|(t, v)| format!("{t}={v}")).collect();
+                let writes: Vec<String> = r
+                    .cache_write
+                    .iter()
+                    .map(|(t, v)| format!("{}={v}", clean_text(t)))
+                    .collect();
                 let _ = writeln!(
                     out,
                     "{}/{} [{}] input={} output={} cache_read={} cache_write={{{}}} per 1M USD  (checked {}; {})",
-                    e.provider,
-                    e.model,
-                    e.service_tier,
+                    clean_text(&e.provider),
+                    clean_text(&e.model),
+                    clean_text(&e.service_tier),
                     show(r.input),
                     show(r.output),
                     show(r.cache_read),
                     writes.join(","),
-                    if e.checked.is_empty() { "?" } else { e.checked.as_str() },
-                    if e.source_url.is_empty() {
+                    clean_text(if e.checked.is_empty() { "?" } else { e.checked.as_str() }),
+                    clean_text(if e.source_url.is_empty() {
                         "no source"
                     } else {
                         e.source_url.as_str()
-                    }
+                    })
                 );
             }
             Ok(0)
@@ -421,7 +433,7 @@ fn do_focus(a: &FocusArgs, out: &mut String) -> Result<i32> {
                 "wrote {} FOCUS row(s) ({} unpriced skipped) -> {}",
                 exp.rows,
                 exp.unpriced_records,
-                p.display()
+                clean_text(&p.to_string_lossy())
             );
         }
     }
@@ -444,7 +456,7 @@ fn do_share(a: &ShareArgs, out: &mut String) -> Result<i32> {
                 std::fs::create_dir_all(parent)?;
             }
             std::fs::write(&p, &rendered)?;
-            let _ = writeln!(out, "wrote shareable summary -> {}", p.display());
+            let _ = writeln!(out, "wrote shareable summary -> {}", clean_text(&p.to_string_lossy()));
         }
     }
     Ok(0)
@@ -488,6 +500,10 @@ where
         Cmd::Focus(a) => do_focus(a, &mut out),
         Cmd::Share(a) => do_share(a, &mut out),
     };
+    let out = out
+        .chars()
+        .map(|c| if c == '\n' { c } else { crate::render::display_char(c) })
+        .collect();
     match res {
         Ok(code) => Outcome {
             code,
@@ -497,7 +513,7 @@ where
         Err(e) => Outcome {
             code: EXIT_INPUT,
             out,
-            err: format!("error: {e}\n"),
+            err: format!("error: {}\n", crate::render::clean_text(&e.to_string())),
         },
     }
 }

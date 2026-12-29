@@ -26,17 +26,67 @@ pub trait Adapter: Sync {
     }
     /// `head` is the first 4,096 characters of the file. Cheap check, no full parse.
     fn sniff(&self, path: &Path, head: &str) -> bool;
-    fn parse(&self, path: &Path) -> Result<Vec<Record>>;
+    fn parse(&self, path: &Path) -> Result<Vec<Record>> {
+        self.parse_stream(&mut Source::open(path)?)
+    }
+    /// Built-in readers implement this method. Existing path-only implementations
+    /// can still be called with parse(path).
+    fn parse_stream(&self, _source: &mut Source) -> Result<Vec<Record>> {
+        Err(Error::input("this reader only supports parsing by path"))
+    }
+}
+
+/// A single buffered open file for detection, parsing and provenance.
+pub struct Source {
+    pub name: String,
+    pub reader: BufReader<HashingFile>,
+    pub skipped_lines: usize,
+}
+
+pub struct HashingFile {
+    file: std::fs::File,
+    hash: sha2::Sha256,
+}
+
+impl Read for HashingFile {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        use sha2::Digest;
+        let n = self.file.read(buf)?;
+        self.hash.update(&buf[..n]);
+        Ok(n)
+    }
+}
+
+impl Source {
+    pub fn open(path: &Path) -> Result<Self> {
+        let file = std::fs::File::open(path).map_err(|e| Error::input(format!("{}: {e}", path.display())))?;
+        Ok(Self {
+            skipped_lines: 0,
+            name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            reader: BufReader::with_capacity(
+                16 * 1024,
+                HashingFile {
+                    file,
+                    hash: Default::default(),
+                },
+            ),
+        })
+    }
+
+    pub fn head(&mut self) -> Result<String> {
+        let text = String::from_utf8_lossy(self.reader.fill_buf()?);
+        Ok(text.trim_start_matches('\u{feff}').chars().take(HEAD_CHARS).collect())
+    }
+
+    /// Called only after the parser reaches EOF, including trailing whitespace.
+    pub fn digest(self) -> String {
+        use sha2::Digest;
+        crate::jsonutil::hex_lower(self.reader.into_inner().hash.finalize().as_slice())
+    }
 }
 
 pub fn read_head(path: &Path) -> Result<String> {
-    let mut f = std::fs::File::open(path).map_err(|e| Error::input(format!("{}: {e}", path.display())))?;
-    let mut buf = vec![0u8; 16 * 1024];
-    let n = f.read(&mut buf)?;
-    buf.truncate(n);
-    let text = String::from_utf8_lossy(&buf).into_owned();
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text).to_string();
-    Ok(text.chars().take(HEAD_CHARS).collect())
+    Source::open(path)?.head()
 }
 
 fn repr(v: Option<&Value>) -> String {
@@ -49,11 +99,12 @@ fn repr(v: Option<&Value>) -> String {
 }
 
 fn int_to_micros(v: i128, src: &str, line: usize) -> Result<i64> {
-    let us: i128 = if v > 100_000_000_000_000_000 {
+    let magnitude = v.unsigned_abs();
+    let us: i128 = if magnitude > 100_000_000_000_000_000 {
         v / 1000
-    } else if v > 100_000_000_000_000 {
+    } else if magnitude > 100_000_000_000_000 {
         v
-    } else if v > 100_000_000_000 {
+    } else if magnitude > 100_000_000_000 {
         v * 1000
     } else {
         v * 1_000_000
@@ -63,6 +114,16 @@ fn int_to_micros(v: i128, src: &str, line: usize) -> Result<i64> {
 
 /// ISO-8601 (naive = UTC) or epoch seconds/ms/us/ns, as numbers or numeric strings -> UTC microseconds.
 pub fn parse_ts(value: Option<&Value>, src: &str, line: usize) -> Result<i64> {
+    let ts = parse_timestamp(value, src, line)?;
+    use crate::timeutil::{MICROS_PER_DAY, days_from_civil};
+    let day = ts.div_euclid(MICROS_PER_DAY);
+    if !(days_from_civil(1, 1, 1)..days_from_civil(10000, 1, 1)).contains(&day) {
+        return Err(Error::adapter(src, line, "timestamp outside years 0001 to 9999"));
+    }
+    Ok(ts)
+}
+
+fn parse_timestamp(value: Option<&Value>, src: &str, line: usize) -> Result<i64> {
     match value {
         None | Some(Value::Null) | Some(Value::Bool(_)) => Err(Error::adapter(
             src,
@@ -79,7 +140,7 @@ pub fn parse_ts(value: Option<&Value>, src: &str, line: usize) -> Result<i64> {
                 if !f.is_finite() {
                     return Err(Error::adapter(src, line, "timestamp is not finite"));
                 }
-                if f > 1e11 {
+                if f.abs() > 1e11 {
                     int_to_micros(f as i128, src, line)
                 } else {
                     Ok((f * 1_000_000.0).round_ties_even() as i64)
@@ -88,13 +149,13 @@ pub fn parse_ts(value: Option<&Value>, src: &str, line: usize) -> Result<i64> {
         }
         Some(Value::String(s)) => {
             let t = s.trim();
-            if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) {
+            if !t.is_empty() && t.strip_prefix('-').unwrap_or(t).bytes().all(|b| b.is_ascii_digit()) {
                 return match t.parse::<i128>() {
                     Ok(i) => int_to_micros(i, src, line),
                     Err(_) => Err(Error::adapter(src, line, "timestamp out of range")),
                 };
             }
-            parse_iso(t).ok_or_else(|| Error::adapter(src, line, format!("unparseable timestamp {s:?}")))
+            parse_iso(t).ok_or_else(|| Error::adapter(src, line, "unparseable timestamp"))
         }
         Some(_) => Err(Error::adapter(src, line, "unsupported timestamp type")),
     }
@@ -117,7 +178,7 @@ pub fn to_int(value: Option<&Value>, field: &str, src: &str, line: usize, defaul
                 Err(int_err(field, src, line, &format!("is negative ({i})")))
             } else {
                 let f = n.as_f64().unwrap_or(f64::NAN);
-                if f.is_finite() && f.fract() == 0.0 {
+                if f.is_finite() && f.fract() == 0.0 && f < u64::MAX as f64 {
                     if f < 0.0 {
                         Err(int_err(field, src, line, &format!("is negative ({f})")))
                     } else {
@@ -128,11 +189,10 @@ pub fn to_int(value: Option<&Value>, field: &str, src: &str, line: usize, defaul
                 }
             }
         }
-        Some(Value::String(s)) => match s.trim().parse::<i64>() {
-            Ok(i) if i < 0 => Err(int_err(field, src, line, &format!("is negative ({i})"))),
-            Ok(i) => Ok(i as u64),
-            Err(_) => Err(int_err(field, src, line, &format!("must be an integer, got {s:?}"))),
-        },
+        Some(Value::String(s)) => s
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| int_err(field, src, line, "must be a non-negative integer")),
         Some(_) => Err(int_err(field, src, line, "must be an integer")),
     }
 }
@@ -153,8 +213,7 @@ pub fn to_decimal(value: Option<&Value>, field: &str, src: &str, line: usize) ->
         Some(Value::String(s)) => s.clone(),
         Some(_) => return Err(Error::adapter(src, line, format!("{field} must be a number"))),
     };
-    let d =
-        parse_decimal(&s).ok_or_else(|| Error::adapter(src, line, format!("{field} must be a number, got {s:?}")))?;
+    let d = parse_decimal(&s).ok_or_else(|| Error::adapter(src, line, format!("{field} must be a number")))?;
     if d < Decimal::ZERO {
         return Err(Error::adapter(src, line, format!("{field} must be finite and >= 0")));
     }
@@ -223,16 +282,17 @@ pub fn uncached_from_inclusive(
     src: &str,
     line: usize,
 ) -> Result<u64> {
-    total_input.checked_sub(cache_read + cache_write).ok_or_else(|| {
-        Error::adapter(
-            src,
-            line,
-            format!(
-                "cached tokens ({}) exceed input tokens ({total_input})",
-                cache_read + cache_write
-            ),
-        )
-    })
+    total_input
+        .checked_sub(cache_read)
+        .and_then(|n| n.checked_sub(cache_write))
+        .ok_or_else(|| Error::adapter(src, line, "cached tokens exceed input tokens"))
+}
+
+pub(crate) fn write_total(writes: &[(String, u64)], src: &str, line: usize) -> Result<u64> {
+    writes
+        .iter()
+        .try_fold(0u64, |a, (_, n)| a.checked_add(*n))
+        .ok_or_else(|| Error::adapter(src, line, "cache write token overflow"))
 }
 
 /// Accepts an integer (ttl "default") or {ttl: tokens}. Drops zero entries; sorted.
@@ -264,9 +324,15 @@ pub fn cache_writes(value: Option<&Value>, src: &str, line: usize) -> Result<Vec
 ///
 /// JSONL is streamed one line at a time so a large file is never held in memory alongside the
 /// parsed records. Arrays and multi-line single documents still take the whole-document path.
-pub fn each_json(path: &Path, src: &str, mut f: impl FnMut(usize, Value) -> Result<()>) -> Result<()> {
-    let file = std::fs::File::open(path).map_err(|e| Error::input(format!("{src}: {e}")))?;
-    let mut reader = BufReader::new(file);
+pub fn each_json(path: &Path, src: &str, f: impl FnMut(usize, Value) -> Result<()>) -> Result<()> {
+    each_json_stream(&mut Source::open(path)?.reader, src, f)
+}
+
+pub fn each_json_stream(
+    reader: &mut dyn BufRead,
+    src: &str,
+    mut f: impl FnMut(usize, Value) -> Result<()>,
+) -> Result<()> {
     let mut line = String::new();
     let mut line_no = 0usize;
     let mut acc = String::new();
@@ -310,7 +376,7 @@ pub fn each_json(path: &Path, src: &str, mut f: impl FnMut(usize, Value) -> Resu
                     .map(|b| b.iter().all(|c| c.is_ascii_whitespace()))
                     .unwrap_or(false);
                 f(if no_more { 1 } else { line_no }, whole)?;
-                return each_json_line_stream(&mut reader, line_no, src, &mut f);
+                return each_json_line_stream(reader, line_no, src, &mut f);
             }
             acc.push_str(&line);
             reader
@@ -332,12 +398,12 @@ pub fn each_json(path: &Path, src: &str, mut f: impl FnMut(usize, Value) -> Resu
         let v: Value =
             serde_json::from_str(&line).map_err(|e| Error::adapter(src, line_no, format!("invalid JSON line: {e}")))?;
         f(line_no, v)?;
-        return each_json_line_stream(&mut reader, line_no, src, &mut f);
+        return each_json_line_stream(reader, line_no, src, &mut f);
     }
 }
 
 fn each_json_line_stream(
-    reader: &mut BufReader<std::fs::File>,
+    reader: &mut dyn BufRead,
     mut line_no: usize,
     src: &str,
     f: &mut impl FnMut(usize, Value) -> Result<()>,

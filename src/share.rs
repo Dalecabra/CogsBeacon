@@ -21,8 +21,9 @@ pub enum ShareFormat {
 
 fn escape_md(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
+    for ch in crate::render::break_links(s).chars() {
         match ch {
+            '&' => out.push_str("&amp;"),
             '\\' | '|' | '<' | '>' | '`' | '[' | ']' | '*' | '_' | '#' | '@' => {
                 out.push('\\');
                 out.push(ch);
@@ -47,7 +48,8 @@ fn render_markdown(s: &Value) -> String {
     let mut out = String::new();
     let verdict = escape_md(s["verdict"].as_str().unwrap_or("UNKNOWN"));
     let hash = s["report_sha256"].as_str().unwrap_or("");
-    let short_hash = &hash[..hash.len().min(12)];
+    let short_hash = hash.get(..12).unwrap_or("unverified");
+    let integrity = s["integrity_status"].as_str().unwrap_or("unverified");
     let snap = escape_md(s["snapshot_id"].as_str().unwrap_or("unknown"));
 
     let _ = writeln!(out, "### CogsBeacon Summary — {verdict}");
@@ -133,12 +135,8 @@ fn render_markdown(s: &Value) -> String {
     let _ = writeln!(out);
     let _ = writeln!(
         out,
-        "_Pricing snapshot: `{snap}` · Report hash: `{short_hash}` · Integrity: {}_",
-        if s["integrity_verified"].as_bool().unwrap_or(false) {
-            "verified"
-        } else {
-            "mismatch"
-        }
+        "_Pricing snapshot: {snap} · Report hash: `{short_hash}` · Integrity: {}_",
+        integrity
     );
     truncate(out)
 }
@@ -147,7 +145,8 @@ fn render_text(s: &Value) -> String {
     let mut out = String::new();
     let verdict = s["verdict"].as_str().unwrap_or("UNKNOWN");
     let hash = s["report_sha256"].as_str().unwrap_or("");
-    let short_hash = &hash[..hash.len().min(12)];
+    let short_hash = hash.get(..12).unwrap_or("unverified");
+    let integrity = s["integrity_status"].as_str().unwrap_or("unverified");
     let snap = s["snapshot_id"].as_str().unwrap_or("unknown");
 
     let _ = writeln!(out, "CogsBeacon Summary [{verdict}]");
@@ -181,13 +180,25 @@ fn render_text(s: &Value) -> String {
         money(&s["measured_waste"], false),
         pct(&s["measured_waste_pct"], false)
     );
-    let _ = writeln!(out, "  snapshot: {snap}  report: {short_hash}");
+    let _ = writeln!(
+        out,
+        "  snapshot: {snap}  report: {short_hash}\n  integrity: {integrity}"
+    );
     truncate(out)
 }
 
 /// Render a deterministic shareable summary from a `cogsbeacon/report@1` JSON value.
 pub fn render_share(report: &Value, format: ShareFormat) -> Result<String> {
-    let summary = extract_share_summary(report)?;
+    fn clean(value: &mut Value) {
+        match value {
+            Value::String(s) => *s = crate::render::clean_text(s),
+            Value::Array(items) => items.iter_mut().for_each(clean),
+            Value::Object(obj) => obj.values_mut().for_each(clean),
+            _ => {}
+        }
+    }
+    let mut summary = extract_share_summary(report)?;
+    clean(&mut summary);
     match format {
         ShareFormat::Markdown => Ok(render_markdown(&summary)),
         ShareFormat::Text => Ok(render_text(&summary)),

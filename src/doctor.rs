@@ -72,7 +72,13 @@ impl DoctorReport {
     pub fn render_text(&self) -> String {
         let mut out = String::new();
         for c in &self.checks {
-            let _ = writeln!(out, "{:<4}  {:<16}  {}", c.status.as_str(), c.id, c.detail);
+            let _ = writeln!(
+                out,
+                "{:<4}  {:<16}  {}",
+                c.status.as_str(),
+                c.id,
+                crate::render::clean_text(&c.detail)
+            );
         }
         let _ = writeln!(out, "doctor: {}", self.overall_status().as_str());
         out

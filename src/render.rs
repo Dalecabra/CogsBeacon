@@ -24,7 +24,7 @@ fn text_of(v: &Value) -> String {
 }
 
 pub fn esc(text: &str, limit: usize) -> String {
-    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let collapsed = clean_text(text).split_whitespace().collect::<Vec<_>>().join(" ");
     let s = if collapsed.chars().count() > limit {
         let mut t: String = collapsed.chars().take(limit.saturating_sub(1)).collect();
         t.push('\u{2026}');
@@ -33,8 +33,9 @@ pub fn esc(text: &str, limit: usize) -> String {
         collapsed
     };
     let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
+    for ch in break_links(&s).chars() {
         match ch {
+            '&' => out.push_str("&amp;"),
             '|' => out.push_str("\\|"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
@@ -47,6 +48,36 @@ pub fn esc(text: &str, limit: usize) -> String {
             '@' => out.push_str("@\u{200b}"),
             '\\' => out.push_str("\\\\"),
             c => out.push(c),
+        }
+    }
+    out
+}
+
+pub(crate) fn display_char(c: char) -> char {
+    if c.is_control() || matches!(c,'\u{61c}'|'\u{200e}'|'\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}') {
+        char::REPLACEMENT_CHARACTER
+    } else {
+        c
+    }
+}
+
+pub(crate) fn clean_text(s: &str) -> String {
+    s.chars().map(display_char).collect()
+}
+
+pub(crate) fn break_links(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (i, c) in text.char_indices() {
+        if c == '.'
+            && text
+                .get(i.saturating_sub(3)..i)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("www"))
+        {
+            out.push('\u{200b}');
+        }
+        out.push(c);
+        if c == ':' && text.get(i..).is_some_and(|rest| rest.starts_with("://")) {
+            out.push('\u{200b}');
         }
     }
     out
@@ -76,7 +107,11 @@ pub fn commas(n: u64) -> String {
 
 pub fn money(v: &Value, signed: bool) -> String {
     let Some(d) = dec(v) else { return DASH.to_string() };
-    let places = if d.abs() < Decimal::ONE { 4 } else { 2 };
+    let places = if d.abs().round_dp_with_strategy(4, RoundingStrategy::MidpointNearestEven) < Decimal::ONE {
+        4
+    } else {
+        2
+    };
     let q = d.round_dp_with_strategy(places, RoundingStrategy::MidpointNearestEven);
     let sign = if q < Decimal::ZERO {
         "-"
@@ -93,7 +128,7 @@ pub fn money(v: &Value, signed: bool) -> String {
 pub fn pct(v: &Value, signed: bool) -> String {
     let Some(d) = dec(v) else { return DASH.to_string() };
     let q = d.round_dp_with_strategy(1, RoundingStrategy::MidpointNearestEven);
-    let sign = if d < Decimal::ZERO {
+    let sign = if q < Decimal::ZERO {
         "-"
     } else if signed && q > Decimal::ZERO {
         "+"
@@ -106,12 +141,10 @@ pub fn pct(v: &Value, signed: bool) -> String {
 pub fn pts(v: &Value) -> String {
     let Some(d) = dec(v) else { return DASH.to_string() };
     let q = d.round_dp_with_strategy(2, RoundingStrategy::MidpointNearestEven);
-    let sign = if d < Decimal::ZERO {
-        "-"
-    } else if q > Decimal::ZERO {
-        "+"
-    } else {
-        ""
+    let sign = match q.cmp(&Decimal::ZERO) {
+        std::cmp::Ordering::Less => "-",
+        std::cmp::Ordering::Greater => "+",
+        std::cmp::Ordering::Equal => "",
     };
     format!("{sign}{} pts", fixed(q, 2))
 }
@@ -290,6 +323,9 @@ fn details(rep: &Value) -> Vec<String> {
         label(fin),
         why(fin)
     ));
+    if let Some(n) = get(s, "skipped_lines").as_u64() {
+        out.push(format!("- Skipped {n} unrecognized input row(s)."));
+    }
     if let Some(staleness) = get(s, "price_staleness").as_str() {
         out.push(String::new());
         out.push(format!("- {}", esc(staleness, 240)));
@@ -299,7 +335,9 @@ fn details(rep: &Value) -> Vec<String> {
     out.push("|---|---|---|---|---|".to_string());
     for row in get(s, "by_model").as_array().into_iter().flatten().take(10) {
         let key: Vec<String> = get(row, "key").as_array().into_iter().flatten().map(text_of).collect();
-        let (prov, model, tier) = (&key[0], &key[1], &key[2]);
+        let [prov, model, tier, ..] = key.as_slice() else {
+            continue;
+        };
         let name = if prov.is_empty() {
             model.clone()
         } else {
@@ -390,7 +428,7 @@ fn details(rep: &Value) -> Vec<String> {
                 "| {} | {} | {actual} | {} |",
                 esc(&text_of(get(r, "gate")), 80),
                 num(get(r, "limit")),
-                text_of(get(r, "status"))
+                esc(&text_of(get(r, "status")), 80)
             ));
         }
     }

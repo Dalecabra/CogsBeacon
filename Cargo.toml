@@ -29,6 +29,7 @@ clap = { version = "4", features = ["derive"] }
 csv = "1.4.0"
 
 [profile.release]
+overflow-checks = true
 lto = "thin"
 codegen-units = 1
 strip = true

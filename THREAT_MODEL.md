@@ -47,6 +47,10 @@ Controls in this repository:
 
 ## Residual risks
 
+- The PR report neutralizes at-sign mentions. Markdown from `cogsbeacon share` keeps
+  backslash-style escapes for compatibility. Mentions can remain live when pasted
+  into a discussion. Review the summary or use plain text before sharing.
+
 - A compromised maintainer account, GitHub Actions, or the pinned commit itself is not mitigated
   by SHA pinning.
 - The artifact validator is the only gate between an untrusted report and a bot-authored comment.

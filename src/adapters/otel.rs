@@ -41,14 +41,12 @@ impl Adapter for OtelAdapter {
     fn sniff(&self, _path: &Path, head: &str) -> bool {
         head.contains("\"resourceSpans\"")
     }
-    fn parse(&self, path: &Path) -> Result<Vec<Record>> {
-        let src = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+    fn parse_stream(&self, source: &mut Source) -> Result<Vec<Record>> {
+        let src = source.name.clone();
         let mut out = Vec::new();
-        each_json(path, &src, |line, doc| {
+        each_json_stream(&mut source.reader, &src, |line, doc| {
             let Some(resources) = doc.get("resourceSpans").and_then(Value::as_array) else {
+                source.skipped_lines += 1;
                 return Ok(());
             };
             for span in resources

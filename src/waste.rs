@@ -132,14 +132,16 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
             chains.push((g, true));
         }
     }
-    let window_us = i64::try_from(cfg.retry_window_seconds).unwrap_or(i64::MAX / 2_000_000) * 1_000_000;
+    let window_us = i64::try_from(cfg.retry_window_seconds)
+        .unwrap_or(i64::MAX)
+        .saturating_mul(1_000_000);
     for g in by_hash.items {
         if g.len() < 2 {
             continue;
         }
         let splits = g
             .windows(2)
-            .any(|w| req[w[1]].record.ts - req[w[0]].record.ts > window_us);
+            .any(|w| req[w[1]].record.ts.saturating_sub(req[w[0]].record.ts) > window_us);
         if !splits {
             chains.push((g, false));
             continue;
@@ -147,7 +149,7 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
         let mut run: Vec<usize> = Vec::new();
         for i in g {
             if let Some(last) = run.last() {
-                if req[i].record.ts - req[*last].record.ts > window_us {
+                if req[i].record.ts.saturating_sub(req[*last].record.ts) > window_us {
                     chains.push((std::mem::take(&mut run), false));
                 }
             }
@@ -301,10 +303,16 @@ fn cache(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
                 .map(|i| req[*i].record.uncached_input_tokens)
                 .sum::<u64>(),
         );
-        let input_cost = tokens * rin * mult / million();
-        let ceiling = tokens * (rin - rread).max(Decimal::ZERO) * mult / million();
-        low += (input_cost * cfg.cache_savings_low).min(ceiling);
-        high += (input_cost * cfg.cache_savings_high).min(ceiling);
+        let cost = |rate| tokens.checked_mul(rate)?.checked_mul(mult)?.checked_div(million());
+        let add = |sum: Decimal, fraction| {
+            let ceiling = cost((rin - rread).max(Decimal::ZERO))?;
+            sum.checked_add(cost(rin)?.checked_mul(fraction)?.min(ceiling))
+        };
+        let Some(bounds) = add(low, cfg.cache_savings_low).zip(add(high, cfg.cache_savings_high)) else {
+            item.note = "Decimal overflow in cache opportunity.".into();
+            return item;
+        };
+        (low, high) = bounds;
         count += repeats.len();
         groups_hit += 1;
     }
@@ -335,7 +343,7 @@ fn cache(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
 fn p95(values: &[u64]) -> u64 {
     let mut v = values.to_vec();
     v.sort_unstable();
-    let rank = (0.95f64 * v.len() as f64).ceil() as usize;
+    let rank = v.len() - v.len() / 20;
     v[rank.saturating_sub(1).min(v.len() - 1)]
 }
 
@@ -372,7 +380,15 @@ fn bloat(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
             let excess = p.record.output_tokens - cut;
             if let Some((r, mult)) = book.rates_for(p.record) {
                 if let Some(out_rate) = r.output {
-                    total += Decimal::from(excess) * out_rate * mult / million();
+                    let Some(next) = Decimal::from(excess)
+                        .checked_mul(out_rate)
+                        .and_then(|v| v.checked_mul(mult))
+                        .and_then(|v| total.checked_add(v / million()))
+                    else {
+                        item.note = "Decimal overflow in output estimate.".into();
+                        return item;
+                    };
+                    total = next;
                     count += 1;
                 }
             }
@@ -427,7 +443,11 @@ pub fn ledger(priced: &[Priced], book: &PriceBook, cfg: &Config) -> Vec<Item> {
         priced
     };
     if req.is_empty() {
-        let note = "Inputs contain only aggregate billing data, which cannot show individual calls.";
+        let note = if priced.is_empty() {
+            "No usage records. Supply request-level logs."
+        } else {
+            "Inputs contain only aggregate billing data, which cannot show individual calls."
+        };
         return [
             ("retry_duplication", T_RETRY),
             ("failed_calls", T_FAILED),
