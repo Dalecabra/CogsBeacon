@@ -212,3 +212,23 @@ fn verify_explains_version_mismatch() {
     assert_eq!(code, 1);
     assert!(out.contains("FAIL version"), "{out}");
 }
+
+#[test]
+fn compare_flags_incomparable_reports() {
+    use cogsbeacon::compare::compare;
+    let b = basic_report();
+    for pointer in [
+        "/provenance/pricing/sha256",
+        "/provenance/config_sha256",
+        "/tool/version",
+    ] {
+        let mut h = b.clone();
+        *h.pointer_mut(pointer).unwrap() = json!("changed");
+        let c = compare(&b, &h, &cfg(None));
+        assert_eq!(c["cost_per_success"]["label"], "ESTIMATED");
+        assert!(c["cost_per_success"]["note"].as_str().unwrap().contains("differ"));
+    }
+    let c = compare(&b, &b, &cfg(None));
+    assert_eq!(c["cost_per_success"]["label"], "MEASURED");
+    assert!(c["cost_per_success"].get("note").is_none());
+}

@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-13 (2026-12-29) — qualify comparisons across pricing, configuration or version changes
+
+- Regression: `cargo test --locked --test hardening compare_flags_incomparable_reports` failed before the fix.
+- Check both provenance hashes and tool version in compare.rs. Preserve unavailable results and add a note to affected comparison cells.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-16 (2026-12-29) — explain version mismatch before rebuilding
 
 - Regression: `cargo test --locked --test hardening verify_explains_version_mismatch` failed before the fix.

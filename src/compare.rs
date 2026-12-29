@@ -69,8 +69,28 @@ fn delta_of(v: &Value) -> Option<Decimal> {
 }
 
 pub fn compare(base: &Value, head: &Value, cfg: &Config) -> Value {
-    let cps = pair(base, head, &["outcomes"]);
-    let per_k = pair(base, head, &["summary", "cost_per_1k_requests"]);
+    let mut cps = pair(base, head, &["outcomes"]);
+    let mut per_k = pair(base, head, &["summary", "cost_per_1k_requests"]);
+    let differences: Vec<_> = [
+        ("/provenance/pricing/sha256", "pricing snapshot"),
+        ("/provenance/config_sha256", "configuration"),
+        ("/tool/version", "tool version"),
+    ]
+    .into_iter()
+    .filter_map(|(path, name)| (base.pointer(path) != head.pointer(path)).then_some(name))
+    .collect();
+    if !differences.is_empty() {
+        let note = format!(
+            "Reports differ in {}. The delta can include these changes.",
+            differences.join(", ")
+        );
+        for metric in [&mut cps, &mut per_k] {
+            if metric["label"] != "NOT_AVAILABLE" {
+                metric["label"] = json!("ESTIMATED");
+                metric["note"] = json!(note);
+            }
+        }
+    }
     let delta_value: Option<Decimal>;
     let mut delta = match (
         delta_of(&cps),
