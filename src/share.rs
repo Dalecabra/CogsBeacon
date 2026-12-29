@@ -47,7 +47,8 @@ fn render_markdown(s: &Value) -> String {
     let mut out = String::new();
     let verdict = escape_md(s["verdict"].as_str().unwrap_or("UNKNOWN"));
     let hash = s["report_sha256"].as_str().unwrap_or("");
-    let short_hash = &hash[..hash.len().min(12)];
+    let short_hash = hash.get(..12).unwrap_or("unverified");
+    let integrity = s["integrity_status"].as_str().unwrap_or("unverified");
     let snap = escape_md(s["snapshot_id"].as_str().unwrap_or("unknown"));
 
     let _ = writeln!(out, "### CogsBeacon Summary — {verdict}");
@@ -134,11 +135,7 @@ fn render_markdown(s: &Value) -> String {
     let _ = writeln!(
         out,
         "_Pricing snapshot: `{snap}` · Report hash: `{short_hash}` · Integrity: {}_",
-        if s["integrity_verified"].as_bool().unwrap_or(false) {
-            "verified"
-        } else {
-            "mismatch"
-        }
+        integrity
     );
     truncate(out)
 }
@@ -147,7 +144,8 @@ fn render_text(s: &Value) -> String {
     let mut out = String::new();
     let verdict = s["verdict"].as_str().unwrap_or("UNKNOWN");
     let hash = s["report_sha256"].as_str().unwrap_or("");
-    let short_hash = &hash[..hash.len().min(12)];
+    let short_hash = hash.get(..12).unwrap_or("unverified");
+    let integrity = s["integrity_status"].as_str().unwrap_or("unverified");
     let snap = s["snapshot_id"].as_str().unwrap_or("unknown");
 
     let _ = writeln!(out, "CogsBeacon Summary [{verdict}]");
@@ -181,7 +179,10 @@ fn render_text(s: &Value) -> String {
         money(&s["measured_waste"], false),
         pct(&s["measured_waste_pct"], false)
     );
-    let _ = writeln!(out, "  snapshot: {snap}  report: {short_hash}");
+    let _ = writeln!(
+        out,
+        "  snapshot: {snap}  report: {short_hash}\n  integrity: {integrity}"
+    );
     truncate(out)
 }
 

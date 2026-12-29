@@ -765,7 +765,18 @@ pub fn extract_share_summary(report: &Value) -> Result<Value> {
         .and_then(Value::as_str)
         .unwrap_or("");
     let computed = report_hash(report);
-    let integrity_verified = !recorded.is_empty() && recorded == computed;
+    let valid = recorded.len() == 64
+        && recorded
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    let integrity_verified = recorded == computed;
+    let status = if !valid {
+        "unverified"
+    } else if integrity_verified {
+        "verified"
+    } else {
+        "mismatch"
+    };
 
     let top_waste: Vec<Value> = report["waste"]["items"]
         .as_array()
@@ -811,7 +822,8 @@ pub fn extract_share_summary(report: &Value) -> Result<Value> {
         "tool": {"name": "cogsbeacon", "version": VERSION},
         "verdict": report["gates"]["verdict"],
         "snapshot_id": report["provenance"]["pricing"]["snapshot_id"],
-        "report_sha256": if recorded.is_empty() { computed } else { recorded.to_string() },
+        "report_sha256": valid.then_some(recorded),
+        "integrity_status": status,
         "integrity_verified": integrity_verified,
         "headline": report["headline"],
         "effective_cost": report["summary"]["effective_cost"],

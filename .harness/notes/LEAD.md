@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-06 (2026-12-29) — validate share digests and show integrity in every format
+
+- Regression: `cargo test --locked --test hardening share_survives_hostile_report_digest` failed before the fix.
+- In analyze.rs classify missing or malformed digests as unverified and suppress the original. Use checked prefixes in share.rs.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE PR0 (2026-12-29) — independent digest expectations
 
 - The pending version-only reports needed independent checks before committing. Recorded the expected digests in `docs/EXPECTED_NUMBERS.md` using the old JSON bodies and new version, with base before head.
