@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S11 (2026-12-29) — explain feature attribution and reproducible report histories
+
+- Regression: The tests in tests/features.rs and tests/trend.rs pin the new schema and command behavior.
+- Describe scope, circular digest avoidance and sorting in docs/SPEC.md, update docs/API.md and mirror the regenerated demo comment in README.md.
+- Local gate passed. No further derived changes.
+
 ## CORE-CHANGE S11 (2026-12-29) — attribute waste per feature and qualify reasoning evidence (RF-14)
 
 - Regression: `cargo test --test features` failed on all four initial cases. Two half-microdollar failures also exposed a rounding discrepancy.

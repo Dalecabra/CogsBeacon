@@ -147,7 +147,7 @@ rate makes the record UNPRICED (excluded from cost, listed with the reason). Nev
 (cache_read / all input tokens), `reasoning_cost_share_pct` (ESTIMATED: reasoning-token-attributable
 cost divided by `effective_cost`, where reasoning tokens are billed as output tokens with no separate
 rate and attributed at each model's effective output rate x tier multiplier; NOT_AVAILABLE when
-`effective_cost` is zero; surfaced in `report.md`'s details block, never the headline — motivated by
+`effective_cost` is zero or no priced call reports positive reasoning tokens (S11). This cannot distinguish an omitted counter from zero. Shown in `report.md`'s details block, never the headline — motivated by
 test-time compute scaling in arXiv:2604.01411 and adaptive reasoning-compute allocation in
 arXiv:2604.14853), breakdowns by model+tier, feature and UTC day, `unpriced` list,
 `provider_reported` cross-check. Window: `analysis.window_days` if set; else ceil(span / 24h) when
@@ -156,6 +156,22 @@ span >= 23 hours; else no projection (NOT_AVAILABLE).
 When no records can be priced, effective cost and monthly projections are NOT_AVAILABLE.
 A record with an explicit zero rate still counts as priced. This distinction also applies to
 the cost-per-success headline.
+
+### 6.1 Feature attribution (SPEC-CHANGE S11)
+
+Each priced `summary.by_feature` row keeps its key, cost, request count and share.
+A measured retry or failure belongs to the feature of the discarded or failed
+record. Cache savings belong to each repeat, while excess output and calls beyond
+the trace limit belong to the call that incurred them. A missing tag is displayed
+as `(untagged)`. Aggregate-only rows have no request-level waste evidence.
+
+`measured_waste` reconciles to the ledger. The largest rounding residuals receive
+one microdollar of adjustment, with ties broken in tag order. `measured_waste_pct`
+uses unrounded costs and is null for zero cost. `largest_estimated` is null or the
+single highest estimated amount for this feature, ranked by its upper bound or
+point cost. It contains `id`, `cost`, `low` and `high`. Point estimates have null
+bounds. Overlapping estimates are never added. For retry, only the estimate in
+excess of the measured component is eligible.
 
 ## 7. Waste ledger
 
@@ -225,10 +241,12 @@ failed (and `verify` mismatch), `2` input/config/pricing error, `3` unpriced rec
 ## 11. PR comment (`report.md`)
 
 First line is the marker `<!-- cogsbeacon:v1 -->`. Then the verdict, the headline table, the top-5 waste
-ledger, a `<details>` block, and a footer with version, snapshot, report hash, the verify command, and a
+ledger, a breakdown and a second collapsed feature table, and a footer with version, snapshot, report hash, the verify command, and a
 line pointing to `report.html` in the output directory / CI artifact. No sales copy. All input-derived
 text is escaped (`|`, `<`, `>`, backticks, brackets, `*`, `_`, `#`, `@`, backslash). Hard limit 60,000
-characters: drop details first, then truncate.
+characters. Drop details first, then truncate. The optional trend line follows the
+headline table. The feature table includes the ten highest-cost rows and one
+remainder row. Tags are visible to pull request readers and must be non-sensitive.
 
 SPEC-CHANGE S8 replaces control and bidirectional formatting characters with U+FFFD before
 display, escapes ampersands in Markdown and breaks URL autolinking with U+200B. The separate
@@ -256,6 +274,35 @@ SPEC-CHANGE S8 requires `cogsbeacon/report@1` and a 64-character lowercase hexad
 digest equal to the canonical body hash for baselines and both `compare` inputs. Invalid
 comparison inputs exit 2. For `verify`, edited reports, changed baselines and version
 mismatches exit 1 and name the failed check. Integrity precedes the version check.
+
+### 12.1 Report history (SPEC-CHANGE S11)
+
+Use `--history FILE` once per previous report, on both `report` and `verify`. With
+no flag, neither `trend` nor `provenance.history` is written. Validate every report
+schema and integrity digest and require a valid window end. Passing the same file
+digest twice is an input error. Sort by window end, then by file digest.
+
+A run is identified by its last trend point's digest if present, otherwise by its
+integrity digest. Ignore runs identical to the current run or an earlier retained
+run, recording the count in `trend.note`. Keep the latest 29 distinct prior runs.
+Only these files appear in `provenance.history`, each with its own
+`report_sha256`, in series order. A prior point always uses its file's complete
+integrity digest, including any history that file carried.
+
+The final point is the current run. **Its digest is the hash of this run without
+history, not the final `integrity.report_sha256`.** Including a report's own final
+digest in its hashed body would create a circular reference. Hash the complete
+report after appending the points. Verification repeats selection, checks the
+retained file digests and trend, then checks the complete report digest.
+
+Each point includes `window_end`, `cost_per_success` and `monthly_run_rate`. Missing
+metrics are null. The cost change compares the current cost with the most recent
+available previous value. Missing evidence or an undefined percentage is
+NOT_AVAILABLE. Use the weakest cost evidence. Differing snapshot, config or tool
+version, or a later history window, downgrades measured comparisons to ESTIMATED.
+The monthly series is an estimate and can move when a window crosses a day boundary.
+Charts use decimal coordinates. A single value is a dot and equal values form
+a horizontal line.
 
 ## 13. Config (`.cogsbeacon.toml`, unknown keys are errors)
 
