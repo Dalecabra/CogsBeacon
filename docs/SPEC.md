@@ -356,8 +356,10 @@ priced case coverage. Missing traces or incomplete pricing give WARN (S9).
 
 ### 15.2 `what-if` (SPEC-CHANGE Y2)
 
-`cogsbeacon what-if --usage FILE --map FROM=TO [--map ...] [--evals ...] [--billing ...] [--config ...] [--pricing ...] [--out DIR] [--json]`
-computes an offline, deterministic repricing comparison (`schema: cogsbeacon/what-if@1`). Each
+`cogsbeacon what-if --usage FILE [--route CONDITION=TARGET] [--map FROM=TO] [--evals ...] [--billing ...] [--config ...] [--pricing ...] [--out DIR] [--format text|json|markdown] [--json]`
+
+Provide at least one route or map. A map-only comparison keeps the
+`cogsbeacon/what-if@1` schema. Each
 `FROM=TO` rule accepts `model` or `provider/model` (case-insensitive), remapping matching records
 while keeping token counts, timestamps, status, and hashes unchanged. All projected deltas are
 labeled `ESTIMATED` with the explicit assumption that token counts and pass rates remain constant.
@@ -368,6 +370,29 @@ records. `excluded_records` counts the union of records missing either price.
 `exclusions` groups these by reason, record count and baseline cost (null if absent).
 Monthly and margin projections are NOT_AVAILABLE when the priced populations differ.
 Exit codes: `0` success, `2` invalid mapping or input/pricing error.
+
+**Static policy (SPEC-CHANGE S12).** With a route, the schema is
+`cogsbeacon/what-if@2`. Split each rule on the last equals sign.
+`--route "feature:support=acme-small"` matches an exact feature tag.
+`--route "feature:(untagged)=acme-small"` selects missing tags.
+`--route "input_tokens<=2000=acme-small"` includes uncached input, cache reads and
+cache writes. The first matching route wins. Maps apply only to unmatched calls.
+Resolve each route target against the price book before evaluating requests.
+Unknown targets are errors, and ambiguous models require an explicit provider.
+
+Only request-level calls can be routed. The `routes` array reports matched and
+changed request counts and percentage shares of all request-level calls, including
+unpriced calls. Aggregate rows are counted in `excluded_aggregate_records` and
+`exclusions`. No excluded cost is booked as savings. Cost projections carry
+forward token counts, cache behavior and pass rate. Different tokenizers and
+quality can invalidate these assumptions. Validate with evals before switching.
+This is a user-specified static policy motivated by [Lai et al.](sources/S12.md).
+It makes no quality prediction and implements none of the paper's algorithms.
+
+Text output is a single line. `--json` selects JSON and conflicts with explicit
+text or Markdown. `--out DIR` always writes `what-if.json`. Markdown mode also
+writes `what-if.md`. The examples in [Expected numbers](EXPECTED_NUMBERS.md)
+use only fake fixture prices.
 
 ### 15.3 `focus` (SPEC-CHANGE Y3)
 
@@ -439,5 +464,6 @@ not implemented in the current release:
    aggregate-cost routing (ACR), where ACR allocates a shared total budget across queries to maximize
    quality gain. **Why not built now:** ACR requires per-query quality predictors across candidate
    models to decide which queries receive the larger model under a shared budget. CogsBeacon is an
-   offline log analyzer with no model execution or quality predictor; `what-if` therefore stays
-   scoped to explicit deterministic `--map FROM=TO` repricing under constant-pass-rate assumptions.
+   offline log analyzer. The paper motivates the user-specified static policy in
+   section 15.2. S12 only replays fixed rules. The paper's quality predictors
+   and budget optimization remain outside the simulator.

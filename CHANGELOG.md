@@ -2,6 +2,9 @@
 
 ## Unreleased (v0.2.0-dev)
 
+- **SPEC-CHANGE S12** adds first-match `--route` policies, per-rule shares and Markdown output
+  in `what-if@2`. Map-only runs retain `@1`. The fixture support route compares 0.090750 →
+  0.030250. The 2,000-input-token route compares 0.104400 → 0.096188.
 - **SPEC-CHANGE S11** shows measured waste and the largest individual estimate by feature.
   Feature tags now appear in pull request comments. Use non-sensitive tags. On the basic
   fixture, measured waste remains 0.016500 (chat 0.003000, extract 0.013500). The estimate

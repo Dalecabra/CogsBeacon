@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S12 (2026-12-29) — document static routing and its accounting limits
+
+- Regression: Tests in tests/routing.rs pin the route, request and format contracts.
+- Explain static replay in docs/SPEC.md sections 15 and 16. Include fixture arithmetic, public API usage and the paper citation.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S12 (2026-12-29) — write text, JSON and escaped Markdown simulations
 
 - Regression: `formats_preserve_numbers_and_escape_policy_text` initially saw multiple text lines and unsupported --format.
