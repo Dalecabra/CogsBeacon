@@ -26,17 +26,61 @@ pub trait Adapter: Sync {
     }
     /// `head` is the first 4,096 characters of the file. Cheap check, no full parse.
     fn sniff(&self, path: &Path, head: &str) -> bool;
-    fn parse(&self, path: &Path) -> Result<Vec<Record>>;
+    fn parse(&self, path: &Path) -> Result<Vec<Record>> {
+        self.parse_stream(&mut Source::open(path)?)
+    }
+    fn parse_stream(&self, source: &mut Source) -> Result<Vec<Record>>;
+}
+
+/// A single buffered open file for detection, parsing and provenance.
+pub struct Source {
+    pub name: String,
+    pub reader: BufReader<HashingFile>,
+}
+
+pub struct HashingFile {
+    file: std::fs::File,
+    hash: sha2::Sha256,
+}
+
+impl Read for HashingFile {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        use sha2::Digest;
+        let n = self.file.read(buf)?;
+        self.hash.update(&buf[..n]);
+        Ok(n)
+    }
+}
+
+impl Source {
+    pub fn open(path: &Path) -> Result<Self> {
+        let file = std::fs::File::open(path).map_err(|e| Error::input(format!("{}: {e}", path.display())))?;
+        Ok(Self {
+            name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            reader: BufReader::with_capacity(
+                16 * 1024,
+                HashingFile {
+                    file,
+                    hash: Default::default(),
+                },
+            ),
+        })
+    }
+
+    pub fn head(&mut self) -> Result<String> {
+        let text = String::from_utf8_lossy(self.reader.fill_buf()?);
+        Ok(text.trim_start_matches('\u{feff}').chars().take(HEAD_CHARS).collect())
+    }
+
+    /// Called only after the parser reaches EOF, including trailing whitespace.
+    pub fn digest(self) -> String {
+        use sha2::Digest;
+        crate::jsonutil::hex_lower(self.reader.into_inner().hash.finalize().as_slice())
+    }
 }
 
 pub fn read_head(path: &Path) -> Result<String> {
-    let mut f = std::fs::File::open(path).map_err(|e| Error::input(format!("{}: {e}", path.display())))?;
-    let mut buf = vec![0u8; 16 * 1024];
-    let n = f.read(&mut buf)?;
-    buf.truncate(n);
-    let text = String::from_utf8_lossy(&buf).into_owned();
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text).to_string();
-    Ok(text.chars().take(HEAD_CHARS).collect())
+    Source::open(path)?.head()
 }
 
 fn repr(v: Option<&Value>) -> String {
@@ -275,9 +319,15 @@ pub fn cache_writes(value: Option<&Value>, src: &str, line: usize) -> Result<Vec
 ///
 /// JSONL is streamed one line at a time so a large file is never held in memory alongside the
 /// parsed records. Arrays and multi-line single documents still take the whole-document path.
-pub fn each_json(path: &Path, src: &str, mut f: impl FnMut(usize, Value) -> Result<()>) -> Result<()> {
-    let file = std::fs::File::open(path).map_err(|e| Error::input(format!("{src}: {e}")))?;
-    let mut reader = BufReader::new(file);
+pub fn each_json(path: &Path, src: &str, f: impl FnMut(usize, Value) -> Result<()>) -> Result<()> {
+    each_json_stream(&mut Source::open(path)?.reader, src, f)
+}
+
+pub fn each_json_stream(
+    reader: &mut dyn BufRead,
+    src: &str,
+    mut f: impl FnMut(usize, Value) -> Result<()>,
+) -> Result<()> {
     let mut line = String::new();
     let mut line_no = 0usize;
     let mut acc = String::new();
@@ -321,7 +371,7 @@ pub fn each_json(path: &Path, src: &str, mut f: impl FnMut(usize, Value) -> Resu
                     .map(|b| b.iter().all(|c| c.is_ascii_whitespace()))
                     .unwrap_or(false);
                 f(if no_more { 1 } else { line_no }, whole)?;
-                return each_json_line_stream(&mut reader, line_no, src, &mut f);
+                return each_json_line_stream(reader, line_no, src, &mut f);
             }
             acc.push_str(&line);
             reader
@@ -343,12 +393,12 @@ pub fn each_json(path: &Path, src: &str, mut f: impl FnMut(usize, Value) -> Resu
         let v: Value =
             serde_json::from_str(&line).map_err(|e| Error::adapter(src, line_no, format!("invalid JSON line: {e}")))?;
         f(line_no, v)?;
-        return each_json_line_stream(&mut reader, line_no, src, &mut f);
+        return each_json_line_stream(reader, line_no, src, &mut f);
     }
 }
 
 fn each_json_line_stream(
-    reader: &mut BufReader<std::fs::File>,
+    reader: &mut dyn BufRead,
     mut line_no: usize,
     src: &str,
     f: &mut impl FnMut(usize, Value) -> Result<()>,

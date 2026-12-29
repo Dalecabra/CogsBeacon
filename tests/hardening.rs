@@ -336,3 +336,24 @@ fn control_and_bidi_chars_neutralised() {
     let (_, _, err) = run_cli(&["report", "--usage", "bad\u{1b}file.jsonl"]);
     assert!(!err.contains('\x1b'));
 }
+
+#[test]
+fn digest_covers_the_stream_that_was_parsed() {
+    use cogsbeacon::adapters::{base::Source, get};
+    use cogsbeacon::jsonutil::sha256_bytes;
+    let dir = tmpdir();
+    let path = dir.join("a.jsonl");
+    let data = format!(
+        "\u{feff}{{\"ts\":1767225600,\"model\":\"x\",\"input_tokens\":7}}\r\n{}",
+        "\r\n".repeat(12000)
+    );
+    std::fs::write(&path, &data).unwrap();
+    let mut source = Source::open(&path).unwrap();
+    assert!(source.head().unwrap().starts_with('{'));
+    std::fs::rename(&path, dir.join("old")).unwrap();
+    std::fs::write(&path, b"replacement").unwrap();
+    let rows = get("jsonl").unwrap().parse_stream(&mut source).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].uncached_input_tokens, 7);
+    assert_eq!(source.digest(), sha256_bytes(data.as_bytes()));
+}

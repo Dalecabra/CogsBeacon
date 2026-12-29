@@ -25,13 +25,10 @@ impl Adapter for BedrockAdapter {
     fn sniff(&self, _path: &Path, head: &str) -> bool {
         head.contains("ModelInvocationLog")
     }
-    fn parse(&self, path: &Path) -> Result<Vec<Record>> {
-        let src = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+    fn parse_stream(&self, source: &mut Source) -> Result<Vec<Record>> {
+        let src = source.name.clone();
         let mut out = Vec::new();
-        each_json(path, &src, |line, value| {
+        each_json_stream(&mut source.reader, &src, |line, value| {
             let Some(obj) = value.as_object() else {
                 return Ok(());
             };

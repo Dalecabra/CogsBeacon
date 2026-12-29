@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-23 (2026-12-29) — hash the same byte stream used by adapters and eval readers
+
+- Regression: `cargo test --locked --test hardening digest_covers_the_stream_that_was_parsed` failed before the fix.
+- Introduce a buffered hashing source for detection and parsing, including CSV. Keep path-based entry points as wrappers.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-19 (2026-12-29) — neutralize control and bidirectional formatting characters
 
 - Regression: `cargo test --locked --test hardening control_and_bidi_chars_neutralised` failed before the fix.
