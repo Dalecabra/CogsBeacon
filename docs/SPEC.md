@@ -291,6 +291,11 @@ records as a deterministic FinOps FOCUS v1.2 CSV (16 columns, every column verif
 Costs are `rust_decimal` (6 dp, USD), timestamps are UTC ISO-8601, unpriced records are skipped
 and counted, and prompt/response text is never emitted.
 
+Under SPEC-CHANGE S8, the exporter prefixes a single quote on ProviderName, SkuId and
+RegionId cells starting with an equals sign, plus, minus, at sign, tab, CR or LF. This
+reduces the risk of spreadsheet formula execution when opening an export. Re-saving the
+CSV in a spreadsheet may undo that protection.
+
 ### 15.4 `share` (SPEC-CHANGE Y4)
 
 `cogsbeacon share <REPORT_JSON> [--format markdown|text|json] [--out FILE]` renders a compact,

@@ -267,3 +267,30 @@ fn window_days_boundaries() {
         assert_eq!(report_for(&[&p], &[], &cfg(None), None, &[])["window"]["days"], days);
     }
 }
+
+#[test]
+fn focus_neutralises_formula_cells() {
+    let p = fixtures().join("usage_basic.jsonl");
+    let mut inputs = vec![cogsbeacon::inputs::load_usage(p.to_str().unwrap()).unwrap()];
+    inputs[0].records.truncate(1);
+    for lead in ['=', '+', '-', '@', '\t', '\r'] {
+        let field = format!("{lead}value");
+        let r = &mut inputs[0].records[0];
+        r.provider = field.clone().into();
+        r.region = Some(field.clone().into());
+        let csv = cogsbeacon::focus::export_focus_csv(&inputs, &book()).unwrap().csv;
+        let row = csv::Reader::from_reader(csv.as_bytes())
+            .records()
+            .next()
+            .unwrap()
+            .unwrap();
+        for field in ["ProviderName", "SkuId", "RegionId"] {
+            let column = cogsbeacon::focus::FOCUS_HEADERS
+                .iter()
+                .position(|name| *name == field)
+                .unwrap();
+            assert!(row[column].starts_with('\''), "{column}");
+        }
+        assert_eq!(&row[1], "0.003000");
+    }
+}

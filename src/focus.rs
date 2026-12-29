@@ -46,6 +46,14 @@ fn decimal_str(d: Decimal) -> String {
         .unwrap_or_else(|| d.to_string())
 }
 
+fn spreadsheet_text(s: &str) -> String {
+    if s.starts_with(['=', '+', '-', '@', '\t', '\r', '\n']) {
+        format!("'{s}")
+    } else {
+        s.to_owned()
+    }
+}
+
 /// Export priced usage records as a deterministic FinOps FOCUS v1.2 CSV.
 pub fn export_focus_csv(usage: &[LoadedInput], book: &PriceBook) -> Result<FocusExport> {
     let (priced, unpriced) = priced_usage(usage, book)?;
@@ -92,11 +100,11 @@ pub fn export_focus_csv(usage: &[LoadedInput], book: &PriceBook) -> Result<Focus
             "Tokens",
             &pricing_qty.normalize().to_string(),
             "1M Tokens",
-            r.provider.as_ref(),
+            &spreadsheet_text(&r.provider),
             "AI and Machine Learning",
             "LLM Inference",
-            sku_id.as_str(),
-            region,
+            &spreadsheet_text(&sku_id),
+            &spreadsheet_text(region),
             tags_json.as_str(),
         ])
         .map_err(|e| Error::input(format!("focus csv write error: {e}")))?;

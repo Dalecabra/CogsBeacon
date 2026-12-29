@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-07 (2026-12-29) — neutralize spreadsheet prefixes in FOCUS metadata
+
+- Regression: `cargo test --locked --test hardening focus_neutralises_formula_cells` failed before the fix.
+- Prefix formula-like provider, SKU and region cells in focus.rs. Record the FOCUS convention in SPEC section 15.3.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-18 (2026-12-29) — compute window ceilings and p95 ranks with integers
 
 - Regression: `cargo test --locked --test hardening window_days_boundaries` failed before the fix.
