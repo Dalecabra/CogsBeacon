@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S10 (2026-12-29) — detect usage and eval files and write a commented project config
+
+- Regression: The three initial tests in tests/init.rs failed with an unknown subcommand.
+- Register init in src/lib.rs and src/cli.rs. Use registry detection, a bounded scan, a terminal-only prompt and preflight checks in src/init.rs.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S9 (2026-12-29) — document trace coverage and paired what-if totals
 
 - Regression: `cargo test --test hardening` originally exposed five incorrect measurements or missing diagnostics.

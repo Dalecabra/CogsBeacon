@@ -47,6 +47,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Detect inputs and set up a project offline
+    Init(crate::init::InitArgs),
     /// Build report.json, report.md, and report.html
     Report(ReportArgs),
     /// Recompute a report from its inputs and check it is identical
@@ -501,6 +503,7 @@ where
     };
     let mut out = String::new();
     let res = match &cli.cmd {
+        Cmd::Init(a) => crate::init::run(a, &mut out),
         Cmd::Report(a) => do_report(a, &mut out),
         Cmd::Verify(a) => do_verify(a, &mut out),
         Cmd::Compare(a) => do_compare(a, &mut out),
