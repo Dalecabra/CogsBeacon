@@ -349,6 +349,31 @@ For a report with the expected schema, `share` can still render an edited body. 
 shows `verified`, `mismatch` or `unverified` (missing or malformed digest). JSON also keeps
 `integrity_verified` and emits null for an invalid `report_sha256`.
 
+### 15.5 `init` (SPEC-CHANGE S10)
+
+`cogsbeacon init [--out-dir DIR] [--non-interactive] [--usage PATH] [--evals PATH] [--workflows --action-ref SHA] [--force]`
+
+The directory defaults to the current project. With no input flags, inspect JSON,
+JSONL, NDJSON and log files in sorted order up to six directories below the root.
+Skip symbolic links, `.git`, `target`, `node_modules` and `.cogsbeacon`. Only the
+initial buffer (up to 16 KiB) is sampled. For a complete input the count comes from
+its reader. Larger files show only the number of complete JSON records in the
+header. Use `doctor` for full validation. Supplying either input flag replaces
+automatic discovery. Repeat flags for multiple files.
+
+Use relative paths containing ASCII letters, digits, dots, underscores, hyphens and
+slashes. Backslash separators become forward slashes. Parent traversal is rejected.
+The command reports paths, formats and counts and suggests a report command.
+Only an interactive terminal prompts for confirmation. Redirected input and
+`--non-interactive` use the selected files without prompting.
+
+The output is a fully commented `.cogsbeacon.toml` with the default configuration
+digest. Paths stay out of the config. The optional workflow pair requires a usage
+file and a full lowercase 40-character commit SHA. The producer uses these paths
+and the pinned upstream Action. The companion is copied unchanged. Preflight checks
+all destinations before writing. Only `--force` replaces regular files. Refusals
+exit 2. See [S10](sources/S10.md) for terminal and annotated-tag details.
+
 ## 16. Future research roadmap (not built in v0.2)
 
 These two research-grounded directions are documented for future consideration and are intentionally

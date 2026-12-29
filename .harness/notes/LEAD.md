@@ -2,6 +2,24 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S10 (2026-12-29) — document project setup and annotated tag pins
+
+- Regression: The child-process tests in tests/init.rs exercise discovery, refusals and the complete verify flow.
+- Document S10 in docs/SPEC.md, README.md, CHANGELOG.md and docs/sources/S10.md. No Action or workflow template edits.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S10 (2026-12-29) — scaffold the pinned producer and byte-identical companion
+
+- Regression: `workflow_templates_only_change_at_the_documented_lines` failed on the missing --workflows flag.
+- In src/init.rs validate the commit and paths, check every destination before writing and apply only the documented edits to the embedded producer. Added tests for both pin rules and overwrite refusal.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S10 (2026-12-29) — detect usage and eval files and write a commented project config
+
+- Regression: The three initial tests in tests/init.rs failed with an unknown subcommand.
+- Register init in src/lib.rs and src/cli.rs. Use registry detection, a bounded scan, a terminal-only prompt and preflight checks in src/init.rs.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S9 (2026-12-29) — document trace coverage and paired what-if totals
 
 - Regression: `cargo test --test hardening` originally exposed five incorrect measurements or missing diagnostics.

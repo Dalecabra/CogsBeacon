@@ -147,6 +147,33 @@ These limits are part of the evidence contract, not footnotes:
 - **OpenTelemetry GenAI conventions are Development-stage** and may rename attributes; the `otel` adapter maintains an alias table.
 - **Out of scope:** latency cost, GPU/self-hosted inference, embeddings, and image/audio pricing beyond token rates ([docs/SPEC.md](docs/SPEC.md) section 14).
 
+## Set up your project
+
+Run `cogsbeacon init` in the project root. Review the detected paths, then follow
+the printed report command. For CI or to select specific files, supply the paths
+explicitly. Use `--out-dir DIR` to scan and configure a different directory.
+
+```sh
+cogsbeacon init --non-interactive --usage logs/usage.jsonl --evals logs/evals.jsonl
+cogsbeacon doctor --usage logs/usage.jsonl --evals logs/evals.jsonl
+cogsbeacon report --usage logs/usage.jsonl --evals logs/evals.jsonl
+cogsbeacon verify .cogsbeacon/report.json --usage logs/usage.jsonl --evals logs/evals.jsonl
+```
+
+The generated `.cogsbeacon.toml` leaves every option commented out. Large-file
+counts cover the scanned header only. Run `doctor` to check the complete inputs.
+For a new project, add `--workflows --action-ref COMMIT_SHA` to the initial command
+to generate both workflows. Use the full lowercase commit ID of the reviewed
+Action. After the release tag exists, obtain it with
+
+```sh
+git ls-remote https://github.com/Dalecabra/CogsBeacon 'refs/tags/v0.2.0^{}' 'refs/tags/v0.2.0'
+```
+
+Use the line ending in `^{}` if present. Review both workflows before committing.
+Back up edited files before using `--force`, which replaces the generated config
+and any requested workflows. See [setup options](docs/SPEC.md#155-init-spec-change-s10).
+
 ## GitHub Action
 
 Copy [examples/workflows/cogsbeacon.yml](examples/workflows/cogsbeacon.yml) (the `pull_request` producer, read-only

@@ -2,6 +2,8 @@
 
 ## Unreleased (v0.2.0-dev)
 
+- **SPEC-CHANGE S10** adds `init` for bounded discovery, commented configuration and optional
+  workflows pinned to a reviewed commit. It checks all destinations before writing.
 - **SPEC-CHANGE S9** matches trace costs and passes, reports missing joins and compares paired
   prices. The fixture map now compares 0.090750 → 0.009625 (−89.393939%) in place of
   0.104400 → 0.009625 (−90.780651%). The basic report and demo remain unchanged.
