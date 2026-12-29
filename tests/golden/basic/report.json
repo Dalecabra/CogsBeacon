@@ -50,7 +50,7 @@
     }
   },
   "integrity": {
-    "report_sha256": "2f9df9274b68ce8fa3a0cfdd0d9e7e9ab1019f470f2f0fd5125ffbb7c3fe074e"
+    "report_sha256": "d7d2fd73c9edcfb2e94fdf4c29a02bc28323d453131768a6a502bad43b614424"
   },
   "outcomes": {
     "cases": 3,
@@ -243,7 +243,7 @@
   },
   "tool": {
     "name": "cogsbeacon",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "waste": {
     "items": [

@@ -106,7 +106,6 @@ fn config_summary(cfg: &Config, label: &str) -> String {
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn run_doctor(
     config_arg: Option<&str>,
     default_config: &str,
