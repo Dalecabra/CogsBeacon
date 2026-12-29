@@ -2,7 +2,7 @@
 //! Command line. Exit codes: 0 pass/warn, 1 gate breached (or verify failed), 2 input error, 3 unpriced gate.
 
 use crate::adapters;
-use crate::analyze::{build_what_if, build_with_history, parse_model_mapping};
+use crate::analyze::{build_what_if_routes, build_with_history, parse_model_mapping, parse_route};
 use crate::compare::compare;
 use crate::config::{Config, load_config};
 use crate::doctor::run_doctor;
@@ -150,8 +150,11 @@ struct WhatIfArgs {
     #[command(flatten)]
     common: Common,
     /// Model remap `FROM=TO` (model or provider/model; repeatable)
-    #[arg(long = "map", value_name = "FROM=TO", required = true)]
+    #[arg(long = "map", value_name = "FROM=TO")]
     map: Vec<String>,
+    /// Route on a feature or maximum input token count (repeatable, first match wins)
+    #[arg(long, value_name = "CONDITION=TARGET")]
+    route: Vec<String>,
     /// Optional directory to write what-if.json
     #[arg(long)]
     out: Option<String>,
@@ -400,10 +403,15 @@ fn do_what_if(a: &WhatIfArgs, out: &mut String) -> Result<i32> {
         .collect::<Result<Vec<_>>>()?;
     let cfg = config(c.config.as_deref())?;
     let book = pricebook(c.pricing.as_deref())?;
+    let routes = a
+        .route
+        .iter()
+        .map(|s| parse_route(s, &book))
+        .collect::<Result<Vec<_>>>()?;
     let usage = c.usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
     let ev = c.evals.iter().map(|s| load_evals(s)).collect::<Result<Vec<_>>>()?;
     let billing = c.billing.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
-    let rep = build_what_if(&usage, &ev, &billing, &book, &cfg, &mappings)?;
+    let rep = build_what_if_routes(&usage, &ev, &billing, &book, &cfg, &mappings, &routes)?;
     if let Some(dir_str) = &a.out {
         let dir = PathBuf::from(dir_str);
         std::fs::create_dir_all(&dir)?;

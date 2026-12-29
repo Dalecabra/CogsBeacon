@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S12 (2026-12-29) — route request records by feature and total input tokens
+
+- Regression: `cargo test --locked --test routing` failed on all initial examples because --route was unknown.
+- Share first-match mapping and paired repricing in src/analyze.rs. Validate target providers before loading usage in src/cli.rs. Count matched and changed requests separately and list excluded aggregates.
+- Local gate passed. No golden or demo changes.
+
 ## CORE-CHANGE S11 (2026-12-29) — explain feature attribution and reproducible report histories
 
 - Regression: The tests in tests/features.rs and tests/trend.rs pin the new schema and command behavior.
