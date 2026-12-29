@@ -786,3 +786,69 @@ fn shuffled_distinct_timestamps_only_change_provenance_and_integrity() {
     reversed.reverse();
     assert_eq!(forward.0, run(&reversed).0);
 }
+
+#[test]
+fn untrusted_metadata_preserves_the_output_structure() {
+    use cogsbeacon::{
+        html::render_html,
+        render::{LIMIT, MARKER, render},
+        share::{ShareFormat, render_share},
+    };
+    let tags = |s: &str| {
+        s.split('<')
+            .skip(1)
+            .map(|part| part.split_once('>').unwrap().0.to_string())
+            .collect::<Vec<_>>()
+    };
+    let make = |value: &str| {
+        let mut pricing: Value = serde_json::from_slice(&std::fs::read(pricing_path()).unwrap()).unwrap();
+        for key in ["id", "source", "fetched"] {
+            pricing["snapshot"][key] = json!(value);
+        }
+        let book = cogsbeacon::pricing::load_pricebook_bytes(pricing.to_string().as_bytes(), "rates").unwrap();
+        let d = tmpdir();
+        let row = json!({"ts":1767225600,"model":"acme-large","input_tokens":40,"feature_tag":value,
+                       "region":value,"error_type":value,"status":"error","input_text":SECRET});
+        let other = json!({"ts":1767225650,"model":value,"provider":value,"service_tier":value,"input_tokens":90});
+        let p = write_rows(&d, "meta.jsonl", &[row, other]);
+        let mut input = cogsbeacon::inputs::load_usage(&format!("jsonl={}", p.display())).unwrap();
+        input.name = value.to_owned();
+        let report = cogsbeacon::analyze::build(&[input], &[], &[], &book, &cfg(None), None).unwrap();
+        std::fs::remove_dir_all(d).unwrap();
+        report
+    };
+    let benign = make("safe-name");
+    let base_html = tags(&render_html(&benign));
+    let base_md = tags(&render(&benign));
+    let long = "z".repeat(10_000);
+    for field in [
+        r#""></details><script>alert(1)</script><!-- cogsbeacon:v1 -->"#,
+        "https://example.invalid WWW.example.invalid &commat;all @team #123",
+        "![img](x) [link](x) \u{202e} `code` |*bold*\n\r\u{1b}",
+        "' onclick='go()' style='color:red",
+        "=1+2",
+        long.as_str(),
+    ] {
+        let r = make(field);
+        check_built(&r);
+        let md = render(&r);
+        let html = render_html(&r);
+        assert_eq!(tags(&html), base_html);
+        assert_eq!(tags(&md), base_md);
+        assert_eq!(md.matches(MARKER).count(), 1);
+        assert!(md.starts_with(MARKER) && md.chars().count() <= LIMIT);
+        assert!(!md.contains("@team"));
+        for text in [&md, &render_share(&r, ShareFormat::Markdown).unwrap()] {
+            assert!(!text.to_ascii_lowercase().contains("www."));
+            assert!(!text.contains("://"));
+            // The share renderer uses backslash escapes, the report uses HTML entities.
+            assert!(
+                text.match_indices("<script")
+                    .all(|(i, _)| text[..i].chars().rev().take_while(|c| *c == '\\').count() % 2 == 1)
+            );
+            assert!(!text.contains(SECRET));
+            assert!(!text.contains('\u{202e}'));
+        }
+        assert_eq!(html, render_html(&r));
+    }
+}
