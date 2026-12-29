@@ -242,3 +242,12 @@ fn money_and_pct_boundaries() {
     assert_eq!(pct(&json!("-0.05"), true), "0.0%");
     assert_eq!(pts(&json!("-0.005")), "0.00 pts");
 }
+
+#[test]
+fn blank_match_prefix_is_rejected() {
+    let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(pricing_path()).unwrap()).unwrap();
+    for bad in ["   ", " ab ", " é "] {
+        v["models"][0]["match_prefixes"] = json!([bad]);
+        assert!(cogsbeacon::pricing::load_pricebook_bytes(v.to_string().as_bytes(), "price").is_err());
+    }
+}

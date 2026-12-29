@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-22 (2026-12-29) — check normalized pricing prefixes
+
+- Regression: `cargo test --locked --test hardening blank_match_prefix_is_rejected` failed before the fix.
+- Count trimmed characters when validating match prefixes in pricing.rs.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-20 (2026-12-29) — format money and percentage signs after rounding
 
 - Regression: `cargo test --locked --test hardening money_and_pct_boundaries` failed before the fix.

@@ -468,7 +468,10 @@ pub fn load_pricebook_bytes(raw: &[u8], name: &str) -> Result<PriceBook> {
         let mut prefixes: Vec<String> = Vec::new();
         match obj.get("match_prefixes") {
             None | Some(Value::Null) => {}
-            Some(Value::Array(a)) if a.iter().all(|x| x.as_str().is_some_and(|s| s.len() >= 3)) => {
+            Some(Value::Array(a))
+                if a.iter()
+                    .all(|x| x.as_str().is_some_and(|s| s.trim().chars().count() >= 3)) =>
+            {
                 prefixes.extend(a.iter().filter_map(Value::as_str).map(|s| s.trim().to_lowercase()));
             }
             Some(_) => {
