@@ -872,3 +872,29 @@ fn terminal_messages_keep_untrusted_fields_on_one_line() {
         assert!(!out.contains("\nFORGED"));
     }
 }
+
+#[test]
+fn billing_percentages_outside_decimal_range_are_unavailable() {
+    let day = 1767225600;
+    let d = tmpdir();
+    let usage = write_rows(
+        &d,
+        "request.jsonl",
+        &[json!({"ts":day,"model":"acme-large","input_tokens":1000000})],
+    );
+    for amount in [
+        "0.0000000000000000000000000001",
+        "0",
+        &rust_decimal::Decimal::MAX.to_string(),
+    ] {
+        let bill = write_rows(
+            &d,
+            "bill.jsonl",
+            &[json!({"ts":day,"model":"acme-large","aggregate":true,"cost":amount,"input_tokens":1})],
+        );
+        let r = report_for(&[&usage], &[], &cfg(None), None, &[&bill]);
+        assert_eq!(r["reconciliation"]["label"], "NOT_AVAILABLE");
+        assert!(r["reconciliation"]["value"].is_null());
+        assert!(r["reconciliation"]["note"].is_string());
+    }
+}

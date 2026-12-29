@@ -2,6 +2,12 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE S8 / RF-11 (2026-12-29) — mark undefined and overflowing billing gaps unavailable
+
+- Regression: `cargo test --locked --test hardening billing_percentages_outside_decimal_range_are_unavailable` failed before the fix.
+- In analyze.rs retain reconciliation totals but distinguish zero billed amounts and percentage overflow from a measured gap.
+- Targeted checks passed. No golden changes.
+
 ## CORE-CHANGE S8 / RF-19 (2026-12-29) — separate terminal line breaks from user metadata
 
 - Regression: `cargo test --locked --test hardening terminal_messages_keep_untrusted_fields_on_one_line` failed before the fix.

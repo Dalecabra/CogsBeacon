@@ -506,11 +506,23 @@ fn reconcile(priced: &[Priced], billing: &[&LoadedInput], book: &PriceBook) -> R
     }
     let used: Decimal = overlap.iter().map(|d| usage_days[d]).sum();
     let billed = checked_sum(overlap.iter().filter_map(|d| billed_days.get(d).copied()))?;
-    let mut m = cell(
-        Evidence::Measured,
-        oval(pct(used.checked_sub(billed).ok_or_else(overflow)?, billed)),
-        "Request-level cost minus billed cost, as % of billed.",
-    );
+    let mut m = match pct(used.checked_sub(billed).ok_or_else(overflow)?, billed) {
+        Some(gap) => cell(
+            Evidence::Measured,
+            dval(gap),
+            "Request-level cost minus billed cost, as % of billed.",
+        ),
+        None if billed.is_zero() => cell(
+            Evidence::NotAvailable,
+            Value::Null,
+            "A nonzero billed cost is required to calculate a percentage gap.",
+        ),
+        None => cell(
+            Evidence::NotAvailable,
+            Value::Null,
+            "Billing percentage exceeds the supported decimal range.",
+        ),
+    };
     m.insert("days".into(), json!(overlap));
     m.insert("request_level_cost".into(), dval(used));
     m.insert("billed_cost".into(), dval(billed));
