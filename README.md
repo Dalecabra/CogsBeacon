@@ -5,7 +5,7 @@ with evaluation results, measures spending on failures and retries, and estimate
 change affects monthly costs and gross margin. Run the Rust CLI locally or post a report
 on every pull request with the GitHub Action.
 
-[**Try the demo**](#quickstart) · [Live demo](https://cogsbeacon.dalecabra.com/demo) · [Sample PR comment](docs/sample-comment.md) · [Set up CI](#github-action) · [Changelog](CHANGELOG.md)
+[**Try the demo**](#quickstart) · [Live demo](https://cogsbeacon.dalecabra.com/demo) · [Sample PR comment](docs/sample-comment.md) · [Set up CI](#github-action) · [For security and legal reviewers](docs/FOR_BUYERS.md) · [Changelog](CHANGELOG.md)
 
 ## When lower spend costs more
 
@@ -34,10 +34,12 @@ limits. Change those assumptions to see which decisions depend on them.
 
 ## Quickstart
 
-From a checkout of this version, use Rust 1.85 or newer. This example reads the included
-files and writes to `.cogsbeacon/`. It needs no provider credentials.
+You need Rust 1.85 or newer. This example reads the included files and writes to
+`.cogsbeacon/`. It needs no provider credentials.
 
 ```sh
+git clone https://github.com/Dalecabra/CogsBeacon
+cd CogsBeacon
 cargo build --release --locked
 ./target/release/cogsbeacon report \
   --usage examples/demo/usage-head.jsonl \
@@ -172,8 +174,12 @@ installing with `bash scripts/install.sh --dry-run --version 0.2.0`.
 
 ## License and support
 
-[Apache-2.0](LICENSE) · [Notice](NOTICE) · [Third-party licenses](THIRD_PARTY_LICENSES.md) · [Name and trademarks](docs/NAME_CLEARANCE.md)
+[Apache-2.0](LICENSE) · [Notice](NOTICE) · [Third-party licenses](THIRD_PARTY_LICENSES.md) · [Name policy](TRADEMARKS.md) · [Security](SECURITY.md)
 
-The license grants no rights to the CogsBeacon name. Forks must rename.
-For production routing, caching and attribution help, [Dalecabra](https://dalecabra.com)
-offers a one-week AI COGS audit for $3,500.
+CogsBeacon is free for commercial use. The license covers the code and not the name, so give
+a changed version you distribute a different one. [This page](docs/FOR_BUYERS.md) answers what
+security, legal and finance reviewers usually ask.
+
+Dalecabra built CogsBeacon and helps teams act on what it finds. The
+[AI & Data Readiness Audit](https://dalecabra.com/services/) takes one week and costs $3,500.
+You can [book a free 15-minute call](https://dalecabra.com/book/?lane=fit-call&utm_source=cogsbeacon&utm_medium=readme) first.

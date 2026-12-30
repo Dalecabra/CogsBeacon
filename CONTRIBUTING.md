@@ -3,6 +3,13 @@
 Contributions are licensed under Apache-2.0 (see [LICENSE](LICENSE)). By contributing you agree
 to the Developer Certificate of Origin (DCO) and you sign off each commit.
 
+## Before you write code
+
+Open an issue first for anything bigger than a small fix. CogsBeacon has one owner. Before we merge
+code from someone new, we ask them to sign a contributor agreement. You keep the copyright in your
+work, and the owner may license it under other terms as well as Apache-2.0. We send the agreement
+when your pull request is ready to merge. Bug reports, questions and test cases need no agreement.
+
 ## Developer Certificate of Origin
 
 Add a `Signed-off-by:` line to every commit with `git commit -s`:

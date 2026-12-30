@@ -17,10 +17,11 @@ an advisory.
 
 | Version | Supported |
 |---|---|
-| 0.1.x | Yes |
+| 0.2.x | Yes |
 | earlier | No |
 
-Security fixes land on `main` and in the latest 0.1.x release.
+Security fixes land on `main` and in the latest 0.2.x release. They are free and public. Paying for
+Dalecabra's services does not get anyone a fix sooner.
 
 ## What CogsBeacon never does
 
