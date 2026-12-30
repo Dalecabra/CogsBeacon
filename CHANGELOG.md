@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0]
+## [0.2.0] - 2026-12-30
 
 - `NOTICE` and `MAINTAINERS.md` name the legal owner. Added a [name policy](TRADEMARKS.md) and a
   [page for company reviewers](docs/FOR_BUYERS.md). The crate license table matches `Cargo.lock`

@@ -105,7 +105,7 @@ leave status unknown. Run `cogsbeacon adapters` for the registered input names.
 Run `cogsbeacon pricing info` to inspect the snapshot or `cogsbeacon pricing show gpt-4o-mini`
 for one model. Rates can differ from invoices. The importer resolves dated conditions at
 the fetch date and omits unsupported tiers. See [pricing sources](docs/sources/F1.md)
-and the [cross-check](docs/dev/PRICING_DIFFS.md).
+and the [cross-check](https://github.com/Dalecabra/CogsBeacon/blob/main/docs/dev/PRICING_DIFFS.md).
 
 ### Compare runs or try another routing policy
 
@@ -165,7 +165,7 @@ for the 60-second and 1 GB budgets.
 | For | Resources |
 |:--|:--|
 | Contributors | [Contributing](CONTRIBUTING.md) · [Adapter guide](docs/ADAPTER_GUIDE.md) · [Rust API](docs/API.md) |
-| Reviewers | [Specification](docs/SPEC.md) · [Worked examples](docs/EXPECTED_NUMBERS.md) · [Sources](docs/SOURCES.md) · [Tool comparison](docs/dev/COMPETITORS.md) |
+| Reviewers | [Specification](docs/SPEC.md) · [Worked examples](docs/EXPECTED_NUMBERS.md) · [Sources](docs/SOURCES.md) · [Tool comparison](https://github.com/Dalecabra/CogsBeacon/blob/main/docs/dev/COMPETITORS.md) |
 | Maintainers | [Release runbook](docs/RELEASING.md) · [Installer](scripts/install.sh) · [End-to-end checks](docs/E2E_TESTING.md) · [Security](SECURITY.md) · [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/Dalecabra/CogsBeacon) |
 
 Release archives have SHA-256 checksums and build attestations. After publication,

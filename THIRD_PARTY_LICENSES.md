@@ -36,13 +36,15 @@ SOFTWARE.
 
 ## Rust crates
 
-Generated 2026-12-17 with `cargo deny list --layout crate` (cargo-deny 0.21.0) from the committed
-`Cargo.lock`. Rows for crates that changed version since then were updated on 2026-12-30 from
-`Cargo.lock` and the `license` field in each crate's tagged `Cargo.toml`. The workspace crate
-`cogsbeacon` itself is omitted. So are crates used only by tests and examples, such as `ureq`, which
-are not part of the released tool. A crate listed with more than one license offers a choice of those
-licenses. `cargo deny check` in `make check` enforces the allow list
-in `deny.toml`.
+This table lists the 50 dependencies reported by `cargo deny list --layout crate`
+(cargo-deny 0.21.0) on 2026-12-30 with the committed `Cargo.lock`. It omits
+CogsBeacon itself and dependencies used only by tests and examples.
+`cargo deny check` checks the licenses against [deny.toml](deny.toml).
+
+The table lists license identifiers. For crates with multiple licenses, choose
+one of the alternatives, with one exception. For `unicode-ident`, Unicode-3.0
+applies **in addition to** either MIT or Apache-2.0, as specified in its
+[manifest](https://docs.rs/crate/unicode-ident/1.0.27/source/Cargo.toml).
 
 | Crate | License(s) |
 |---|---|
