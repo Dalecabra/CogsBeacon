@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Dalecabra/CogsBeacon/security/advisories/new
+    about: Use a private advisory instead of a public issue.
+  - name: Review it for your company
+    url: https://github.com/Dalecabra/CogsBeacon/blob/main/docs/FOR_BUYERS.md
+    about: License, data handling, ownership and known limits on one page.
+  - name: Ask Dalecabra for paid help
+    url: https://dalecabra.com/book/?lane=fit-call&utm_source=cogsbeacon&utm_medium=github
+    about: Book a free 15-minute call about cost, evals or reliability in your LLM product.

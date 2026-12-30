@@ -3,6 +3,16 @@
 Checked 2026-12-17 (UTC) for the 12 repositories named in `.harness/tasks/H0.md`.
 Method: `gh api repos/OWNER/REPO --jq '{stars:.stargazers_count,license:.license.spdx_id,pushed:.pushed_at,archived:.archived}'` per repository, then one README read per repository with `gh api repos/OWNER/REPO/readme -H 'Accept: application/vnd.github.raw' | head -c 6000`. Every Yes/Partial has its quote and URL in [docs/sources/H0.md](../sources/H0.md). All `archived` values were `false`.
 
+## Update 2026-12-30: one more tool
+
+[`metopq/cost-per-outcome`](https://github.com/metopq/cost-per-outcome) (MIT, Python) was created on
+2026-12-20, after the check below. It also reports cost per successful outcome. Its
+[README at `b29c794`](https://github.com/metopq/cost-per-outcome/blob/b29c794fd8b5cb45b2a756bced45c36b3f817ed1/README.md)
+describes a JSONL ledger that already holds the cost and outcome of each run, and a CI gate set with
+`--max-cpo`. The README does not mention a price book, readers for provider logs, a comparison with
+the base branch, margin impact or report verification. CogsBeacon prices raw token counts, joins them
+to separate eval results and compares the pull request with its base.
+
 ## Overlaps
 
 - **Cost per successful outcome**: not found in the READMEs checked on 2026-12-17 (first 6,000 bytes of each). `promptfoo/promptfoo-action` reports pass/fail counts and `braintrustdata/eval-action` reports scores and regressions; neither joins them to cost in the README excerpt read.

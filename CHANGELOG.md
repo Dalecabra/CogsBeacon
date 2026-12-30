@@ -2,6 +2,9 @@
 
 ## [0.2.0]
 
+- `NOTICE` and `MAINTAINERS.md` name the legal owner. Added a [name policy](TRADEMARKS.md) and a
+  [page for company reviewers](docs/FOR_BUYERS.md). The crate license table matches `Cargo.lock`
+  again, and the landing page opens with the demo result.
 - **SPEC-CHANGE S13** replaces the single HTML page layout with four keyboard-accessible
   panels, dark mode, print styles and a Verify command with input digests. HTML changes for
   the basic and both demo reports. The layout leaves JSON, Markdown and report digests intact.
