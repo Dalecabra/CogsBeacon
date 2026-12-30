@@ -10,9 +10,34 @@ use crate::model::{Evidence, Record};
 use crate::pricing::{PriceBook, million};
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::Arc;
+
+/// Assign amounts while the contributing records are still available. Do not
+/// regroup the records first: retries and shared prefixes can span features.
+#[derive(Default)]
+pub(crate) struct FeatureCosts {
+    pub measured: Decimal,
+    pub estimates: BTreeMap<&'static str, (Decimal, Option<Decimal>)>,
+}
+pub(crate) type Attribution = BTreeMap<String, FeatureCosts>;
+
+fn feature<'a>(costs: &'a mut Attribution, p: &Priced) -> &'a mut FeatureCosts {
+    let name = p.record.feature_tag.as_deref().unwrap_or("(untagged)");
+    costs.entry(name.to_string()).or_default()
+}
+
+fn add_estimate(costs: &mut Attribution, p: &Priced, id: &'static str, value: Decimal, low: Option<Decimal>) {
+    if value.is_zero() {
+        return;
+    }
+    let entry = feature(costs, p).estimates.entry(id).or_default();
+    entry.0 += value;
+    if let Some(v) = low {
+        entry.1 = Some(entry.1.unwrap_or_default() + v);
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Item {
@@ -108,7 +133,7 @@ fn sum_cost(items: &[Priced]) -> Decimal {
     items.iter().filter_map(|p| p.cost).sum()
 }
 
-fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
+fn retry(req: &[Priced], cfg: &Config, features: &mut Attribution) -> (Item, HashSet<usize>) {
     let mut item = Item::new("retry_duplication", T_RETRY, RETRY_FIX);
     let have_key = req.iter().any(|p| p.record.idempotency_key.is_some());
     let have_hash = req.iter().any(|p| p.record.input_hash.is_some());
@@ -132,14 +157,16 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
             chains.push((g, true));
         }
     }
-    let window_us = i64::try_from(cfg.retry_window_seconds).unwrap_or(i64::MAX / 2_000_000) * 1_000_000;
+    let window_us = i64::try_from(cfg.retry_window_seconds)
+        .unwrap_or(i64::MAX)
+        .saturating_mul(1_000_000);
     for g in by_hash.items {
         if g.len() < 2 {
             continue;
         }
         let splits = g
             .windows(2)
-            .any(|w| req[w[1]].record.ts - req[w[0]].record.ts > window_us);
+            .any(|w| req[w[1]].record.ts.saturating_sub(req[w[0]].record.ts) > window_us);
         if !splits {
             chains.push((g, false));
             continue;
@@ -147,7 +174,7 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
         let mut run: Vec<usize> = Vec::new();
         for i in g {
             if let Some(last) = run.last() {
-                if req[i].record.ts - req[*last].record.ts > window_us {
+                if req[i].record.ts.saturating_sub(req[*last].record.ts) > window_us {
                     chains.push((std::mem::take(&mut run), false));
                 }
             }
@@ -185,8 +212,10 @@ fn retry(req: &[Priced], cfg: &Config) -> (Item, HashSet<usize>) {
             if let Some(c) = p.cost {
                 if *is_key || has_attempt {
                     measured += c;
+                    feature(features, p).measured += c;
                 } else {
                     estimated += c;
+                    add_estimate(features, p, item.id, c, None);
                 }
             }
         }
@@ -213,7 +242,7 @@ fn one_decimal(d: Decimal) -> String {
     q.to_string()
 }
 
-fn failed(req: &[Priced], exclude: &HashSet<usize>) -> Item {
+fn failed(req: &[Priced], exclude: &HashSet<usize>, features: &mut Attribution) -> Item {
     let mut item = Item::new("failed_calls", T_FAILED, FAILED_FIX);
     let known: Vec<&Priced> = req
         .iter()
@@ -230,6 +259,11 @@ fn failed(req: &[Priced], exclude: &HashSet<usize>) -> Item {
         .collect();
     item.label = Evidence::Measured;
     item.cost = sum_cost(&failed);
+    for p in &failed {
+        if let Some(cost) = p.cost {
+            feature(features, p).measured += cost;
+        }
+    }
     item.measured_part = item.cost;
     item.count = failed.len();
     item.assumption = "Token cost of calls whose status is error, timeout or rate_limited.".to_string();
@@ -261,7 +295,7 @@ fn failed(req: &[Priced], exclude: &HashSet<usize>) -> Item {
     item
 }
 
-fn cache(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
+fn cache(req: &[Priced], book: &PriceBook, cfg: &Config, features: &mut Attribution) -> Item {
     let mut item = Item::new("cache_opportunity", T_CACHE, CACHE_FIX);
     if !req.iter().any(|p| p.record.prefix_hash.is_some()) {
         item.note = "Records carry no prefix_hash, so repeated prefixes cannot be detected.".to_string();
@@ -295,16 +329,25 @@ fn cache(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
         let (r, mult) = rates;
         let (rin, rread) = (r.input.unwrap_or_default(), r.cache_read.unwrap_or_default());
         let repeats = &members[1..];
-        let tokens = Decimal::from(
-            repeats
-                .iter()
-                .map(|i| req[*i].record.uncached_input_tokens)
-                .sum::<u64>(),
-        );
-        let input_cost = tokens * rin * mult / million();
-        let ceiling = tokens * (rin - rread).max(Decimal::ZERO) * mult / million();
-        low += (input_cost * cfg.cache_savings_low).min(ceiling);
-        high += (input_cost * cfg.cache_savings_high).min(ceiling);
+        for i in repeats {
+            let p = &req[*i];
+            let tokens = Decimal::from(p.record.uncached_input_tokens);
+            let cost = |rate| tokens.checked_mul(rate)?.checked_mul(mult)?.checked_div(million());
+            let amount = |fraction| {
+                let ceiling = cost((rin - rread).max(Decimal::ZERO))?;
+                Some(cost(rin)?.checked_mul(fraction)?.min(ceiling))
+            };
+            let bounds = amount(cfg.cache_savings_low).zip(amount(cfg.cache_savings_high));
+            let Some((lo, hi, next_low, next_high)) =
+                bounds.and_then(|(lo, hi)| Some((lo, hi, low.checked_add(lo)?, high.checked_add(hi)?)))
+            else {
+                item.note = "Decimal overflow in cache opportunity.".into();
+                return item;
+            };
+            low = next_low;
+            high = next_high;
+            add_estimate(features, p, item.id, hi, Some(lo));
+        }
         count += repeats.len();
         groups_hit += 1;
     }
@@ -335,11 +378,11 @@ fn cache(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
 fn p95(values: &[u64]) -> u64 {
     let mut v = values.to_vec();
     v.sort_unstable();
-    let rank = (0.95f64 * v.len() as f64).ceil() as usize;
+    let rank = v.len() - v.len() / 20;
     v[rank.saturating_sub(1).min(v.len() - 1)]
 }
 
-fn bloat(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
+fn bloat(req: &[Priced], book: &PriceBook, cfg: &Config, features: &mut Attribution) -> Item {
     let mut item = Item::new("output_bloat", T_BLOAT, BLOAT_FIX);
     let mut groups: Groups<BloatKey, usize> = Groups::new();
     for (i, p) in req.iter().enumerate() {
@@ -372,7 +415,16 @@ fn bloat(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
             let excess = p.record.output_tokens - cut;
             if let Some((r, mult)) = book.rates_for(p.record) {
                 if let Some(out_rate) = r.output {
-                    total += Decimal::from(excess) * out_rate * mult / million();
+                    let Some(next) = Decimal::from(excess)
+                        .checked_mul(out_rate)
+                        .and_then(|v| v.checked_mul(mult))
+                        .and_then(|v| total.checked_add(v / million()))
+                    else {
+                        item.note = "Decimal overflow in output estimate.".into();
+                        return item;
+                    };
+                    add_estimate(features, p, item.id, next - total, None);
+                    total = next;
                     count += 1;
                 }
             }
@@ -385,7 +437,7 @@ fn bloat(req: &[Priced], book: &PriceBook, cfg: &Config) -> Item {
     item
 }
 
-fn loops(req: &[Priced], cfg: &Config) -> Item {
+fn loops(req: &[Priced], cfg: &Config, features: &mut Attribution) -> Item {
     let mut item = Item::new("agent_loops", T_LOOP, LOOP_FIX);
     let mut traces: Groups<Arc<str>, usize> = Groups::new();
     for (i, p) in req.iter().enumerate() {
@@ -408,6 +460,12 @@ fn loops(req: &[Priced], cfg: &Config) -> Item {
     }
     item.label = Evidence::Estimated;
     item.cost = over.iter().filter_map(|i| req[*i].cost).sum();
+    for i in &over {
+        let p = &req[*i];
+        if let Some(cost) = p.cost {
+            add_estimate(features, p, item.id, cost, None);
+        }
+    }
     item.count = over.len();
     item.assumption = format!(
         "Calls after step {} in a trace (analysis.max_spans_per_trace).",
@@ -419,6 +477,15 @@ fn loops(req: &[Priced], cfg: &Config) -> Item {
 
 /// `priced` holds every usage record in global order. Aggregate rows never enter the ledger.
 pub fn ledger(priced: &[Priced], book: &PriceBook, cfg: &Config) -> Vec<Item> {
+    attributed_ledger(priced, book, cfg, &mut Attribution::new())
+}
+
+pub(crate) fn attributed_ledger(
+    priced: &[Priced],
+    book: &PriceBook,
+    cfg: &Config,
+    features: &mut Attribution,
+) -> Vec<Item> {
     let req_owned: Vec<Priced>;
     let req: &[Priced] = if priced.iter().any(|p| p.record.aggregate) {
         req_owned = priced.iter().filter(|p| !p.record.aggregate).copied().collect();
@@ -427,7 +494,11 @@ pub fn ledger(priced: &[Priced], book: &PriceBook, cfg: &Config) -> Vec<Item> {
         priced
     };
     if req.is_empty() {
-        let note = "Inputs contain only aggregate billing data, which cannot show individual calls.";
+        let note = if priced.is_empty() {
+            "No usage records. Supply request-level logs."
+        } else {
+            "Inputs contain only aggregate billing data, which cannot show individual calls."
+        };
         return [
             ("retry_duplication", T_RETRY),
             ("failed_calls", T_FAILED),
@@ -443,10 +514,10 @@ pub fn ledger(priced: &[Priced], book: &PriceBook, cfg: &Config) -> Vec<Item> {
         })
         .collect();
     }
-    let (r, wasted) = retry(req, cfg);
-    let f = failed(req, &wasted);
-    let c = cache(req, book, cfg);
-    let b = bloat(req, book, cfg);
-    let l = loops(req, cfg);
+    let (r, wasted) = retry(req, cfg, features);
+    let f = failed(req, &wasted, features);
+    let c = cache(req, book, cfg, features);
+    let b = bloat(req, book, cfg, features);
+    let l = loops(req, cfg, features);
     vec![r, f, c, b, l]
 }

@@ -28,7 +28,7 @@ Measured waste: $0.0165 (15.8% of cost).
 | Cost per 1k requests | $9.49 | Measured |
 | Effective cost per 1M tokens | $2.48 | Measured |
 | Cache hit ratio | 19.9% | Measured |
-| Reasoning cost share | 0.0% | Estimated |
+| Reasoning cost share | — | Not available — No priced record reports positive reasoning tokens. Zero and an omitted count cannot be distinguished. |
 | Requests | 12 | Measured |
 | Eval pass rate | 66.7% (2/3) | Measured |
 | Gap vs billed cost | — | Not available — Pass --billing (provider cost export) to reconcile against your bill. |
@@ -51,7 +51,6 @@ Measured waste: $0.0165 (15.8% of cost).
 - Retried or duplicated calls: Calls with identical input\_hash in the same trace within 120s after a failure are treated as retries.
 - Agent runs longer than the step limit: Calls after step 25 in a trace (analysis.max\_spans\_per\_trace).
 - Outputs far above the norm for their feature: Needs feature\_tag on at least 20 calls per feature and model.
-- Reasoning cost share: Reasoning tokens are billed as output tokens with no separate rate; attributed at each model's output rate.
 
 | Gate | Limit | Actual | Result |
 |---|---|---|---|
@@ -60,5 +59,17 @@ Measured waste: $0.0165 (15.8% of cost).
 
 </details>
 
-<sub>cogsbeacon 0.1.0 · prices test-fixture-0001 (2026-01-01) · report 2f9df9274b68 · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
+<details><summary>By feature</summary>
+
+| Feature | Cost | Share | Requests | Measured waste | Waste % | Largest estimate |
+|---|---:|---:|---:|---:|---:|---|
+| support | $0.0796 | 76.3% | 5 | $0.0000 | 0.0% | Cache $0.0184–$0.0360 |
+| extract | $0.0135 | 12.9% | 1 | $0.0135 | 100.0% | — |
+| chat | $0.0090 | 8.6% | 2 | $0.0030 | 33.3% | — |
+| search | $0.0022 | 2.2% | 2 | $0.0000 | 0.0% | Retry $0.0011 |
+| (untagged) | $0.0000 | 0.0% | 1 | $0.0000 | — | — |
+
+</details>
+
+<sub>cogsbeacon 0.2.0 · prices test-fixture-0001 (2026-01-01) · report 049267852dc6 · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</sub>
 <sub>a styled report.html is also written to this run's output directory / CI artifact</sub>

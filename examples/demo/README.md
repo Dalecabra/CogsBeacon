@@ -17,29 +17,28 @@ text-like fields are hashes and tags.
 - `evals-base.jsonl` and `evals-head.jsonl`: the same 12 traced triage cases (`triage-eval-01` ...
   `triage-eval-12`). Base passes 10; head passes 8 (it loses cases 09 and 10).
 - `cogsbeacon.toml`: demo settings: 7-day window, finance volume/revenue, and three gates.
-- `base/report.json`, `base/report.md`, `head/report.json`, `head/report.md`: reports rendered by the
-  CLI. `head/report.md` is copied to `docs/sample-comment.md`.
+- Both `base/` and `head/` contain `report.json`, `report.md` and `report.html`.
+  The head Markdown is mirrored to `docs/sample-comment.md` and the HTML to
+  `site/demo.html`. The checked-in example uses a baseline and no history.
 
-Regenerate the inputs from constants:
+## Reproduce the demo
+
+Run from the repository root with the locked dependencies. The first command is
+only needed to rebuild the synthetic inputs from their constants.
 
 ```bash
-cargo run --quiet --example make_demo
+cargo run --locked --quiet --example make_demo
+scripts/regen_derived.sh
 ```
 
-Render the reports:
+The script also rebuilds the basic golden files, the sample comment and the site demo.
+The head intentionally fails the monthly cost gate and still writes all three files.
+Open `examples/demo/head/report.html` locally to inspect the comparison.
+
+Verify the head independently with the same release binary.
 
 ```bash
-cogsbeacon report --usage examples/demo/usage-base.jsonl --evals examples/demo/evals-base.jsonl \
-  --config examples/demo/cogsbeacon.toml --out examples/demo/base
-cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl \
-  --config examples/demo/cogsbeacon.toml --baseline examples/demo/base/report.json --out examples/demo/head
-cp examples/demo/head/report.md docs/sample-comment.md
-```
-
-Check that the reports reproduce:
-
-```bash
-cogsbeacon verify examples/demo/head/report.json \
+target/release/cogsbeacon verify examples/demo/head/report.json \
   --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl \
   --config examples/demo/cogsbeacon.toml --baseline examples/demo/base/report.json
 ```

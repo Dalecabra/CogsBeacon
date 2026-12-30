@@ -1,4 +1,4 @@
-# CogsBeacon SPEC v0.1 (LOCKED)
+# CogsBeacon SPEC v0.2.0
 
 This file is the contract. Code, tests and docs follow it. Changes need the lead's approval and a
 `SPEC-CHANGE:` line in `.harness/notes/LEAD.md`. Section numbers are stable; task cards cite them.
@@ -76,7 +76,10 @@ One JSON object per line. An optional first line `{"schema": "cogsbeacon/record@
 
 ### 3.3 Normalization rules (every adapter)
 
-* Timestamps become UTC microseconds (`parse_ts`).
+* Timestamps become UTC microseconds (`parse_ts`) and must fall in years 0001 through 9999
+  after timezone normalization. Overflowing token, request or cost totals are input errors.
+* SPEC-CHANGE S8 keeps detection, parsing and SHA-256 hashing on one opened byte stream.
+  Unrecognized Bedrock or OTLP rows contribute to `summary.skipped_lines` only when nonzero.
 * `uncached_input_tokens` excludes cache reads and writes. Sources whose input count includes cached
   tokens (OpenAI, OpenTelemetry GenAI, most gateways) MUST use `uncached_from_inclusive`. Test case:
   input 1000 with 800 cache reads -> 200 uncached + 800 read.
@@ -144,11 +147,31 @@ rate makes the record UNPRICED (excluded from cost, listed with the reason). Nev
 (cache_read / all input tokens), `reasoning_cost_share_pct` (ESTIMATED: reasoning-token-attributable
 cost divided by `effective_cost`, where reasoning tokens are billed as output tokens with no separate
 rate and attributed at each model's effective output rate x tier multiplier; NOT_AVAILABLE when
-`effective_cost` is zero; surfaced in `report.md`'s details block, never the headline — motivated by
+`effective_cost` is zero or no priced call reports positive reasoning tokens (S11). This cannot distinguish an omitted counter from zero. Shown in `report.md`'s details block, never the headline — motivated by
 test-time compute scaling in arXiv:2604.01411 and adaptive reasoning-compute allocation in
 arXiv:2604.14853), breakdowns by model+tier, feature and UTC day, `unpriced` list,
 `provider_reported` cross-check. Window: `analysis.window_days` if set; else ceil(span / 24h) when
 span >= 23 hours; else no projection (NOT_AVAILABLE).
+
+When no records can be priced, effective cost and monthly projections are NOT_AVAILABLE.
+A record with an explicit zero rate still counts as priced. This distinction also applies to
+the cost-per-success headline.
+
+### 6.1 Feature attribution (SPEC-CHANGE S11)
+
+Each priced `summary.by_feature` row keeps its key, cost, request count and share.
+A measured retry or failure belongs to the feature of the discarded or failed
+record. Cache savings belong to each repeat, while excess output and calls beyond
+the trace limit belong to the call that incurred them. A missing tag is displayed
+as `(untagged)`. Aggregate-only rows have no request-level waste evidence.
+
+`measured_waste` reconciles to the ledger. The largest rounding residuals receive
+one microdollar of adjustment, with ties broken in tag order. `measured_waste_pct`
+uses unrounded costs and is null for zero cost. `largest_estimated` is null or the
+single highest estimated amount for this feature, ranked by its upper bound or
+point cost. It contains `id`, `cost`, `low` and `high`. Point estimates have null
+bounds. Overlapping estimates are never added. For retry, only the estimate in
+excess of the measured component is eligible.
 
 ## 7. Waste ledger
 
@@ -179,10 +202,15 @@ descending, then id.
 
 ## 8. Outcomes, comparison, finance
 
-* **Cost per successful outcome** = eval cost / passing cases. Eval cost, in order of preference: usage
-  records whose `trace_id` matches a case (`trace_join`, MEASURED if every trace matched and priced);
-  else the eval tool's own case costs (`eval_reported`, MEASURED); else all usage cost (`whole_run`,
-  ESTIMATED). Zero passes -> NOT_AVAILABLE.
+* **Cost per successful outcome** (SPEC-CHANGE S9). When any eval case has a trace ID,
+  sum each matching priced usage record once, including costs of failures, and divide
+  by passing cases with matched usage. Overall `passed`, `cases` and pass rate still cover
+  all cases. This `trace_join` is MEASURED only if every case matches and every joined
+  record has a price. Partial coverage is ESTIMATED with matched cases and unpriced
+  records in the note. No matched trace, no priced usage or no matched passes gives
+  NOT_AVAILABLE. With no traced cases, use the eval tool's reported costs if complete
+  (`eval_reported`, MEASURED), otherwise the entire run (`whole_run`, ESTIMATED).
+  Both divide by all passing cases and require at least one pass.
 * **Comparison** (`--baseline base/report.json`): base vs head, read from the quantized (6 dp) report
   values. `delta_monthly_cogs` = delta cost per success x `finance.monthly_successes`, else delta
   cost per 1k requests x `finance.monthly_requests` / 1000 (ESTIMATED). `gross_margin_pts` =
@@ -190,29 +218,41 @@ descending, then id.
 * **Headline** = those three numbers. Without a baseline, delta and margin are NOT_AVAILABLE.
 * `ai_cogs_pct_of_revenue` = monthly run rate x 100 / monthly revenue (ESTIMATED).
 
+Comparisons across different pricing digests, config digests or tool versions carry a note
+and downgrade available cost deltas to ESTIMATED. Missing or unrepresentable results stay
+NOT_AVAILABLE.
+
 ## 9. Reconciliation
 
 `--billing` files (aggregate) are compared per UTC day with request-level cost on overlapping days:
 gap % = (request-level - billed) x 100 / billed. Billed amount = `provider_reported_cost` if present, else
 priced tokens. Billing data is never used to infer retries or failures.
 
+A zero billed total or an unrepresentable percentage makes the gap NOT_AVAILABLE.
+
 ## 10. Gates, verdict, exit codes
 
 Gates (config `[gates]`): `max_delta_monthly_usd`, `max_cost_per_success_increase_pct`, `max_waste_pct`,
 `fail_on_unpriced`. A configured gate that cannot be evaluated is SKIPPED. Verdict: FAIL if any gate
-fails; WARN if any gate SKIPPED or any record unpriced; else PASS. Exit codes: `0` PASS/WARN, `1` gate
+fails; WARN if any gate SKIPPED, any record is unpriced or no usage records were found. Otherwise PASS. Exit codes: `0` PASS/WARN, `1` gate
 failed (and `verify` mismatch), `2` input/config/pricing error, `3` unpriced records with
 `fail_on_unpriced` (takes precedence over 1).
 
 ## 11. PR comment (`report.md`)
 
 First line is the marker `<!-- cogsbeacon:v1 -->`. Then the verdict, the headline table, the top-5 waste
-ledger, a `<details>` block, and a footer with version, snapshot, report hash, the verify command, and a
+ledger, a breakdown and a second collapsed feature table, and a footer with version, snapshot, report hash, the verify command, and a
 line pointing to `report.html` in the output directory / CI artifact. No sales copy. All input-derived
 text is escaped (`|`, `<`, `>`, backticks, brackets, `*`, `_`, `#`, `@`, backslash). Hard limit 60,000
-characters: drop details first, then truncate.
+characters. Drop details first, then truncate. The optional trend line follows the
+headline table. The feature table includes the ten highest-cost rows and one
+remainder row. Tags are visible to pull request readers and must be non-sensitive.
 
-### 11.1 Static HTML report (`report.html`, SPEC-CHANGE S7)
+SPEC-CHANGE S8 replaces control and bidirectional formatting characters with U+FFFD before
+display, escapes ampersands in Markdown and breaks URL autolinking with U+200B. The separate
+`share` renderer retains backslash-style Markdown escapes. Its at-sign mentions can remain live.
+
+### 11.1 Static HTML report (`report.html`, SPEC-CHANGE S7 and S13)
 
 Whenever `cogsbeacon report` writes to `--out` (default `.cogsbeacon`), it also writes `report.html`
 alongside `report.json` and `report.md`. It is a deterministic, offline, zero-JavaScript, zero-network
@@ -222,6 +262,15 @@ links). Every input-derived string passes through `esc_html()` (`&`, `<`, `>`, `
 escaping. `report.html` is never embedded in the PR comment or job summary; `report.md`'s footer directs
 readers to the output directory / CI artifact.
 
+The S13 layout follows the system colour scheme. Four labelled radio buttons switch panels
+with the arrow keys. All panels remain readable in print or without styles. A meta element sets
+`Content-Security-Policy` to `default-src 'none'; style-src 'unsafe-inline'`. No pricing source
+URL is rendered. The Verify panel lists input digests and a reproducible command. It emits
+usage, evals, billing, baseline, config, pricing and history flags in that order, omitting unused
+inputs and default config and pricing. Only names matching `[A-Za-z0-9._-]+` appear literally.
+Replace the uppercase placeholders with local paths matching the listed digests. Baseline and
+history digests identify reports. The final report digest covers the complete report under §12.
+
 ## 12. Determinism and verify
 
 Inputs are ordered by SHA-256, records by `(ts, input sha256, line)`. `report_sha256` = SHA-256 of the
@@ -229,6 +278,40 @@ canonical JSON (sorted keys, no spaces, decimals as 6-dp strings) of the report 
 `verify` checks: (1) the recorded hash matches the body, (2) provided files match the recorded hashes,
 (3) the pricing snapshot and config hashes match, (4) the baseline matches, (5) a rebuild reproduces the
 hash. Paths are recorded as basenames only.
+
+SPEC-CHANGE S8 requires `cogsbeacon/report@1` and a 64-character lowercase hexadecimal
+digest equal to the canonical body hash for baselines and both `compare` inputs. Invalid
+comparison inputs exit 2. For `verify`, edited reports, changed baselines and version
+mismatches exit 1 and name the failed check. Integrity precedes the version check.
+
+### 12.1 Report history (SPEC-CHANGE S11)
+
+Use `--history FILE` once per previous report, on both `report` and `verify`. With
+no flag, neither `trend` nor `provenance.history` is written. Validate every report
+schema and integrity digest and require a valid window end. Passing the same file
+digest twice is an input error. Sort by window end, then by file digest.
+
+A run is identified by its last trend point's digest if present, otherwise by its
+integrity digest. Ignore runs identical to the current run or an earlier retained
+run, recording the count in `trend.note`. Keep the latest 29 distinct prior runs.
+Only these files appear in `provenance.history`, each with its own
+`report_sha256`, in series order. A prior point always uses its file's complete
+integrity digest, including any history that file carried.
+
+The final point is the current run. **Its digest is the hash of this run without
+history, not the final `integrity.report_sha256`.** Including a report's own final
+digest in its hashed body would create a circular reference. Hash the complete
+report after appending the points. Verification repeats selection, checks the
+retained file digests and trend, then checks the complete report digest.
+
+Each point includes `window_end`, `cost_per_success` and `monthly_run_rate`. Missing
+metrics are null. The cost change compares the current cost with the most recent
+available previous value. Missing evidence or an undefined percentage is
+NOT_AVAILABLE. Use the weakest cost evidence. Differing snapshot, config or tool
+version, or a later history window, downgrades measured comparisons to ESTIMATED.
+The monthly series is an estimate and can move when a window crosses a day boundary.
+Charts use decimal coordinates. A single value is a dot and equal values form
+a horizontal line.
 
 ## 13. Config (`.cogsbeacon.toml`, unknown keys are errors)
 
@@ -255,12 +338,17 @@ max_spans_per_trace = 25
 # fail_on_unpriced = false
 ```
 
-## 14. What v0.1 does not measure
+## 14. What v0.2 does not measure
 
 * Retries or failures from billing/usage APIs (they are aggregates without request ids or status).
 * Latency cost, GPU/self-hosted inference, embeddings and image/audio pricing beyond token rates.
 * The OpenTelemetry GenAI conventions are "Development" stage and may be renamed; the `otel` adapter
-  keeps an alias table.
+  keeps an alias table. S9 hashes the present input attributes as compact JSON
+  pairs in order (`gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.prompt`).
+  Output attributes and span events do not affect input identity. Absent input means no hashes.
+* After ordinary lookup fails, an AWS or Bedrock Anthropic profile with a US, EU or
+  APAC prefix can use the exact corresponding AWS regional key. Global profiles are
+  distinct. See [S9](sources/S9.md).
 
 ## 15. Extended CLI subcommands
 
@@ -272,14 +360,48 @@ runs offline, deterministic preflight checks over configuration, pricing snapsho
 model counts, known-status coverage, and >45-day snapshot staleness warning). Exit codes: `0`
 PASS/WARN, `2` FAIL. Never outputs prompt or response text.
 
+When usage and evals are both supplied, `trace_join` reports PASS only for full,
+priced case coverage. Missing traces or incomplete pricing give WARN (S9).
+
 ### 15.2 `what-if` (SPEC-CHANGE Y2)
 
-`cogsbeacon what-if --usage FILE --map FROM=TO [--map ...] [--evals ...] [--billing ...] [--config ...] [--pricing ...] [--out DIR] [--json]`
-computes an offline, deterministic repricing comparison (`schema: cogsbeacon/what-if@1`). Each
+`cogsbeacon what-if --usage FILE [--route CONDITION=TARGET] [--map FROM=TO] [--evals ...] [--billing ...] [--config ...] [--pricing ...] [--out DIR] [--format text|json|markdown] [--json]`
+
+Provide at least one route or map. A map-only comparison keeps the
+`cogsbeacon/what-if@1` schema. Each
 `FROM=TO` rule accepts `model` or `provider/model` (case-insensitive), remapping matching records
 while keeping token counts, timestamps, status, and hashes unchanged. All projected deltas are
 labeled `ESTIMATED` with the explicit assumption that token counts and pass rates remain constant.
+S9 resolves bare targets only when the price book identifies a single provider.
+Unknown or ambiguous targets remain unpriced. Both effective costs and the delta
+use only records priced on both sides. `unpriced_records` counts unpriced projected
+records. `excluded_records` counts the union of records missing either price.
+`exclusions` groups these by reason, record count and baseline cost (null if absent).
+Monthly and margin projections are NOT_AVAILABLE when the priced populations differ.
 Exit codes: `0` success, `2` invalid mapping or input/pricing error.
+
+**Static policy (SPEC-CHANGE S12).** With a route, the schema is
+`cogsbeacon/what-if@2`. Split each rule on the last equals sign.
+`--route "feature:support=acme-small"` matches an exact feature tag.
+`--route "feature:(untagged)=acme-small"` selects missing tags.
+`--route "input_tokens<=2000=acme-small"` includes uncached input, cache reads and
+cache writes. The first matching route wins. Maps apply only to unmatched calls.
+Resolve each route target against the price book before evaluating requests.
+Unknown targets are errors, and ambiguous models require an explicit provider.
+
+Only request-level calls can be routed. The `routes` array reports matched and
+changed request counts and percentage shares of all request-level calls, including
+unpriced calls. Aggregate rows are counted in `excluded_aggregate_records` and
+`exclusions`. No excluded cost is booked as savings. Cost projections carry
+forward token counts, cache behavior and pass rate. Different tokenizers and
+quality can invalidate these assumptions. Validate with evals before switching.
+This is a user-specified static policy motivated by [Lai et al.](sources/S12.md).
+It makes no quality prediction and implements none of the paper's algorithms.
+
+Text output is a single line. `--json` selects JSON and conflicts with explicit
+text or Markdown. `--out DIR` always writes `what-if.json`. Markdown mode also
+writes `what-if.md`. The examples in [Expected numbers](EXPECTED_NUMBERS.md)
+use only fake fixture prices.
 
 ### 15.3 `focus` (SPEC-CHANGE Y3)
 
@@ -291,6 +413,11 @@ records as a deterministic FinOps FOCUS v1.2 CSV (16 columns, every column verif
 Costs are `rust_decimal` (6 dp, USD), timestamps are UTC ISO-8601, unpriced records are skipped
 and counted, and prompt/response text is never emitted.
 
+Under SPEC-CHANGE S8, the exporter prefixes a single quote on ProviderName, SkuId and
+RegionId cells starting with an equals sign, plus, minus, at sign, tab, CR or LF. This
+reduces the risk of spreadsheet formula execution when opening an export. Re-saving the
+CSV in a spreadsheet may undo that protection.
+
 ### 15.4 `share` (SPEC-CHANGE Y4)
 
 `cogsbeacon share <REPORT_JSON> [--format markdown|text|json] [--out FILE]` renders a compact,
@@ -298,6 +425,35 @@ deterministic, privacy-safe summary (`schema: cogsbeacon/share@1` in JSON mode) 
 `cogsbeacon/report@1` file. Includes verdict, headline metrics with evidence labels, top-3 waste
 items, top-3 models, pricing snapshot ID, and integrity verification status. All input-derived text
 is escaped in Markdown, local file paths are omitted, and output is capped at 16,000 characters.
+
+For a report with the expected schema, `share` can still render an edited body. Every format
+shows `verified`, `mismatch` or `unverified` (missing or malformed digest). JSON also keeps
+`integrity_verified` and emits null for an invalid `report_sha256`.
+
+### 15.5 `init` (SPEC-CHANGE S10)
+
+`cogsbeacon init [--out-dir DIR] [--non-interactive] [--usage PATH] [--evals PATH] [--workflows --action-ref SHA] [--force]`
+
+The directory defaults to the current project. With no input flags, inspect JSON,
+JSONL, NDJSON and log files in sorted order up to six directories below the root.
+Skip symbolic links, `.git`, `target`, `node_modules` and `.cogsbeacon`. Only the
+initial buffer (up to 16 KiB) is sampled. For a complete input the count comes from
+its reader. Larger files show only the number of complete JSON records in the
+header. Use `doctor` for full validation. Supplying either input flag replaces
+automatic discovery. Repeat flags for multiple files.
+
+Use relative paths containing ASCII letters, digits, dots, underscores, hyphens and
+slashes. Backslash separators become forward slashes. Parent traversal is rejected.
+The command reports paths, formats and counts and suggests a report command.
+Only an interactive terminal prompts for confirmation. Redirected input and
+`--non-interactive` use the selected files without prompting.
+
+The output is a fully commented `.cogsbeacon.toml` with the default configuration
+digest. Paths stay out of the config. The optional workflow pair requires a usage
+file and a full lowercase 40-character commit SHA. The producer uses these paths
+and the pinned upstream Action. The companion is copied unchanged. Preflight checks
+all destinations before writing. Only `--force` replaces regular files. Refusals
+exit 2. See [S10](sources/S10.md) for terminal and annotated-tag details.
 
 ## 16. Future research roadmap (not built in v0.2)
 
@@ -317,5 +473,6 @@ not implemented in the current release:
    aggregate-cost routing (ACR), where ACR allocates a shared total budget across queries to maximize
    quality gain. **Why not built now:** ACR requires per-query quality predictors across candidate
    models to decide which queries receive the larger model under a shared budget. CogsBeacon is an
-   offline log analyzer with no model execution or quality predictor; `what-if` therefore stays
-   scoped to explicit deterministic `--map FROM=TO` repricing under constant-pass-rate assumptions.
+   offline log analyzer. The paper motivates the user-specified static policy in
+   section 15.2. S12 only replays fixed rules. The paper's quality predictors
+   and budget optimization remain outside the simulator.

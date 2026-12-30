@@ -2,6 +2,292 @@
 
 CORE-CHANGE requests go here (newest first).
 
+## CORE-CHANGE PR6 (2026-12-29) — verify package exclusions and document the first and later releases
+
+- Regression: The rehearsal accepted a mocked reference/ path and allowed dirty checkouts. The old runbook required a trusted publisher before the first crate version.
+- Check clean status and Cargo and grep results separately. Compare three smoke artifacts. Document the owner steps, demo copies, first publish and source provenance.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE PR6 (2026-12-29) — align 0.2.0 versions and document report, adapter and installer behavior
+
+- Regression: git grep found stale 0.1 references including the USD error in src/pricing.rs. scripts/install.sh --dry-run printed v0.1.0.
+- Align current examples, plugin versions, docs/SPEC.md, docs/API.md, cost and memory guidance and the dry-run version. Retain historical evidence and external identifiers.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S13 (2026-12-29) — refresh genai-prices at 18b6cbfbea4f and reproduce demo reports
+
+- Regression: pricing.lock pinned 555477bbe2a5. A completed import would leave the showcase copies stale without regeneration.
+- Pin the 2026-12-29 snapshot and update the cross-check. Predict the two digests in docs/EXPECTED_NUMBERS.md before scripts/regen_derived.sh. All provider spot checks passed.
+- Local gate passed. Basic golden unchanged. Base f7a3fe914360 → 47deb83c9b2c, head bcaf5c08c0fc → 76df7d17242b.
+
+## CORE-CHANGE S13 (2026-12-29) — check and regenerate automated pricing updates and fix site instructions
+
+- Regression: The refresh missed generated files and had no repository guard. The README linked to /site/ and duplicated stale output.
+- Update .github/workflows/pricing-refresh.yml, README.md and site/index.html. Document the offline report in docs/SPEC.md. Mock GitHub tests passed for no diff, pass, draft and failed creation.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S13 (2026-12-29) — build an offline four-panel report with reproducible verify commands
+
+- Regression: Both tests in tests/html_contract.rs failed on the old report.
+- Move bundled bytes to src/pricing.rs for src/cli.rs and src/html.rs. Add embedded src/report.css and placeholder digests. Validate mobile, keyboard and print offline.
+- Local gate passed. Only the four derived HTML files changed.
+
+## CORE-CHANGE S12 (2026-12-29) — document static routing and its accounting limits
+
+- Regression: Tests in tests/routing.rs pin the route, request and format contracts.
+- Explain static replay in docs/SPEC.md sections 15 and 16. Include fixture arithmetic, public API usage and the paper citation.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S12 (2026-12-29) — write text, JSON and escaped Markdown simulations
+
+- Regression: `formats_preserve_numbers_and_escape_policy_text` initially saw multiple text lines and unsupported --format.
+- Use a shared format enum in src/cli.rs. Show rule shares, caveats and exclusions in src/render.rs. JSON remains available for every --out invocation.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S12 (2026-12-29) — route request records by feature and total input tokens
+
+- Regression: `cargo test --locked --test routing` failed on all initial examples because --route was unknown.
+- Share first-match mapping and paired repricing in src/analyze.rs. Validate target providers before loading usage in src/cli.rs. Count matched and changed requests separately and list excluded aggregates.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S11 (2026-12-29) — explain feature attribution and reproducible report histories
+
+- Regression: The tests in tests/features.rs and tests/trend.rs pin the new schema and command behavior.
+- Describe scope, circular digest avoidance and sorting in docs/SPEC.md, update docs/API.md and mirror the regenerated demo comment in README.md.
+- Local gate passed. No further derived changes.
+
+## CORE-CHANGE S11 (2026-12-29) — attribute waste per feature and qualify reasoning evidence (RF-14)
+
+- Regression: `cargo test --test features` failed on all four initial cases. Two half-microdollar failures also exposed a rounding discrepancy.
+- Track contributing records in src/waste.rs and allocate six-place residuals in src/analyze.rs. Render escaped feature rows in src/render.rs and src/html.rs. Clamp OTel reasoning in src/adapters/otel.rs and change only the two approved basic assertions in tests/report.rs.
+- Local gate passed. Golden and demo changed only for attribution, reasoning availability and dependent hashes.
+
+## CORE-CHANGE S11 (2026-12-29) — render trend evidence and decimal sparklines
+
+- Regression: `sparkline_geometry_truncation_and_missing_values` found no sparkline on the initial report.
+- Render from trend alone in src/render.rs and src/html.rs. Cover two-point and flat coordinates, a single dot, weak evidence and retained text.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S11 (2026-12-29) — bind history to checked reports and distinguish repeated runs
+
+- Regression: The new chain, sorting and cap tests in tests/trend.rs failed when --history was unknown.
+- Add src/trend.rs and connect it through src/lib.rs, src/analyze.rs, src/cli.rs and src/verify.rs. Use the plain report digest for the current point. Compare retained history and the rebuilt trend during verification.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S10 (2026-12-29) — document project setup and annotated tag pins
+
+- Regression: The child-process tests in tests/init.rs exercise discovery, refusals and the complete verify flow.
+- Document S10 in docs/SPEC.md, README.md, CHANGELOG.md and docs/sources/S10.md. No Action or workflow template edits.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S10 (2026-12-29) — scaffold the pinned producer and byte-identical companion
+
+- Regression: `workflow_templates_only_change_at_the_documented_lines` failed on the missing --workflows flag.
+- In src/init.rs validate the commit and paths, check every destination before writing and apply only the documented edits to the embedded producer. Added tests for both pin rules and overwrite refusal.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S10 (2026-12-29) — detect usage and eval files and write a commented project config
+
+- Regression: The three initial tests in tests/init.rs failed with an unknown subcommand.
+- Register init in src/lib.rs and src/cli.rs. Use registry detection, a bounded scan, a terminal-only prompt and preflight checks in src/init.rs.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S9 (2026-12-29) — document trace coverage and paired what-if totals
+
+- Regression: `cargo test --test hardening` originally exposed five incorrect measurements or missing diagnostics.
+- Update docs/SPEC.md sections 8, 14 and 15 with the trace, input hashing, regional price and paired repricing contracts. See docs/sources/S9.md.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S9 / RF-08 (2026-12-29) — look up complete geographic Bedrock model IDs
+
+- Regression: `real_world_model_ids_are_priced` priced 7/10, missing the US, EU and APAC Sonnet 4 profiles.
+- In src/pricing.rs try exact AWS regional keys after ordinary lookup. All 10 now resolve. The provider alias hypothesis was dropped because every Bedrock result matched AWS before this change.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S9 / RF-05 (2026-12-29) — derive OpenTelemetry hashes only from input attributes
+
+- Regression: `otel_hashes_ignore_outputs_and_event_times` changed a null input hash when only output or events changed.
+- In src/adapters/otel.rs serialize ordered input pairs. Record the independent calculation in docs/EXPECTED_NUMBERS.md and change only both hash fields on rows 5–7 of the OTel expectation.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S9 / RF-04 (2026-12-29) — compare only records priced under both models
+
+- Regression: `what_if_compares_like_for_like` gave 0.104400 on the left and `what_if_resolves_or_reports_target_provider` incorrectly returned zero.
+- In src/analyze.rs price paired records, group exclusions and resolve bare targets without carrying the source provider. Show exclusions in src/cli.rs and withhold finance if coverage differs.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S9 / RF-02 (2026-12-29) — identify absent trace joins in reports and doctor
+
+- Regression: `trace_join_zero_matches_is_not_available` and `doctor_checks_trace_join_only_with_both_inputs` failed.
+- In src/analyze.rs withhold the cost when no eval trace matches. Share coverage with src/doctor.rs and warn unless every case joins priced usage.
+- Local gate passed. No golden or demo changes.
+
+## CORE-CHANGE S9 / RF-01 (2026-12-29) — divide joined cost by matched passes
+
+- Regression: `trace_join_partial_coverage_is_like_for_like` measured 0.004500 instead of 0.009000.
+- In src/analyze.rs count every matched case and each joined record once. Keep run-wide pass statistics and qualify incomplete coverage.
+- Local gate passed. No golden or demo changes.
+
+## SPEC-CHANGE S8 / CORE-CHANGE S8 (2026-12-29) — hardening contracts
+
+- Document the regression cases in `tests/hardening.rs` in SPEC sections 3, 6, 8–12 and 15 and the new reader entry point in API. No golden, fixture or demo edits.
+- RF-26 had fixed shared paths in the doctor, focus and share tests. Each now uses the common temporary-directory helper with no assertion changes.
+- The million-record macOS benchmark before/after release overflow checks was 3.73 s / 949,272,576 bytes and 3.59 s / 941,342,720 bytes. The isolated Linux ARM64 Rust 1.85.0 scale run took 4.42 s and peaked at 946,176,000 bytes.
+- RF-24 retains ceiling days. S11 will use cost per success for the primary trend. Share mentions can still be live (D1).
+
+## CORE-CHANGE S8 / RF-23 (2026-12-29) — retain compatibility for path-based reader implementations
+
+- Regression: `cargo test --locked --test hardening path_based_adapter_and_reader_implementations_still_compile` failed before the fix.
+- The compile test for existing trait implementers failed with E0046. Make streaming opt-in for external adapters and readers. All registered implementations parse the opened stream.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-11 (2026-12-29) — mark undefined and overflowing billing gaps unavailable
+
+- Regression: `cargo test --locked --test hardening billing_percentages_outside_decimal_range_are_unavailable` failed before the fix.
+- In analyze.rs retain reconciliation totals but distinguish zero billed amounts and percentage overflow from a measured gap.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-19 (2026-12-29) — separate terminal line breaks from user metadata
+
+- Regression: `cargo test --locked --test hardening terminal_messages_keep_untrusted_fields_on_one_line` failed before the fix.
+- Sanitize individual output path, verification, pricing and diagnostic fields before joining terminal lines in cli.rs and doctor.rs.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-20 (2026-12-29) — MSRV lint
+
+- Rust 1.85.0 clippy flagged the rounded sign comparisons in render.rs. Match the ordering once and preserve the zero-sign rule.
+
+## CORE-CHANGE S8 / privacy (2026-12-29) — keep rejected values out of parser diagnostics
+
+- Regression: `cargo test --locked --test hardening diagnostics_keep_input_values_private` failed before the fix.
+- The hardening matrix exposed value echoes in numeric fields, eval flags and TOML diagnostics. Report field names or the TOML line without reproducing the rejected material.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-15 (2026-12-29) — distinguish unavailable costs from zero-priced calls
+
+- Regression: `cargo test --locked --test hardening empty_inputs_never_pass_silently` failed before the fix.
+- Show the empty filename, distinguish an empty ledger from aggregate data, count unrecognized Bedrock and OTLP rows and warn when no record can be priced. Configured failure gates still take precedence.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-23 (2026-12-29) — hash the same byte stream used by adapters and eval readers
+
+- Regression: `cargo test --locked --test hardening digest_covers_the_stream_that_was_parsed` failed before the fix.
+- Introduce a buffered hashing source for detection and parsing, including CSV. Keep path-based entry points as wrappers.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-19 (2026-12-29) — neutralize control and bidirectional formatting characters
+
+- Regression: `cargo test --locked --test hardening control_and_bidi_chars_neutralised` failed before the fix.
+- Apply one display-character filter at text boundaries, including Markdown, HTML, share, CLI diagnostics and FOCUS. Leave raw bytes for report hashing unchanged.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-12 (2026-12-29) — break autolinks and escape entities in Markdown
+
+- Regression: `cargo test --locked --test hardening markdown_payloads_stay_inert` failed before the fix.
+- Apply a shared autolink breaker to both Markdown renderers and keep their distinct at-sign handling.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-07 (2026-12-29) — neutralize spreadsheet prefixes in FOCUS metadata
+
+- Regression: `cargo test --locked --test hardening focus_neutralises_formula_cells` failed before the fix.
+- Prefix formula-like provider, SKU and region cells in focus.rs. Record the FOCUS convention in SPEC section 15.3.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-18 (2026-12-29) — compute window ceilings and p95 ranks with integers
+
+- Regression: `cargo test --locked --test hardening window_days_boundaries` failed before the fix.
+- Use unsigned microsecond ceiling division in analyze.rs. Use n minus floor(n/20) for the nearest-rank p95 in waste.rs.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-22 (2026-12-29) — check normalized pricing prefixes
+
+- Regression: `cargo test --locked --test hardening blank_match_prefix_is_rejected` failed before the fix.
+- Count trimmed characters when validating match prefixes in pricing.rs.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-20 (2026-12-29) — format money and percentage signs after rounding
+
+- Regression: `cargo test --locked --test hardening money_and_pct_boundaries` failed before the fix.
+- Use the four-place rounded magnitude to choose precision and the rounded value for signs in render.rs.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-13 (2026-12-29) — qualify comparisons across pricing, configuration or version changes
+
+- Regression: `cargo test --locked --test hardening compare_flags_incomparable_reports` failed before the fix.
+- Check both provenance hashes and tool version in compare.rs. Preserve unavailable results and add a note to affected comparison cells.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-16 (2026-12-29) — explain version mismatch before rebuilding
+
+- Regression: `cargo test --locked --test hardening verify_explains_version_mismatch` failed before the fix.
+- Verify the tool version after body integrity and direct the user to the matching binary.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-03 (2026-12-29) — validate stored reports before comparison
+
+- Regression: `cargo test --locked --test hardening edited_baseline_is_rejected_everywhere` failed before the fix.
+- Check the schema and canonical body hash in verify.rs for CLI comparisons and baselines, including direct calls to analyze::build.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-21 (2026-12-29) — skip incomplete model keys in Markdown
+
+- Regression: `cargo test --locked --test hardening render_tolerates_short_model_key` failed before the fix.
+- Use slice pattern matching in render.rs for malformed model rows.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-17 (2026-12-29) — saturate retry windows at the timestamp limit
+
+- Regression: `cargo test --locked --test hardening config_extremes_are_safe` failed before the fix.
+- Use saturating conversion in waste.rs. Compare item totals separately from the notes that name different configured seconds.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-11 (2026-12-29) — handle decimal overflow across report calculations
+
+- Regression: `cargo test --locked --test hardening decimal_extremes_do_not_panic` failed before the fix.
+- Checked aggregate, price, estimate and comparison operations report invalid inputs or unavailable metrics instead of overflowing.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-10 (2026-12-29) — reject overflowing token and request totals
+
+- Regression: `cargo test --locked --test hardening token_totals_never_wrap` failed before the fix.
+- Check cache components during parsing, validate each loaded record and fold summary counters with checked addition. Enable release overflow checks in Cargo.toml.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-09 (2026-12-29) — bound timestamps to the supported UTC calendar
+
+- Regression: `cargo test --locked --test hardening timestamps_out_of_range_rejected` failed before the fix.
+- Validate normalized timestamps in adapters/base.rs and guard time differences in analyze.rs and waste.rs.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE S8 / RF-06 (2026-12-29) — validate share digests and show integrity in every format
+
+- Regression: `cargo test --locked --test hardening share_survives_hostile_report_digest` failed before the fix.
+- In analyze.rs classify missing or malformed digests as unverified and suppress the original. Use checked prefixes in share.rs.
+- Targeted checks passed. No golden changes.
+
+## CORE-CHANGE PR0 (2026-12-29) — independent digest expectations
+
+- The pending version-only reports needed independent checks before committing. Recorded the expected digests in `docs/EXPECTED_NUMBERS.md` using the old JSON bodies and new version, with base before head.
+- All three digests matched and no financial values changed.
+
+## CORE-CHANGE PR0 (2026-12-29): regenerate tests/golden and derived demo files
+
+- Change: regenerated `tests/golden/basic/report.{json,md,html}`, `examples/demo/{base,head}/report.{json,md,html}`, `docs/sample-comment.md`, and `site/demo.html` with `scripts/regen_derived.sh`. Only `tool.version`, `integrity.report_sha256`, and `provenance.baseline.report_sha256` changed.
+- Result: basic golden digest `2f9df9274b68...` -> `d7d2fd73c9ed...` matches the predicted value; demo base `3736f6814362...` -> `a3e450bf844e...`; demo head `c877444bcdcd...` -> `fd9eaa74215c...`. `tests/derived_sync.rs` now checks showcase copies and six-file demo reproduction.
+
+## CORE-CHANGE PR0 (2026-12-29): bump package version to 0.2.0
+
+- Change: `Cargo.toml` package version `0.1.0` -> `0.2.0`; one unlocked `cargo check` changed only the `cogsbeacon` version line in `Cargo.lock`. Owner-approved version-first step so digests recorded by later PRs stay final.
+- Result: no dependency change; gate green.
+
+## Owner override for v0.2.0 (2026-12-29)
+
+- The owner (@kakashi3lite) authorises, for the v0.2.0 build on kakashi3lite/CogsBeacon only: work on
+  branches instead of main, git push to the fork, and changes to the frozen core listed in AGENTS.md
+  section 2. AGENTS.md itself is unchanged.
+- Still forbidden: any write to Dalecabra/CogsBeacon, tags, GitHub Releases, crates.io, the Marketplace.
+- Each frozen-core change has its own CORE-CHANGE entry above this one. SPEC-CHANGE identifiers S8 to S13.
+
 ## SPEC-CHANGE S7 (2026-12-20): static offline HTML report (`src/html.rs`, `report.html`)
 
 - SPEC 11.1: added `src/html.rs` (`render_html`, `esc_html`) so `cogsbeacon report` writes an offline, deterministic, zero-JavaScript, zero-network `report.html` alongside `report.json` and `report.md`. Uses inline CSS, system font stack, inline SVG bars sized by Decimal dollar amount, and native `<details>/<summary>`. Added footer line to `report.md` pointing to the output directory / CI artifact. Added golden file `tests/golden/basic/report.html` and HTML escaping/determinism tests in `tests/report.rs`.

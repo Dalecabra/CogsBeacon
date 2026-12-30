@@ -15,12 +15,12 @@ pub fn record_from_native(obj: &Map<String, Value>, src: &str, line: usize, adap
     let model = to_opt_str(obj.get("model")).ok_or_else(|| Error::adapter(src, line, "missing 'model'"))?;
     let read = to_int(obj.get("cache_read_tokens"), "cache_read_tokens", src, line, 0)?;
     let writes = cache_writes(obj.get("cache_write_tokens"), src, line)?;
-    let write_total: u64 = writes.iter().map(|(_, n)| *n).sum();
+    let write_total = super::base::write_total(&writes, src, line)?;
     let uncached = if obj.contains_key("uncached_input_tokens") {
         let u = to_int(obj.get("uncached_input_tokens"), "uncached_input_tokens", src, line, 0)?;
         if obj.contains_key("input_tokens") {
             let total = to_int(obj.get("input_tokens"), "input_tokens", src, line, 0)?;
-            if total != u + read + write_total {
+            if Some(total) != u.checked_add(read).and_then(|n| n.checked_add(write_total)) {
                 return Err(Error::adapter(
                     src,
                     line,
@@ -107,13 +107,10 @@ impl Adapter for JsonlAdapter {
             _ => false,
         }
     }
-    fn parse(&self, path: &Path) -> Result<Vec<Record>> {
-        let src = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+    fn parse_stream(&self, source: &mut Source) -> Result<Vec<Record>> {
+        let src = source.name.clone();
         let mut out = Vec::new();
-        each_json(path, &src, |line, v| {
+        each_json_stream(&mut source.reader, &src, |line, v| {
             let Value::Object(obj) = v else {
                 return Err(Error::adapter(&src, line, "expected a JSON object"));
             };

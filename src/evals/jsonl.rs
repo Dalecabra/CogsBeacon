@@ -2,7 +2,7 @@
 //! Reference eval reader: one JSON object per line `{case_id|id, pass|passed|success, trace_id?, cost?}`.
 
 use super::base::{EvalReader, to_bool};
-use crate::adapters::base::{each_json, first_json_line, to_decimal, to_opt_str};
+use crate::adapters::base::{Source, each_json_stream, first_json_line, to_decimal, to_opt_str};
 use crate::error::{Error, Result};
 use crate::model::EvalCase;
 use serde_json::Value;
@@ -28,13 +28,10 @@ impl EvalReader for JsonlEvalReader {
             _ => false,
         }
     }
-    fn parse(&self, path: &Path) -> Result<Vec<EvalCase>> {
-        let src = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+    fn parse_stream(&self, source: &mut Source) -> Result<Vec<EvalCase>> {
+        let src = source.name.clone();
         let mut out = Vec::new();
-        each_json(path, &src, |line, v| {
+        each_json_stream(&mut source.reader, &src, |line, v| {
             let Value::Object(obj) = v else {
                 return Err(Error::adapter(&src, line, "expected a JSON object"));
             };

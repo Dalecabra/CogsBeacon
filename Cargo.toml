@@ -1,6 +1,6 @@
 [package]
 name = "cogsbeacon"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Cost per correct answer, measured waste and gross-margin impact on every pull request. Offline."
@@ -29,6 +29,7 @@ clap = { version = "4", features = ["derive"] }
 csv = "1.4.0"
 
 [profile.release]
+overflow-checks = true
 lto = "thin"
 codegen-units = 1
 strip = true

@@ -16,6 +16,7 @@ pub mod evals;
 pub mod focus;
 pub mod gates;
 pub mod html;
+mod init;
 pub mod inputs;
 pub mod jsonutil;
 pub mod model;
@@ -23,6 +24,7 @@ pub mod pricing;
 pub mod render;
 pub mod share;
 pub mod timeutil;
+mod trend;
 pub mod verify;
 pub mod waste;
 

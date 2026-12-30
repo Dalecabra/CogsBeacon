@@ -178,7 +178,13 @@ pub fn load_config(path: Option<&Path>) -> Result<Config> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let text = std::fs::read_to_string(path).map_err(|e| Error::config(format!("{name}: {e}")))?;
-    let table: toml::Table = text.parse().map_err(|e| Error::config(format!("{name}: {e}")))?;
+    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
+        let line = e
+            .span()
+            .and_then(|span| text.get(..span.start))
+            .map_or(1, |s| s.matches('\n').count() + 1);
+        Error::config(format!("{name}:{line}: invalid TOML"))
+    })?;
     let mut cfg = Config::default();
     for (section, values) in &table {
         let Some(keys) = schema(section) else {

@@ -24,7 +24,7 @@ fn text_of(v: &Value) -> String {
 }
 
 pub fn esc(text: &str, limit: usize) -> String {
-    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let collapsed = clean_text(text).split_whitespace().collect::<Vec<_>>().join(" ");
     let s = if collapsed.chars().count() > limit {
         let mut t: String = collapsed.chars().take(limit.saturating_sub(1)).collect();
         t.push('\u{2026}');
@@ -33,8 +33,9 @@ pub fn esc(text: &str, limit: usize) -> String {
         collapsed
     };
     let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
+    for ch in break_links(&s).chars() {
         match ch {
+            '&' => out.push_str("&amp;"),
             '|' => out.push_str("\\|"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
@@ -47,6 +48,36 @@ pub fn esc(text: &str, limit: usize) -> String {
             '@' => out.push_str("@\u{200b}"),
             '\\' => out.push_str("\\\\"),
             c => out.push(c),
+        }
+    }
+    out
+}
+
+pub(crate) fn display_char(c: char) -> char {
+    if c.is_control() || matches!(c,'\u{61c}'|'\u{200e}'|'\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}') {
+        char::REPLACEMENT_CHARACTER
+    } else {
+        c
+    }
+}
+
+pub(crate) fn clean_text(s: &str) -> String {
+    s.chars().map(display_char).collect()
+}
+
+pub(crate) fn break_links(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (i, c) in text.char_indices() {
+        if c == '.'
+            && text
+                .get(i.saturating_sub(3)..i)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("www"))
+        {
+            out.push('\u{200b}');
+        }
+        out.push(c);
+        if c == ':' && text.get(i..).is_some_and(|rest| rest.starts_with("://")) {
+            out.push('\u{200b}');
         }
     }
     out
@@ -76,7 +107,11 @@ pub fn commas(n: u64) -> String {
 
 pub fn money(v: &Value, signed: bool) -> String {
     let Some(d) = dec(v) else { return DASH.to_string() };
-    let places = if d.abs() < Decimal::ONE { 4 } else { 2 };
+    let places = if d.abs().round_dp_with_strategy(4, RoundingStrategy::MidpointNearestEven) < Decimal::ONE {
+        4
+    } else {
+        2
+    };
     let q = d.round_dp_with_strategy(places, RoundingStrategy::MidpointNearestEven);
     let sign = if q < Decimal::ZERO {
         "-"
@@ -93,7 +128,7 @@ pub fn money(v: &Value, signed: bool) -> String {
 pub fn pct(v: &Value, signed: bool) -> String {
     let Some(d) = dec(v) else { return DASH.to_string() };
     let q = d.round_dp_with_strategy(1, RoundingStrategy::MidpointNearestEven);
-    let sign = if d < Decimal::ZERO {
+    let sign = if q < Decimal::ZERO {
         "-"
     } else if signed && q > Decimal::ZERO {
         "+"
@@ -106,12 +141,10 @@ pub fn pct(v: &Value, signed: bool) -> String {
 pub fn pts(v: &Value) -> String {
     let Some(d) = dec(v) else { return DASH.to_string() };
     let q = d.round_dp_with_strategy(2, RoundingStrategy::MidpointNearestEven);
-    let sign = if d < Decimal::ZERO {
-        "-"
-    } else if q > Decimal::ZERO {
-        "+"
-    } else {
-        ""
+    let sign = match q.cmp(&Decimal::ZERO) {
+        std::cmp::Ordering::Less => "-",
+        std::cmp::Ordering::Greater => "+",
+        std::cmp::Ordering::Equal => "",
     };
     format!("{sign}{} pts", fixed(q, 2))
 }
@@ -290,6 +323,9 @@ fn details(rep: &Value) -> Vec<String> {
         label(fin),
         why(fin)
     ));
+    if let Some(n) = get(s, "skipped_lines").as_u64() {
+        out.push(format!("- Skipped {n} unrecognized input row(s)."));
+    }
     if let Some(staleness) = get(s, "price_staleness").as_str() {
         out.push(String::new());
         out.push(format!("- {}", esc(staleness, 240)));
@@ -299,7 +335,9 @@ fn details(rep: &Value) -> Vec<String> {
     out.push("|---|---|---|---|---|".to_string());
     for row in get(s, "by_model").as_array().into_iter().flatten().take(10) {
         let key: Vec<String> = get(row, "key").as_array().into_iter().flatten().map(text_of).collect();
-        let (prov, model, tier) = (&key[0], &key[1], &key[2]);
+        let [prov, model, tier, ..] = key.as_slice() else {
+            continue;
+        };
         let name = if prov.is_empty() {
             model.clone()
         } else {
@@ -390,13 +428,108 @@ fn details(rep: &Value) -> Vec<String> {
                 "| {} | {} | {actual} | {} |",
                 esc(&text_of(get(r, "gate")), 80),
                 num(get(r, "limit")),
-                text_of(get(r, "status"))
+                esc(&text_of(get(r, "status")), 80)
             ));
         }
     }
     out.push(String::new());
     out.push("</details>".to_string());
     out
+}
+
+pub(crate) const FEATURE_HEADERS: [&str; 7] = [
+    "Feature",
+    "Cost",
+    "Share",
+    "Requests",
+    "Measured waste",
+    "Waste %",
+    "Largest estimate",
+];
+
+fn estimate(v: &Value) -> String {
+    let title = match v["id"].as_str() {
+        Some("cache_opportunity") => "Cache",
+        Some("retry_duplication") => "Retry",
+        Some("output_bloat") => "Output bloat",
+        Some("agent_loops") => "Agent loops",
+        _ => return DASH.into(),
+    };
+    if v["low"].is_null() {
+        format!("{title} {}", money(&v["cost"], false))
+    } else {
+        format!("{title} {}–{}", money(&v["low"], false), money(&v["high"], false))
+    }
+}
+
+/// Escape the first cell for the destination when emitting these display rows.
+pub(crate) fn feature_rows(rep: &Value) -> Vec<[String; 7]> {
+    let Some(rows) = rep["summary"]["by_feature"].as_array() else {
+        return Vec::new();
+    };
+    let mut result = Vec::new();
+    for row in rows.iter().take(10) {
+        result.push([
+            row["key"]
+                .get(0)
+                .and_then(Value::as_str)
+                .unwrap_or("(untagged)")
+                .to_string(),
+            money(&row["effective_cost"], false),
+            pct(&row["share_pct"], false),
+            commas(row["requests"].as_u64().unwrap_or_default()),
+            money(&row["measured_waste"], false),
+            pct(&row["measured_waste_pct"], false),
+            estimate(&row["largest_estimated"]),
+        ]);
+    }
+    if let Some(rest) = rows.get(10..).filter(|s| !s.is_empty()) {
+        let sum = |key: &str| {
+            let mut amounts = rest.iter().filter_map(|r| dec(&r[key]));
+            let first = amounts.next()?;
+            amounts.try_fold(first, Decimal::checked_add)
+        };
+        let cost = sum("effective_cost");
+        let waste = sum("measured_waste");
+        let ratio = waste.and_then(|v| v.checked_mul(Decimal::from(100))?.checked_div(cost?));
+        let count = rest
+            .iter()
+            .filter_map(|r| r["requests"].as_u64())
+            .fold(0, u64::saturating_add);
+        use crate::jsonutil::oval;
+        result.push([
+            format!("Other ({})", rest.len()),
+            money(&oval(cost), false),
+            pct(&oval(sum("share_pct")), false),
+            commas(count),
+            money(&oval(waste), false),
+            pct(&oval(ratio), false),
+            DASH.to_string(),
+        ]);
+    }
+    result
+}
+
+fn features(rep: &Value) -> Vec<String> {
+    let rows = feature_rows(rep);
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = vec![
+        String::new(),
+        "<details><summary>By feature</summary>".to_string(),
+        String::new(),
+        format!("| {} |", FEATURE_HEADERS.join(" | ")),
+        "|---|---:|---:|---:|---:|---:|---|".into(),
+    ];
+    for [tag, cost, share, n, waste, ratio, opportunity] in rows {
+        lines.push(format!(
+            "| {} | {cost} | {share} | {n} | {waste} | {ratio} | {opportunity} |",
+            esc(&tag, 100)
+        ));
+    }
+    lines.extend([String::new(), "</details>".into()]);
+    lines
 }
 
 fn footer(rep: &Value) -> Vec<String> {
@@ -419,6 +552,68 @@ fn footer(rep: &Value) -> Vec<String> {
     ]
 }
 
+/// Render only the simulation summary, never request content.
+pub(crate) fn what_if_markdown(rep: &Value) -> String {
+    use std::fmt::Write as _;
+    let amount = |v: &Value| {
+        v.as_str()
+            .and_then(crate::jsonutil::parse_decimal)
+            .map(crate::jsonutil::dec_str)
+            .unwrap_or_else(|| DASH.to_owned())
+    };
+    let field = |v: &Value| esc(v.as_str().unwrap_or_default(), 160);
+    let mut out = String::from(
+        "### Model cost simulation · Estimated\n\n| Baseline USD | Projected USD | Change USD | Change % |\n|---:|---:|---:|---:|\n",
+    );
+    let _ = writeln!(
+        out,
+        "| {} | {} | {} | {} |",
+        amount(&rep["base_effective_cost"]),
+        amount(&rep["projected_effective_cost"]),
+        amount(&rep["delta_cost"]),
+        amount(&rep["delta_pct"])
+    );
+    if let Some(routes) = rep["routes"].as_array() {
+        out.push_str(
+            "\n| Rule | Target | Matched | Matched % | Changed | Changed % |\n|---|---|---:|---:|---:|---:|\n",
+        );
+        for r in routes {
+            let _ = writeln!(
+                out,
+                "| {} | {} | {} | {} | {} | {} |",
+                field(&r["condition"]),
+                field(&r["target"]),
+                r["matched_requests"],
+                amount(&r["matched_share_pct"]),
+                r["changed_requests"],
+                amount(&r["changed_share_pct"])
+            );
+        }
+    }
+    for m in rep["mappings"].as_array().into_iter().flatten() {
+        let _ = writeln!(out, "\nModel map · {} → {}", field(&m["from"]), field(&m["to"]));
+    }
+    let _ = writeln!(out, "\n**Excluded records** · {}\n", rep["excluded_records"]);
+    for row in rep["exclusions"].as_array().into_iter().flatten() {
+        let _ = writeln!(
+            out,
+            "- {} × {} (baseline USD {})",
+            row["records"],
+            field(&row["reason"]),
+            amount(&row["baseline_cost"])
+        );
+    }
+    if let Some(caveats) = rep["caveats"].as_array() {
+        out.push_str("\n**Assumptions**\n\n");
+        for note in caveats {
+            let _ = writeln!(out, "- {}", field(note));
+        }
+    } else {
+        let _ = writeln!(out, "\n{}", field(&rep["assumption"]));
+    }
+    out
+}
+
 pub fn render(rep: &Value) -> String {
     let verdict = text_of(get(get(rep, "gates"), "verdict"));
     let mut head = vec![
@@ -427,6 +622,16 @@ pub fn render(rep: &Value) -> String {
         String::new(),
     ];
     head.extend(headline(rep));
+    if let Some(t) = rep.get("trend") {
+        head.push(String::new());
+        let change = pct(&t["cost_per_success_change_pct"], true);
+        let note = esc(t["note"].as_str().unwrap_or_default(), 180);
+        head.push(
+            format!("**Trend** · Cost per success {change} ({}). {note}", label(t))
+                .trim_end()
+                .to_string(),
+        );
+    }
     head.push(String::new());
     head.push("**Waste ledger** (measured waste and estimated opportunities are never added together)".to_string());
     head.push(String::new());
@@ -441,6 +646,7 @@ pub fn render(rep: &Value) -> String {
     head.push(String::new());
     let mut full = head.clone();
     full.extend(details(rep));
+    full.extend(features(rep));
     full.extend(footer(rep));
     let full = full.join("\n") + "\n";
     if full.chars().count() <= LIMIT {

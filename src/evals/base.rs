@@ -13,7 +13,14 @@ pub trait EvalReader: Sync {
         true
     }
     fn sniff(&self, path: &Path, head: &str) -> bool;
-    fn parse(&self, path: &Path) -> Result<Vec<EvalCase>>;
+    fn parse(&self, path: &Path) -> Result<Vec<EvalCase>> {
+        self.parse_stream(&mut crate::adapters::base::Source::open(path)?)
+    }
+    /// Built-in readers implement this method. Existing path-only implementations
+    /// can still be called with parse(path).
+    fn parse_stream(&self, _source: &mut crate::adapters::base::Source) -> Result<Vec<EvalCase>> {
+        Err(Error::input("this reader only supports parsing by path"))
+    }
 }
 
 pub fn to_bool(value: &Value, field: &str, src: &str, line: usize) -> Result<bool> {
@@ -31,9 +38,5 @@ pub fn to_bool(value: &Value, field: &str, src: &str, line: usize) -> Result<boo
         },
         _ => {}
     }
-    Err(Error::adapter(
-        src,
-        line,
-        format!("{field} must be a boolean, got {value}"),
-    ))
+    Err(Error::adapter(src, line, format!("{field} must be a boolean")))
 }

@@ -3,176 +3,251 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CogsBeacon — Cost per correct answer, on every pull request</title>
+<title>CogsBeacon: see what each right AI answer costs, on every pull request</title>
+<meta name="description" content="CogsBeacon joins your LLM usage logs to your eval results and shows cost per successful outcome on every pull request. Free, open source and offline.">
+<meta name="theme-color" content="#081b30">
+<link rel="canonical" href="https://cogsbeacon.dalecabra.com/">
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEUHGi+ZgVP99diRe1EUJDT36M3vaVT9yGuih1UAAAAkM0P+0251aEoADSfxclwAAFUIGjAHGjAHGzAzOTpKSkLnuGQGFzEHFy9GRj7//+FVVUzj3McvLTdxQUNmXEeVlo6lVk24l1rJq2fPxbI+QT03RFBZNz1EOEFaZGhtdHR8gX6JTUq8uKnNpV/Ku6na1cD4eGEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADS8LmLAAAAQHRSTlP+///+/v////8A///+/v8DVI/c//7/HSD/////////////////////////////////AAAAAAAAAAAAAAAAAAAAAhPX2wAAAQ9JREFUeNqFk+l6gyAQRdmsG2hwSVyyp026t+//dAVEbC0Tz997PpkLDorzeCML5KGQGxWiPF4hkFWco3u5NtCa8YrBxhpJRiMMOxIVjGIcKafxOmp8LWCqHPrLEWJyjOCcR+OUnJf/BOeUiKYK6hEMET6loSLtAAHTOjTCaUn48AhUV8b1cAQW8xbmPijvGm2k9Xb6gsv2TalrVucwPFdTi0iVo/uqtNckDkFPSB8c3BHcZQPvLVG0F/AFv4ihhx6QBZYEELbZwPcNEK4Plh0g7EbhDRCO2ZBnR0D4HIe8QCWIJfD3TIjjyf6VfxBdO+bts1CxnAsvZJyBvAom1WbMZ0gcTC/O4uotL+/C+v8A59oQVt6uDygAAAAASUVORK5CYII=">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CogsBeacon">
+<meta property="og:title" content="The cheaper model cost more.">
+<meta property="og:description" content="CogsBeacon shows what each right AI answer costs, on every pull request. Free, open source and offline.">
+<meta property="og:url" content="https://cogsbeacon.dalecabra.com/">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"CogsBeacon","url":"https://cogsbeacon.dalecabra.com/","description":"Joins LLM usage logs to eval results and reports cost per successful outcome on every pull request.","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Swanand Tanavade","url":"https://dalecabra.com/about/"}}
+</script>
 <style>
   :root {
-    --bg: #f8fafc;
-    --card: #ffffff;
-    --ink: #0f172a;
-    --muted: #475569;
-    --border: #e2e8f0;
-    --accent: #2563eb;
-    --accent-dark: #1d4ed8;
-    --measured-bg: #dbeafe;
-    --measured-ink: #1e40af;
-    --est-bg: #f3e8ff;
-    --est-ink: #6b21a8;
-    --na-bg: #f1f5f9;
-    --na-ink: #475569;
-    --code-bg: #0f172a;
-    --code-ink: #e2e8f0;
+    color-scheme: dark;
+    --night: #081b30;
+    --deep: #051322;
+    --rule: #28465f;
+    --ink: #f4f9ff;
+    --soft: #c4dbe8;
+    --lamp: #ffc96b;
+    --lit: #ffe6ab;
+    --paper: #f3f7fa;
+    --paper-ink: #0a2336;
+    --paper-soft: #42566a;
+    --paper-rule: #c9d6e0;
+    --gap: clamp(3.5rem, 8vw, 6.5rem);
+    --edge: clamp(1.25rem, 5vw, 2.5rem);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body {
     margin: 0;
-    background: var(--bg);
+    overflow-x: clip;
+    background: var(--night);
     color: var(--ink);
-    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font: 1.0625rem/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%;
   }
-  .wrap { max-width: 920px; margin: 0 auto; padding: 40px 20px 64px; }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 36px; }
-  .brand { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
-  nav { display: flex; gap: 18px; font-size: 14px; }
-  nav a { color: var(--muted); text-decoration: none; font-weight: 500; }
-  nav a:hover { color: var(--ink); }
-  .hero {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 36px 32px;
-    margin-bottom: 24px;
-  }
-  h1 { margin: 0 0 12px; font-size: 32px; line-height: 1.2; letter-spacing: -0.025em; }
-  .lead { margin: 0 0 24px; font-size: 16px; color: var(--muted); max-width: 68ch; }
-  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
-  .btn {
+  .wide { max-width: 70rem; margin-inline: auto; padding-inline: var(--edge); }
+  h1, h2 { margin: 0; font-weight: 750; letter-spacing: -0.03em; line-height: 1.05; text-wrap: balance; }
+  h1 { font-size: clamp(2.5rem, 5.4vw, 4.25rem); letter-spacing: -0.04em; line-height: 1; }
+  h2 { font-size: clamp(1.75rem, 4vw, 2.75rem); }
+  p { margin: 0; max-width: 60ch; text-wrap: pretty; }
+  a { color: var(--lamp); text-underline-offset: 0.2em; }
+  a:focus-visible, pre:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; border-radius: 4px; }
+  code, pre { font-family: var(--mono); font-size: 0.9em; }
+
+  header { padding-block: 1.25rem; }
+  header .wide { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.5rem 2rem; }
+  .brand { font-size: 1.375rem; font-weight: 750; letter-spacing: -0.03em; }
+  .brand span { color: var(--lamp); }
+  nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+  nav a { color: var(--soft); text-decoration: none; padding-block: 0.375rem; }
+  nav a:hover { color: var(--ink); text-decoration: underline; }
+
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .say { display: grid; gap: 1.5rem; padding-block: clamp(2.5rem, 7vw, 5.5rem) clamp(1.5rem, 5vw, 5.5rem); }
+  .say .lead { font-size: 1.25rem; line-height: 1.5; color: var(--soft); }
+  .do { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; max-width: none; }
+  .go {
     display: inline-block;
-    padding: 10px 18px;
-    border-radius: 8px;
-    font-weight: 600;
-    font-size: 14px;
+    padding: 0.8rem 1.4rem;
+    border-radius: 0.5rem;
+    background: var(--lamp);
+    color: var(--night);
+    font-weight: 700;
     text-decoration: none;
   }
-  .btn-primary { background: var(--accent); color: #fff; }
-  .btn-primary:hover { background: var(--accent-dark); }
-  .btn-secondary { background: #fff; color: var(--ink); border: 1px solid var(--border); }
-  .btn-secondary:hover { background: #f1f5f9; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 24px; }
-  .card {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 20px 22px;
+  .go:hover { background: var(--lit); }
+  .go:focus-visible { outline-color: var(--ink); }
+  .fine { font-size: 0.9375rem; color: var(--soft); }
+  .coast { display: block; width: 100vw; margin-inline: calc(50% - 50vw); height: auto; align-self: end; }
+
+  .paper { background: var(--paper); color: var(--paper-ink); }
+  .paper .wide { display: grid; gap: 1.5rem; padding-block: var(--gap); }
+  .paper .fine { color: var(--paper-soft); }
+  .paper .turn { font-size: 1.25rem; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 0.9rem 0.75rem; border-bottom: 1px solid var(--paper-rule); text-align: right; vertical-align: baseline; font-weight: 400; }
+  th:first-child { text-align: left; }
+  thead th { font-size: 0.9375rem; color: var(--paper-soft); }
+  .lit th, .lit td { background: var(--lit); border-bottom: 0; font-weight: 750; font-size: clamp(1rem, 2.4vw, 1.5rem); letter-spacing: -0.01em; padding-block: 1.25rem; }
+
+  .ask { padding-block: var(--gap); }
+  dl { margin: 2.5rem 0 0; }
+  dl div { display: grid; gap: 0.5rem; padding-block: 1.5rem; border-top: 1px solid var(--rule); }
+  dt { font-size: 1.1875rem; font-weight: 650; line-height: 1.35; }
+  dd { margin: 0; max-width: 62ch; color: var(--soft); }
+
+  .run { padding-bottom: var(--gap); }
+  .run .wide { display: grid; gap: 1.25rem; }
+  .run p { color: var(--soft); }
+  pre { margin: 0; padding: 1.25rem 1.5rem; border: 1px solid var(--rule); border-radius: 0.5rem; background: var(--deep); overflow-x: auto; line-height: 1.7; }
+
+  .help { background: var(--lamp); color: var(--night); }
+  .help .wide { display: grid; gap: 1.25rem; padding-block: var(--gap); }
+  .help a { color: var(--night); }
+  .help .go { background: var(--night); color: var(--ink); }
+  .help .go:hover { background: #12304f; }
+  .help .go:focus-visible { outline-color: var(--night); }
+
+  footer { padding-block: 2rem; font-size: 0.9375rem; color: var(--soft); }
+  footer .wide { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem 2rem; }
+  footer a { color: inherit; }
+  footer nav a { padding-block: 0; }
+
+  @media (min-width: 60rem) {
+    .hero { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 1rem; }
+    .coast { width: calc(100% + max(0px, (100vw - 70rem) / 2) + var(--edge)); max-width: none; margin-inline: 0; }
+    dl div { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 2rem; }
   }
-  .card h2 { margin: 0 0 8px; font-size: 16px; }
-  .card p { margin: 0; font-size: 14px; color: var(--muted); }
-  .section {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 24px 26px;
-    margin-bottom: 24px;
+  @media (max-width: 34rem) {
+    th, td { padding-inline: 0.375rem; font-size: 0.9375rem; }
+    header nav a:last-child { display: none; }
   }
-  .section h2 { margin: 0 0 12px; font-size: 19px; letter-spacing: -0.015em; }
-  pre {
-    margin: 12px 0 0;
-    padding: 14px 16px;
-    border-radius: 8px;
-    background: var(--code-bg);
-    color: var(--code-ink);
-    overflow-x: auto;
-    font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  @media (prefers-reduced-motion: no-preference) {
+    .beam { transform-box: fill-box; transform-origin: 100% 95%; animation: sweep 1.8s cubic-bezier(0.2, 0.7, 0.1, 1) both; }
+    @keyframes sweep { from { transform: rotate(16deg); opacity: 0; } to { transform: rotate(0deg); opacity: 1; } }
   }
-  code { font: 13px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-  .pill {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-    margin-right: 6px;
-  }
-  .p-m { background: var(--measured-bg); color: var(--measured-ink); }
-  .p-e { background: var(--est-bg); color: var(--est-ink); }
-  .p-n { background: var(--na-bg); color: var(--na-ink); }
-  ul { margin: 10px 0 0; padding-left: 20px; color: var(--muted); }
-  li { margin-bottom: 6px; }
-  footer { margin-top: 32px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
-  footer a { color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand">CogsBeacon</div>
-    <nav>
-      <a href="./demo.html">Live Demo Report</a>
+<header>
+  <div class="wide">
+    <div class="brand">Cogs<span>Beacon</span></div>
+    <nav aria-label="Main">
+      <a href="./demo.html">Demo report</a>
       <a href="https://github.com/Dalecabra/CogsBeacon">GitHub</a>
-      <a href="https://dalecabra.com">Dalecabra</a>
+      <a href="https://github.com/Dalecabra/CogsBeacon/blob/main/docs/FOR_BUYERS.md">Security and license</a>
+      <a href="https://dalecabra.com/">Dalecabra</a>
     </nav>
-  </header>
-
-  <section class="hero">
-    <h1>Cost per correct answer, on every pull request.</h1>
-    <p class="lead">
-      An offline Rust CLI and GitHub Action that reads the LLM usage logs you already have, joins them with your eval
-      results, and reports three numbers on every PR: cost per successful outcome, projected monthly AI COGS change,
-      and gross-margin impact. Zero API keys, zero telemetry, zero prompt text stored.
-    </p>
-    <div class="cta">
-      <a class="btn btn-primary" href="./demo.html">Open live sample report.html</a>
-      <a class="btn btn-secondary" href="https://github.com/Dalecabra/CogsBeacon">View on GitHub</a>
-    </div>
-  </section>
-
-  <div class="grid">
-    <div class="card">
-      <h2>Three headline numbers</h2>
-      <p>Cost per successful outcome, projected monthly AI COGS delta, and gross-margin impact in percentage points — not raw token counts.</p>
-    </div>
-    <div class="card">
-      <h2>Measured waste ledger</h2>
-      <p>Separates measured retry and failed-call waste from estimated cache-opportunity, output-bloat, and agent-loop savings.</p>
-    </div>
-    <div class="card">
-      <h2>Checkable, not trusted</h2>
-      <p>Every report embeds input, pricing, and config SHA-256 hashes. Run <code>cogsbeacon verify</code> to prove the output is byte-identical.</p>
-    </div>
   </div>
+</header>
 
-  <section class="section">
-    <h2>Quickstart (3 minutes)</h2>
-    <p style="margin:0;color:var(--muted);">One workflow: run <code>cogsbeacon report</code>, read the three headline numbers, and act on the top waste fix.</p>
-    <pre>cargo install --git https://github.com/Dalecabra/CogsBeacon --locked
-cogsbeacon report --usage examples/demo/usage-head.jsonl --evals examples/demo/evals-head.jsonl</pre>
-    <p style="margin:12px 0 0;font-size:14px;color:var(--muted);">
-      Writes <code>.cogsbeacon/report.json</code>, <code>.cogsbeacon/report.md</code> (for PR comments), and a static, zero-JavaScript
-      <code>.cogsbeacon/report.html</code> you can open directly from disk or CI artifacts.
-    </p>
+<main>
+  <section class="wide hero">
+    <div class="say">
+      <h1>The cheaper model cost more.</h1>
+      <p class="lead">In the demo, a support app moves triage to a cheaper model. The AI bill falls 8.5%, but two more answers come back wrong, so each right answer costs 5.9% more. CogsBeacon puts that on the pull request, before the change ships.</p>
+      <p class="do"><a class="go" href="./demo.html">Read the demo report</a> <a href="https://github.com/Dalecabra/CogsBeacon">Get it on GitHub</a></p>
+      <p class="fine">Free and open source. It runs on your own machine and needs no provider keys.</p>
+    </div>
+    <svg class="coast" viewBox="470 -40 610 270" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="beam"><stop offset=".08" stop-color="#ffdf87" stop-opacity="0"/><stop offset="1" stop-color="#ffdf87" stop-opacity=".8"/></linearGradient>
+        <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#197387"/><stop offset="1" stop-color="#0a344c"/></linearGradient>
+        <linearGradient id="shore"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".22" stop-color="#fff"/></linearGradient>
+        <radialGradient id="dusk" gradientUnits="userSpaceOnUse" cx="930" cy="190" r="224" gradientTransform="matrix(1.7 0 0 1 -651 0)"><stop stop-color="#17667c"/><stop offset=".45" stop-color="#11455c" stop-opacity=".7"/><stop offset="1" stop-color="#081b30" stop-opacity="0"/></radialGradient>
+        <radialGradient id="glow"><stop stop-color="#fff0af"/><stop offset=".2" stop-color="#ffca6d" stop-opacity=".5"/><stop offset="1" stop-color="#ffca6d" stop-opacity="0"/></radialGradient>
+        <mask id="fade" maskUnits="userSpaceOnUse" x="470" y="-40" width="610" height="270"><rect x="470" y="-40" width="610" height="270" fill="url(#shore)"/></mask>
+      </defs>
+      <g mask="url(#fade)">
+        <path fill="url(#dusk)" d="M470-40h610v270H470z"/>
+        <g fill="#a5e8ea"><circle cx="592" cy="30" r="1.600"/><circle cx="534" cy="122" r="1"/><circle cx="750" cy="106" r="1.800"/><circle cx="806" cy="2" r="1"/><circle cx="1032" cy="88" r="1.600"/><circle cx="957" cy="29" r="1.200"/><circle cx="630" cy="96" r="1.200"/><circle cx="716" cy="-12" r="1.300"/></g>
+        <path fill="#103f56" d="M510 190 615 158 643 162 705 143 741 155 816 136 886 171 972 117 998 125 1080 93V230H510z"/>
+        <path fill="#0c3049" d="M467 197 607 180 680 167 705 171 775 164 863 174 934 162 1000 144 1040 151 1080 140V230H467z"/>
+        <path fill="url(#sea)" d="M410 230 609 181H1080V230Z"/>
+        <path fill="none" stroke="#69cecf" stroke-width="2" stroke-linecap="round" opacity=".56" d="M631 188h50m21 0h114m110 3h45m24 0h85M599 199h120m15 0h50m160 5h38m20 0h61M578 216h131m21 0h39m235 4h86"/>
+      </g>
+      <path class="beam" fill="url(#beam)" d="M890 61 438 -18v82l452 6z"/>
+      <path fill="#ffdf87" opacity=".17" d="M1080 38 891 61v9l189 13z"/>
+      <path fill="#081d31" d="M697 230 721 216 770 212 788 192 823 182 844 160 908 155 945 171 965 198 993 211 1048 230z"/>
+      <path fill="#225168" d="M772 212 789 192 824 182 844 160 877 160 847 173 831 192 806 194z"/>
+      <path fill="#fff4d7" d="M878 79h24l14 82h-52z"/>
+      <path fill="#ed6954" d="M874 99h32l4 23h-40z"/>
+      <path fill="#133349" opacity=".4" d="M890 80h12l14 81h-26z"/>
+      <path fill="#0a2336" d="M882 161v-14a6 6 0 0 1 12 0v14zM881 87h5v8h-5zM870 73h40l-7 9h-26z"/>
+      <circle cx="890" cy="65" r="58" fill="url(#glow)"/>
+      <path fill="#ffdc78" d="M878 54h24v20h-24z"/>
+      <path fill="none" stroke="#081d31" stroke-width="4" d="M890 29v15m-13 9v20m26 0V53m-34 21h42"/>
+      <path fill="#f98461" d="M871 55 890 39 909 55z"/>
+      <circle cx="890" cy="65" r="6" fill="#fffde4"/>
+    </svg>
   </section>
 
-  <section class="section">
-    <h2>Evidence contract</h2>
-    <p style="margin:0 0 10px;color:var(--muted);">Every number is labeled so finance and engineering know what is measured vs. assumed:</p>
-    <p style="margin:0 0 8px;"><span class="pill p-m">Measured</span> Computed directly from fields in your logs, priced at the bundled snapshot (2,292 models).</p>
-    <p style="margin:0 0 8px;"><span class="pill p-e">Estimated</span> Depends on a stated assumption printed next to the number (never summed with measured waste).</p>
-    <p style="margin:0;"><span class="pill p-n">Not available</span> Your inputs cannot support it; the note names the exact input that would.</p>
+  <section class="paper" id="demo">
+    <div class="wide">
+      <h2>One pull request, counted two ways</h2>
+      <p class="turn">Total spend says ship it. Cost per right answer says stop.</p>
+      <table>
+        <thead>
+          <tr><th scope="col">Demo result</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Change</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Total usage cost</th><td>$1.37</td><td>$1.25</td><td>8.5% lower</td></tr>
+          <tr><th scope="row">Cost of the tested answers</th><td>$0.5100</td><td>$0.4320</td><td>15.3% lower</td></tr>
+          <tr><th scope="row">Right answers, out of 12</th><td>10</td><td>8</td><td>2 fewer</td></tr>
+          <tr class="lit"><th scope="row">Cost per right answer</th><td>$0.0510</td><td>$0.0540</td><td>5.9% higher</td></tr>
+        </tbody>
+      </table>
+      <p>At 200,000 right answers a month, that is an estimated $600 more every month. The demo allows $500, so the check fails.</p>
+      <p class="fine">The data is synthetic and checked into the repository, so you can rebuild the same report yourself. The report calls this figure cost per successful outcome.</p>
+    </div>
   </section>
 
-  <section class="section">
-    <h2>Works with your existing logs</h2>
-    <ul>
-      <li><strong>Request-level adapters:</strong> OpenTelemetry GenAI (<code>otel</code>), Amazon Bedrock, LiteLLM SpendLogs, Langfuse, and native <code>jsonl</code>.</li>
-      <li><strong>Billing reconciliation:</strong> OpenAI Usage/Costs API and Anthropic Usage/Cost reports via <code>--billing</code>.</li>
-      <li><strong>Eval readers:</strong> Promptfoo JSON/JSONL and native <code>jsonl</code>.</li>
-      <li><strong>Fork-safe GitHub Action:</strong> Read-only <code>pull_request</code> producer + privileged <code>workflow_run</code> comment job — never uses <code>pull_request_target</code>.</li>
-    </ul>
+  <section class="ask">
+    <div class="wide">
+      <h2>Before you run it on your data</h2>
+      <dl>
+        <div><dt>What does it read?</dt><dd>Logs you already have, from OpenTelemetry, Amazon Bedrock, LiteLLM, Langfuse or plain JSONL. Add your Promptfoo or JSONL eval results. OpenAI and Anthropic exports let you compare a report with what you were billed.</dd></div>
+        <div><dt>Where does our data go?</dt><dd>It stays with you. The command-line tool opens no network connection and sends no telemetry. Prompts and responses are hashed in memory or ignored. If you add the GitHub Action, its comments show costs, model names and feature tags, so keep the tags generic.</dd></div>
+        <div><dt>Will finance trust the number?</dt><dd>Every figure is labeled measured, estimated or not available. Run <code>cogsbeacon verify</code> and it rebuilds the report from the same files to confirm that it matches. Prices come from a dated snapshot of 2,495 models, so compare them with your invoice.</dd></div>
+        <div><dt>How many test cases do we need?</dt><dd>More than the demo's 12. With a small set, one or two answers swing the result. Let it comment without blocking anyone until you have enough cases to trust it.</dd></div>
+        <div><dt>What does it cost?</dt><dd>Nothing, including for commercial use. The license is Apache-2.0. Dalecabra charges for help, not for the tool.</dd></div>
+      </dl>
+    </div>
   </section>
 
-  <footer>
-    <span>Apache-2.0 · Offline Rust CLI &amp; GitHub Action · Zero JS, zero trackers</span>
-    <span><a href="./demo.html">Sample report</a> · <a href="https://github.com/Dalecabra/CogsBeacon">Dalecabra/CogsBeacon</a> · <a href="https://dalecabra.com">dalecabra.com</a></span>
-  </footer>
-</div>
+  <section class="run">
+    <div class="wide">
+      <h2>Run the demo yourself</h2>
+      <pre tabindex="0"><code>git clone https://github.com/Dalecabra/CogsBeacon
+cd CogsBeacon
+cargo build --release --locked
+./target/release/cogsbeacon report \
+  --usage examples/demo/usage-head.jsonl \
+  --evals examples/demo/evals-head.jsonl \
+  --config examples/demo/cogsbeacon.toml \
+  --baseline examples/demo/base/report.json</code></pre>
+      <p>You need Rust 1.85 or newer. Open <code>.cogsbeacon/report.html</code> when it finishes. Exit code 1 is expected, because the demo is built to break its cost limit.</p>
+    </div>
+  </section>
+
+  <section class="help">
+    <div class="wide">
+      <h2>Want this number for your own product?</h2>
+      <p>The AI &amp; Data Readiness Audit takes one week and costs $3,500. You get a review of your code, prompts and data pipeline, 50 to 100 test cases you can run yourself, one priority fix as a pull request, and your AI spend by workflow with a payback model for finance.</p>
+      <p class="do"><a class="go" href="https://dalecabra.com/book/?lane=fit-call&amp;utm_source=cogsbeacon&amp;utm_medium=landing">Book a free 15-minute call</a> <a href="https://dalecabra.com/services/">See services and prices</a></p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wide">
+    <span>© 2026 Swanand Tanavade, trading as <a href="https://dalecabra.com/">Dalecabra</a></span>
+    <nav aria-label="Project">
+      <a href="https://github.com/Dalecabra/CogsBeacon/blob/main/LICENSE">Apache-2.0 license</a>
+      <a href="https://github.com/Dalecabra/CogsBeacon/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/Dalecabra/CogsBeacon/blob/main/TRADEMARKS.md">Name policy</a>
+    </nav>
+  </div>
+</footer>
 </body>
 </html>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Integration tests for `cogsbeacon focus` (SPEC-CHANGE Y3).
 
+mod common;
 use cogsbeacon::cli::execute;
 use cogsbeacon::focus::FOCUS_HEADERS;
 use rust_decimal::Decimal;
@@ -40,7 +41,7 @@ fn focus_export_matches_report_total_and_is_deterministic() {
     assert!(rows > 0);
 
     // Compare against report.json effective_cost
-    let out_dir = std::env::temp_dir().join("cb_focus_cmp_test");
+    let out_dir = common::tmpdir().join("cb_focus_cmp_test");
     let _ = std::fs::remove_dir_all(&out_dir);
     let rep = execute([
         "cogsbeacon",
@@ -65,7 +66,7 @@ fn focus_export_matches_report_total_and_is_deterministic() {
 fn focus_export_writes_file_and_preserves_privacy() {
     let usage = fixture("tests/fixtures/adapters/jsonl/input.jsonl");
     let pricing = fixture("tests/fixtures/pricing_test.json");
-    let out_file = std::env::temp_dir().join("cb_focus_privacy.csv");
+    let out_file = common::tmpdir().join("cb_focus_privacy.csv");
     let _ = std::fs::remove_file(&out_file);
     let o = execute([
         "cogsbeacon",

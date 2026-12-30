@@ -139,11 +139,8 @@ fn record_from_row(obj: &Map<String, Value>, src: &str, line: usize) -> Result<R
     Ok(r)
 }
 
-fn parse_csv(path: &Path, src: &str) -> Result<Vec<Record>> {
-    let mut rdr = csv::ReaderBuilder::new()
-        .flexible(true)
-        .from_path(path)
-        .map_err(|e| Error::input(format!("{src}: {e}")))?;
+fn parse_csv(source: &mut Source, src: &str) -> Result<Vec<Record>> {
+    let mut rdr = csv::ReaderBuilder::new().flexible(true).from_reader(&mut source.reader);
     let headers = rdr
         .headers()
         .map_err(|e| Error::adapter(src, 1, format!("invalid CSV header: {e}")))?
@@ -179,9 +176,9 @@ fn parse_csv(path: &Path, src: &str) -> Result<Vec<Record>> {
     Ok(out)
 }
 
-fn parse_json(path: &Path, src: &str) -> Result<Vec<Record>> {
+fn parse_json(source: &mut Source, src: &str) -> Result<Vec<Record>> {
     let mut out = Vec::new();
-    each_json(path, src, |line, v| {
+    each_json_stream(&mut source.reader, src, |line, v| {
         let Value::Object(o) = v else {
             return Err(Error::adapter(src, line, "expected a JSON object"));
         };
@@ -221,17 +218,14 @@ impl Adapter for LitellmAdapter {
         let first = h.lines().next().unwrap_or("");
         first.contains("request_id") && first.contains("prompt_tokens") && first.contains("startTime")
     }
-    fn parse(&self, path: &Path) -> Result<Vec<Record>> {
-        let src = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let head = read_head(path)?;
+    fn parse_stream(&self, source: &mut Source) -> Result<Vec<Record>> {
+        let src = source.name.clone();
+        let head = source.head()?;
         let h = head.trim_start();
         if h.starts_with('[') || h.starts_with('{') {
-            parse_json(path, &src)
+            parse_json(source, &src)
         } else {
-            parse_csv(path, &src)
+            parse_csv(source, &src)
         }
     }
 }

@@ -2,13 +2,106 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CogsBeacon Report · WARN</title>
-<style>:root{color-scheme:light;}body{margin:0;padding:24px;background:#f8fafc;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;}.wrap{max-width:960px;margin:0 auto;}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px;}header h1{margin:0;font-size:22px;font-weight:700;}.badge{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;font-size:13px;letter-spacing:.04em;border:1px solid;}.badge-pass{background:#dcfce7;color:#166534;border-color:#22c55e;}.badge-warn{background:#fef3c7;color:#92400e;border-color:#f59e0b;}.badge-fail{background:#fee2e2;color:#991b1b;border-color:#ef4444;}.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-bottom:20px;}.stat-card,.panel{background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:16px 18px;}.panel{margin-bottom:18px;}.stat-title{font-size:13px;color:#475569;margin-bottom:6px;}.stat-value{font-size:28px;font-weight:700;letter-spacing:-.02em;margin-bottom:6px;}.stat-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;}.stat-sub,.stat-note,.muted{color:#475569;font-size:13px;}.stat-note{margin-top:6px;}.ev-pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;}.ev-measured{background:#dbeafe;color:#1e40af;}.ev-estimated{background:#f3e8ff;color:#6b21a8;}.ev-na{background:#f1f5f9;color:#475569;}h2{margin:0 0 6px;font-size:18px;}h3{margin:16px 0 8px;font-size:15px;}.waste-list{list-style:none;padding:0;margin:12px 0;display:flex;flex-direction:column;gap:12px;}.waste-item{border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;background:#f8fafc;}.waste-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;}.waste-head{display:flex;align-items:center;gap:8px;min-width:220px;flex:1;}.waste-bar{display:flex;align-items:center;}.waste-nums{display:flex;gap:12px;font-size:13px;color:#334155;font-variant-numeric:tabular-nums;}.waste-fix{margin-top:6px;font-size:13px;color:#334155;}.measured-summary{margin:12px 0 0;font-size:14px;}details summary{cursor:pointer;font-weight:600;font-size:16px;}table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:14px;}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #e2e8f0;}th{background:#f8fafc;font-weight:600;color:#334155;}td.num{font-variant-numeric:tabular-nums;}footer{margin-top:16px;font-size:12px;color:#475569;}code{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;background:#f1f5f9;padding:1px 4px;border-radius:4px;}</style>
+<style>:root{
+  color-scheme:light dark;
+  --page:#f5f7fa;--card:#fff;--ink:#0f172a;--muted:#475569;--line:#dce3ed;
+  --accent:#1558a5;--track:#e2e8f0;--measured:#dc2626;--estimate:#2563eb;
+  --m-fg:#1e40af;--m-bg:#dbeafe;--e-fg:#6b21a8;--e-bg:#f3e8ff;--n-fg:#475569;--n-bg:#f1f5f9;
+  --pass:#166534;--pass-bg:#dcfce7;--warn:#92400e;--warn-bg:#fef3c7;--fail:#991b1b;--fail-bg:#fee2e2;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --page:#0b1220;--card:#111827;--ink:#e5e7eb;--muted:#9ca3af;--line:#334155;
+    --accent:#93c5fd;--track:#334155;--measured:#f87171;--estimate:#60a5fa;
+    --m-fg:#dbeafe;--m-bg:#1e3a8a;--e-fg:#f3e8ff;--e-bg:#581c87;--n-fg:#cbd5e1;--n-bg:#1f2937;
+    --pass:#dcfce7;--pass-bg:#14532d;--warn:#fef3c7;--warn-bg:#78350f;--fail:#fee2e2;--fail-bg:#7f1d1d;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:clamp(12px,3vw,36px);font:15px/1.5 system-ui,sans-serif;color:var(--ink);background:var(--page);font-variant-numeric:tabular-nums}
+.wrap{max-width:1080px;margin:auto}
+header,.waste-row,.waste-head,.waste-nums,.stat-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,.waste-row{justify-content:space-between}
+header{padding-bottom:20px}
+header h1{margin:0;font-size:24px;letter-spacing:-.03em}
+.badge,.ev-pill{display:inline-block;border-radius:99px;font-size:12px;font-weight:650;padding:3px 10px}
+.badge{font-size:13px;letter-spacing:.05em;padding:5px 16px}
+.badge-pass{color:var(--pass);background:var(--pass-bg)}
+.badge-warn{color:var(--warn);background:var(--warn-bg)}
+.badge-fail{color:var(--fail);background:var(--fail-bg)}
+.ev-measured{color:var(--m-fg);background:var(--m-bg)}
+.ev-estimated{color:var(--e-fg);background:var(--e-bg)}
+.ev-na{color:var(--n-fg);background:var(--n-bg)}
+fieldset{min-width:0;margin:0;padding:0;border:0}
+input[type=radio],legend{position:absolute;width:1px;height:1px;margin:-1px;padding:0;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+label{display:inline-block;cursor:pointer;font-size:14px;padding:10px 14px;border-bottom:3px solid transparent;color:var(--muted);font-weight:600}
+input:checked+label{border-color:var(--accent);color:var(--accent)}
+input:focus-visible+label,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+label:hover{background:var(--card)}
+.view{border-top:1px solid var(--line);padding-top:20px}
+@media screen{
+  .view{display:none}
+  #overview:checked~.overview,#models:checked~.models,#gates:checked~.gates,#verify:checked~.verify{display:block}
+}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:14px;margin-bottom:18px}
+.panel,.stat-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:clamp(14px,2vw,22px);min-width:0}
+.panel{margin-bottom:18px;overflow-x:auto}
+.stat-title,.stat-sub,.stat-note,.muted,.note,footer,.waste-fix{color:var(--muted);font-size:13px}
+.stat-title{font-weight:600}
+.stat-value{font-size:30px;letter-spacing:-.025em;font-weight:650;margin:4px 0 8px;overflow-wrap:anywhere}
+.stat-note,.waste-fix{margin-top:8px}
+.stat-meta,.waste-nums{font-size:13px;gap:8px}
+h2,summary{font-size:18px;font-weight:650;margin:0 0 4px}
+summary{cursor:pointer}
+h3{font-size:16px;margin:18px 0 8px}
+p{margin:6px 0 10px}
+.waste-list{list-style:none;margin:0;padding:0}
+.waste-item{padding:16px 0;border-top:1px solid var(--line);break-inside:avoid}
+.waste-head{flex:1 1 260px}
+.waste-bar{display:flex;flex:0 1 200px}
+.waste-bar svg{max-width:100%}
+.waste-nums{justify-content:flex-end;flex:1 1 295px}
+.track{fill:var(--track)}.measured{fill:var(--measured)}.estimated{fill:var(--estimate)}
+.measured-summary{padding-top:12px;margin-bottom:0;border-top:1px solid var(--line)}
+.trend figure{display:inline-block;max-width:100%;margin:12px 20px 4px 0}
+.trend svg{display:block;max-width:100%;color:var(--accent)}
+.trend polyline{fill:none;stroke:currentColor;stroke-width:2}.trend circle{fill:currentColor}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0}
+th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}
+th{background:var(--page);font-size:13px;color:var(--muted)}
+td.num{white-space:nowrap}
+li+li{margin-top:6px}
+footer{font-size:12px;overflow-wrap:anywhere}
+code,pre{font:13px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+pre{user-select:all;background:var(--page);border-left:3px solid var(--accent);padding:16px;white-space:pre-wrap}
+.verify td{overflow-wrap:anywhere}
+@media(max-width:720px){
+  label{width:50%;font-size:13px;padding:10px 4px}
+  .waste-nums{justify-content:flex-start}
+  .panel{overflow-wrap:anywhere}
+  .verify th,.verify td{display:block}
+}
+@media print{
+  :root{color-scheme:light;--card:white;--page:white;--ink:black;--muted:#333;--line:#aaa}
+  body{padding:0;font-size:11pt}
+  .view{display:block;border:0;padding:0}
+  label{display:none}
+  .panel{overflow:visible}
+  table{font-size:9pt;table-layout:fixed;overflow-wrap:anywhere}
+  th,td{padding:4px}
+  tr,.stat-card{break-inside:avoid}
+  code,pre{font-size:9pt}
+}
+</style>
 </head>
 <body>
 <main class="wrap">
 <header><h1>CogsBeacon</h1><span class="badge badge-warn">WARN</span></header>
+<fieldset><legend>Report section</legend>
+<input type="radio" name="section" id="overview" checked><label for="overview">Overview &amp; waste</label><input type="radio" name="section" id="models"><label for="models">Models &amp; features</label><input type="radio" name="section" id="gates"><label for="gates">Gates &amp; assumptions</label><input type="radio" name="section" id="verify"><label for="verify">Verify</label><div class="view overview">
 <section class="stats-grid" aria-label="Headline metrics">
 <div class="stat-card"><div class="stat-title">Cost per successful outcome</div><div class="stat-value">$0.0124</div><div class="stat-meta"><span class="ev-pill ev-measured">Measured</span></div></div>
 <div class="stat-card"><div class="stat-title">Projected monthly AI COGS</div><div class="stat-value">—</div><div class="stat-meta"><span class="ev-pill ev-na">Not available</span></div><div class="stat-note">Pass --baseline &lt;base report.json&gt; to compare with the base branch.</div></div>
@@ -18,16 +111,17 @@
 <h2>Waste ledger</h2>
 <p class="muted">Measured waste and estimated opportunities are never added together.</p>
 <ol class="waste-list">
-<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Repeated prompt prefixes with no cache hits</strong><span class="ev-pill ev-estimated">Estimated</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" fill="#e2e8f0"/><rect x="0" y="0" width="200" height="12" rx="3" fill="#2563eb"/></svg></div><div class="waste-nums"><span><strong>$0.0184–$0.0360</strong> in window</span><span>$0.0791–$0.1543 / mo</span><span>3 call(s)</span></div></div><div class="waste-fix">Put the stable system prompt and tools first and enable prompt caching for this model.</div></li>
-<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Failed calls (billed tokens)</strong><span class="ev-pill ev-measured">Measured</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" fill="#e2e8f0"/><rect x="0" y="0" width="75" height="12" rx="3" fill="#dc2626"/></svg></div><div class="waste-nums"><span><strong>$0.0135</strong> in window</span><span>$0.0579 / mo</span><span>1 call(s)</span></div></div><div class="waste-fix">Validate inputs before calling, set max_tokens, and fix the top error_type.</div></li>
-<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Retried or duplicated calls</strong><span class="ev-pill ev-estimated">Estimated</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" fill="#e2e8f0"/><rect x="0" y="0" width="23" height="12" rx="3" fill="#2563eb"/></svg></div><div class="waste-nums"><span><strong>$0.0041</strong> in window</span><span>$0.0177 / mo</span><span>2 call(s)</span></div></div><div class="waste-fix">Add idempotency keys, cap retries with backoff, and stop retrying non-retryable errors.</div></li>
-<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Agent runs longer than the step limit</strong><span class="ev-pill ev-estimated">Estimated</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" fill="#e2e8f0"/><rect x="0" y="0" width="0" height="12" rx="3" fill="#2563eb"/></svg></div><div class="waste-nums"><span><strong>$0.0000</strong> in window</span><span>$0.0000 / mo</span><span>0 call(s)</span></div></div><div class="waste-fix">Add a step budget and a stop condition to the agent loop.</div></li>
-<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Outputs far above the norm for their feature</strong><span class="ev-pill ev-na">Not available</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" fill="#e2e8f0"/><rect x="0" y="0" width="0" height="12" rx="3" fill="#2563eb"/></svg></div><div class="waste-nums"><span><strong>—</strong> in window</span><span>— / mo</span><span>— call(s)</span></div></div><div class="waste-fix">Needs feature_tag on at least 20 calls per feature and model.</div></li>
+<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Repeated prompt prefixes with no cache hits</strong><span class="ev-pill ev-estimated">Estimated</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" class="track"/><rect x="0" y="0" width="200" height="12" rx="3" class="estimated"/></svg></div><div class="waste-nums"><span><strong>$0.0184–$0.0360</strong> in window</span><span>$0.0791–$0.1543 / mo</span><span>3 call(s)</span></div></div><div class="waste-fix">Put the stable system prompt and tools first and enable prompt caching for this model.</div></li>
+<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Failed calls (billed tokens)</strong><span class="ev-pill ev-measured">Measured</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" class="track"/><rect x="0" y="0" width="75" height="12" rx="3" class="measured"/></svg></div><div class="waste-nums"><span><strong>$0.0135</strong> in window</span><span>$0.0579 / mo</span><span>1 call(s)</span></div></div><div class="waste-fix">Validate inputs before calling, set max_tokens, and fix the top error_type.</div></li>
+<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Retried or duplicated calls</strong><span class="ev-pill ev-estimated">Estimated</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" class="track"/><rect x="0" y="0" width="23" height="12" rx="3" class="estimated"/></svg></div><div class="waste-nums"><span><strong>$0.0041</strong> in window</span><span>$0.0177 / mo</span><span>2 call(s)</span></div></div><div class="waste-fix">Add idempotency keys, cap retries with backoff, and stop retrying non-retryable errors.</div></li>
+<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Agent runs longer than the step limit</strong><span class="ev-pill ev-estimated">Estimated</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" class="track"/><rect x="0" y="0" width="0" height="12" rx="3" class="estimated"/></svg></div><div class="waste-nums"><span><strong>$0.0000</strong> in window</span><span>$0.0000 / mo</span><span>0 call(s)</span></div></div><div class="waste-fix">Add a step budget and a stop condition to the agent loop.</div></li>
+<li class="waste-item"><div class="waste-row"><div class="waste-head"><strong>Outputs far above the norm for their feature</strong><span class="ev-pill ev-na">Not available</span></div><div class="waste-bar"><svg width="200" height="12" viewBox="0 0 200 12" role="img" aria-label="Relative cost bar"><rect x="0" y="0" width="200" height="12" rx="3" class="track"/><rect x="0" y="0" width="0" height="12" rx="3" class="estimated"/></svg></div><div class="waste-nums"><span><strong>—</strong> in window</span><span>— / mo</span><span>— call(s)</span></div></div><div class="waste-fix">Needs feature_tag on at least 20 calls per feature and model.</div></li>
 </ol>
 <p class="measured-summary">Measured waste: <strong>$0.0165</strong> (15.8% of cost).</p>
 </section>
-<details class="panel">
-<summary>Breakdown, assumptions and inputs</summary>
+</div><div class="view models">
+<details class="panel" open>
+<summary>Usage, cost and coverage</summary>
 <h3>Summary</h3>
 <table><thead><tr><th>Metric</th><th>Value</th><th>Evidence</th></tr></thead><tbody>
 <tr><td>Total cost (window)</td><td class="num">$0.1044</td><td>Measured</td></tr>
@@ -35,7 +129,7 @@
 <tr><td>Cost per 1k requests</td><td class="num">$9.49</td><td>Measured</td></tr>
 <tr><td>Effective cost per 1M tokens</td><td class="num">$2.48</td><td>Measured</td></tr>
 <tr><td>Cache hit ratio</td><td class="num">19.9%</td><td>Measured</td></tr>
-<tr><td>Reasoning cost share</td><td class="num">0.0%</td><td>Estimated</td></tr>
+<tr><td>Reasoning cost share</td><td class="num">—</td><td>Not available — No priced record reports positive reasoning tokens. Zero and an omitted count cannot be distinguished.</td></tr>
 <tr><td>Requests</td><td class="num">12</td><td>Measured</td></tr>
 <tr><td>Eval pass rate</td><td class="num">66.7% (2/3)</td><td>Measured</td></tr>
 <tr><td>Gap vs billed cost</td><td class="num">—</td><td>Not available — Pass --billing (provider cost export) to reconcile against your bill.</td></tr>
@@ -51,6 +145,17 @@
 <ul>
 <li>initech/mystery-1 (default): model not in pricing snapshot, 1 record(s)</li>
 </ul>
+</details>
+<details class="panel" open><summary>By feature</summary>
+<table><thead><tr><th>Feature</th><th>Cost</th><th>Share</th><th>Requests</th><th>Measured waste</th><th>Waste %</th><th>Largest estimate</th></tr></thead><tbody>
+<tr><td>support</td><td>$0.0796</td><td>76.3%</td><td>5</td><td>$0.0000</td><td>0.0%</td><td>Cache $0.0184–$0.0360</td></tr>
+<tr><td>extract</td><td>$0.0135</td><td>12.9%</td><td>1</td><td>$0.0135</td><td>100.0%</td><td>—</td></tr>
+<tr><td>chat</td><td>$0.0090</td><td>8.6%</td><td>2</td><td>$0.0030</td><td>33.3%</td><td>—</td></tr>
+<tr><td>search</td><td>$0.0022</td><td>2.2%</td><td>2</td><td>$0.0000</td><td>0.0%</td><td>Retry $0.0011</td></tr>
+<tr><td>(untagged)</td><td>$0.0000</td><td>0.0%</td><td>1</td><td>$0.0000</td><td>—</td><td>—</td></tr>
+</tbody></table></details>
+</div><div class="view gates">
+<details class="panel" open><summary>Gates &amp; assumptions</summary>
 <h3>Assumptions</h3>
 <ul>
 <li><strong>Repeated prompt prefixes with no cache hits:</strong> Savings of 41-80% of the input cost of repeat calls (arXiv 2601.06007), capped at the price-book cache-read discount.</li>
@@ -58,7 +163,6 @@
 <li><strong>Retried or duplicated calls:</strong> Calls with identical input_hash in the same trace within 120s after a failure are treated as retries.</li>
 <li><strong>Agent runs longer than the step limit:</strong> Calls after step 25 in a trace (analysis.max_spans_per_trace).</li>
 <li><strong>Outputs far above the norm for their feature:</strong> Needs feature_tag on at least 20 calls per feature and model.</li>
-<li><strong>Reasoning cost share:</strong> Reasoning tokens are billed as output tokens with no separate rate; attributed at each model&#39;s output rate.</li>
 </ul>
 <h3>Gates</h3>
 <table><thead><tr><th>Gate</th><th>Limit</th><th>Actual</th><th>Result</th></tr></thead><tbody>
@@ -66,7 +170,16 @@
 <tr><td>max_waste_pct</td><td class="num">50</td><td class="num">15.804598</td><td>PASS</td></tr>
 </tbody></table>
 </details>
-<footer>cogsbeacon 0.1.0 · prices test-fixture-0001 (2026-01-01) · report 2f9df9274b68 · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</footer>
+</div><div class="view verify">
+<section class="panel"><h2>Verify this report</h2><p>Use the original files and the same CogsBeacon version. Replace uppercase placeholders with local paths.</p><pre>cogsbeacon verify report.json --usage jsonl=usage_basic.jsonl --evals jsonl=evals_basic.jsonl --config CONFIG_FILE --pricing PRICING_FILE</pre>
+<h3>SHA-256 digests</h3><p class="muted">Configuration uses effective settings. Reports use the integrity digest. Other files use their original bytes.</p><table><tbody><tr><th>Report</th><td><code>049267852dc6539d4213fc7f26ea4ce87fd1350ccbd29f59a2adadbc9701c991</code></td></tr>
+<tr><th>jsonl=usage_basic.jsonl</th><td><code>9a23728552f645709e0788e155212ed58ed2e1195ed994ea61352e652d825dff</code></td></tr>
+<tr><th>jsonl=evals_basic.jsonl</th><td><code>3b624b77df6a163896c3572e2097bc09aa342933443bcdf4cdb4cb2d3b0ee4cc</code></td></tr>
+<tr><th>CONFIG_FILE</th><td><code>55be8e664c75e287cfc00884bfd845baab4bca7361da0f3bc8b88abd890d1289</code></td></tr>
+<tr><th>PRICING_FILE</th><td><code>bcffd32b4ea923517e36450fd4ac3b82435cc2c1bc77daa60649709439afdf3a</code></td></tr>
+</tbody></table></section>
+</div></fieldset>
+<footer>cogsbeacon 0.2.0 · prices test-fixture-0001 (2026-01-01) · report 049267852dc6 · recompute with <code>cogsbeacon verify report.json</code> and the same inputs · no data left your runner</footer>
 </main>
 </body>
 </html>

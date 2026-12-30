@@ -72,7 +72,13 @@ impl DoctorReport {
     pub fn render_text(&self) -> String {
         let mut out = String::new();
         for c in &self.checks {
-            let _ = writeln!(out, "{:<4}  {:<16}  {}", c.status.as_str(), c.id, c.detail);
+            let _ = writeln!(
+                out,
+                "{:<4}  {:<16}  {}",
+                c.status.as_str(),
+                c.id,
+                crate::render::clean_text(&c.detail)
+            );
         }
         let _ = writeln!(out, "doctor: {}", self.overall_status().as_str());
         out
@@ -106,7 +112,6 @@ fn config_summary(cfg: &Config, label: &str) -> String {
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn run_doctor(
     config_arg: Option<&str>,
     default_config: &str,
@@ -192,8 +197,9 @@ pub fn run_doctor(
     });
 
     // 4. Optional usage inputs
+    let mut loaded = Vec::new();
+    let mut join_inputs = None;
     if !usage_args.is_empty() {
-        let mut loaded = Vec::new();
         let mut err_msg = None;
         for u in usage_args {
             match load_usage(u) {
@@ -237,7 +243,10 @@ pub fn run_doctor(
 
             if let Some(book) = &loaded_book {
                 let refs: Vec<&crate::inputs::LoadedInput> = loaded.iter().collect();
-                let (_priced, unpriced) = price_records(&refs, book);
+                let (priced, unpriced) = price_records(&refs, book);
+                if !evals_args.is_empty() {
+                    join_inputs = Some(priced);
+                }
                 let unpriced_count: u64 = unpriced.values().map(|(_, n)| *n).sum();
                 if unpriced_count > 0 {
                     checks.push(CheckItem {
@@ -268,14 +277,14 @@ pub fn run_doctor(
 
     // 5. Optional eval inputs
     if !evals_args.is_empty() {
-        let mut total_cases = 0usize;
+        let mut cases = Vec::new();
         let mut passed = 0usize;
         let mut err_msg = None;
         for e in evals_args {
             match load_evals(e) {
                 Ok(ev) => {
-                    total_cases += ev.cases.len();
                     passed += ev.cases.iter().filter(|c| c.passed).count();
+                    cases.extend(ev.cases);
                 }
                 Err(err) => {
                     err_msg = Some(err.to_string());
@@ -283,6 +292,8 @@ pub fn run_doctor(
                 }
             }
         }
+        let total_cases = cases.len();
+        let evals_valid = err_msg.is_none();
         match err_msg {
             Some(msg) => checks.push(CheckItem {
                 id: "evals",
@@ -298,6 +309,23 @@ pub fn run_doctor(
                 },
                 detail: format!("{} file(s), {total_cases} cases ({passed} passed)", evals_args.len()),
             }),
+        }
+        if !usage_args.is_empty() {
+            let refs = cases.iter().collect::<Vec<_>>();
+            let join = join_inputs
+                .filter(|_| evals_valid)
+                .and_then(|priced| crate::analyze::trace_join(&priced, &refs).ok());
+            checks.push(CheckItem {
+                id: "trace_join",
+                status: if join.as_ref().is_some_and(|j| j.complete(total_cases)) {
+                    CheckStatus::Pass
+                } else {
+                    CheckStatus::Warn
+                },
+                detail: join
+                    .map(|j| j.coverage(total_cases))
+                    .unwrap_or_else(|| "Cannot assess trace coverage. Check usage, evals and pricing.".to_string()),
+            });
         }
     }
 

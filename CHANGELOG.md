@@ -1,6 +1,55 @@
 # Changelog
 
-## Unreleased (v0.2.0-dev)
+## [0.2.0]
+
+- `NOTICE` and `MAINTAINERS.md` name the legal owner. Added a [name policy](TRADEMARKS.md) and a
+  [page for company reviewers](docs/FOR_BUYERS.md). The crate license table matches `Cargo.lock`
+  again, and the landing page opens with the demo result.
+- **SPEC-CHANGE S13** replaces the single HTML page layout with four keyboard-accessible
+  panels, dark mode, print styles and a Verify command with input digests. HTML changes for
+  the basic and both demo reports. The layout leaves JSON, Markdown and report digests intact.
+- Pricing refreshes rebuild the demo, run checks and open a draft on failure. The workflow
+  supersedes older matching bot PRs after opening a replacement. Site examples now start
+  from a clone and link to the generated sample and pricing metadata.
+- Bundled pricing moves from `genai-prices-555477bbe2a5` (2,292 models, 2026-12-16)
+  to `genai-prices-18b6cbfbea4f` (2,495 models, 2026-12-29). The demo base digest changes
+  `f7a3fe914360` → `47deb83c9b2c` and head `bcaf5c08c0fc` → `76df7d17242b`.
+  Demo costs and the basic golden digest stay unchanged.
+- **SPEC-CHANGE S12** adds first-match `--route` policies, per-rule shares and Markdown output
+  in `what-if@2`. Map-only runs retain `@1`. The fixture support route compares 0.090750 →
+  0.030250. The 2,000-input-token route compares 0.104400 → 0.096188.
+- **SPEC-CHANGE S11** shows measured waste and the largest individual estimate by feature.
+  Feature tags now appear in pull request comments. Use non-sensitive tags. On the basic
+  fixture, measured waste remains 0.016500 (chat 0.003000, extract 0.013500). The estimate
+  for search is 0.001125. Reasoning share changes from estimated 0% to unavailable when
+  no priced call reports a positive count. OTel now reads and caps reasoning tokens.
+- Repeat `--history` on report and verify for an optional 30-run trend. Duplicate runs are
+  omitted. The basic digest changes `d7d2fd73c9ed` → `049267852dc6`, demo base
+  `a3e450bf844e` → `f7a3fe914360` and demo head `fd9eaa74215c` → `bcaf5c08c0fc`.
+- **SPEC-CHANGE S10** adds `init` for bounded discovery, commented configuration and optional
+  workflows pinned to a reviewed commit. It checks all destinations before writing.
+  Existing report output and digests stay unchanged.
+- **SPEC-CHANGE S9** changes partial trace coverage from measured 0.004500 to estimated
+  0.009000 in the partial-join fixture. With zero matched passes the cost is unavailable.
+  It matches trace costs and passes, reports missing joins and compares paired
+  prices. The fixture map now compares 0.090750 → 0.009625 (−89.393939%) in place of
+  0.104400 → 0.009625 (−90.780651%). The basic report and demo remain unchanged.
+- OTel fixture input and prefix hashes on rows 5–7 change together. Messages
+  `27de0aa6aabe61303b5464429acd3d78` → `99471cd19ffc958a2434ef0f61138890`, prompt
+  `6510c2cd4d32dfcfe549b8d3ad729a1b` → `a400a0a0b2deb561cb2792f0cde59868`, events
+  `ce896dc4ca01230ed4e462ef1aa9bd08` → null.
+- AWS regional lookup now covers all three missed Bedrock profiles in the S9 corpus (7/10 → 10/10).
+- **SPEC-CHANGE S8** validates report hashes before comparison, identifies verify version mismatches,
+  checks arithmetic ranges and hashes the bytes parsed. Zero priced records now give WARN and
+  unavailable costs instead of a possible PASS with a measured zero. Explicit failure gates still win.
+- Show skipped Bedrock and OTLP rows and flag comparisons with differing pricing, configuration or
+  versions. An undefined reconciliation percentage is now unavailable. Suppress malformed share
+  digests and display integrity status in all formats. Neutralize control characters, automatic
+  Markdown links and formula-like FOCUS fields. The share command retains its at-sign escaping.
+- Display `$1.00` for a value rounding up from `0.99995`, and `0.0%` / `0.00 pts` for tiny negative
+  values rounding to zero. The basic and demo report bytes and digests are unchanged by S8.
+
+- Updated the tool version from `0.1.0` to `0.2.0` and added tests for reproducible demo reports and showcase copies. All metrics stayed the same. Digest prefixes changed for the basic report (`2f9df9274b68` → `d7d2fd73c9ed`), demo base (`3736f6814362` → `a3e450bf844e`) and demo head (`c877444bcdcd` → `fd9eaa74215c`).
 
 - Surface simplification & trust docs (S1, S2, S3, S5, S6): simplified `README.md` and `cogsbeacon --help` to lead with the single `cogsbeacon report` workflow and moved secondary commands under `## Advanced`; added root `SKILL.md` and `.claude-plugin/marketplace.json` with verified Claude Code schema sources (`docs/sources/S2.md`); added `## Trust and verification` with OpenSSF Scorecard badge, build-attestation story, and `cogsbeacon verify`; added *Tail-Optimized Caching for LLM Inference* (`arXiv:2510.15152`, 50–90% savings) alongside `arXiv:2601.06007` in `README.md` and `docs/SPEC.md` §7.3; added `docs/SPEC.md` §16 future research roadmap citing EcoAgent-Bench (`arXiv:2608.05519`) and *Three Types of Cost-Aware LLM Routing* (`arXiv:2612.07500`).
 - Static offline HTML report (`SPEC-CHANGE S7`): added `src/html.rs`; `cogsbeacon report` now writes a deterministic, zero-JavaScript, zero-network `report.html` (verdict badge, three headline stat blocks, ranked waste ledger with inline-SVG bars, native `<details>` breakdowns, HTML-escaped with dedicated `esc_html()`). `report.md` footer adds one line pointing to `report.html` in the output directory / CI artifact; golden `tests/golden/basic/report.html` added and `tests/golden/basic/report.md` footer updated.

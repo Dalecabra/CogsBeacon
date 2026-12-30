@@ -75,7 +75,7 @@ pub fn evaluate(report: &Value, cfg: &Config) -> Value {
         ("FAIL", EXIT_UNPRICED)
     } else if has("FAIL") {
         ("FAIL", EXIT_GATE)
-    } else if has("SKIPPED") || unpriced > 0 {
+    } else if has("SKIPPED") || unpriced > 0 || report["summary"]["records"] == 0 {
         ("WARN", EXIT_PASS)
     } else {
         ("PASS", EXIT_PASS)

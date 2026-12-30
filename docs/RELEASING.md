@@ -1,76 +1,110 @@
 # Releasing CogsBeacon
 
-Owner runbook. The release workflow is [.github/workflows/release.yml](../.github/workflows/release.yml).
-It runs on a pushed `v*` tag and creates a **draft** GitHub Release only: publishing the draft and
-approving the `release` deployment are manual owner actions. Facts and quoted sources: [sources/F6.md](sources/F6.md).
+The release owner tags a reviewed commit on `main`. The [release workflow](../.github/workflows/release.yml)
+builds a draft GitHub Release. Publishing the draft and approving the crates.io deployment are
+separate decisions. See the [release sources](sources/F6.md) and [first-publish sources](sources/PR6.md).
 
-## Before the first release
+## Prepare the release pull request
 
-- Enable **immutable releases** (repository setting). Once a release is published, its assets
-  cannot be added, replaced or deleted, and its tag cannot be moved or deleted while the release
-  exists. Create the release as a draft, attach every asset, then publish.
-- Have a `release` environment with required reviewers. Its deployment branch/tag policy must
-  allow `main` and `v*`. With only one maintainer and `prevent_self_review` enabled, add a second
-  reviewer (or turn that toggle off) before the first deployment can be approved.
-- Add the crates.io **trusted publisher** for repository `dalecabra/cogsbeacon`, workflow
-  `release.yml`, environment `release` (crates.io account setting; see the H4 note and
-  [sources/H4.md](sources/H4.md) S-H4-21).
-- The default branch requires the CI checks and a CODEOWNERS review. Tag pushes are done by the
-  owner, not by a pull request.
+1. Confirm the package and lockfile versions, both marketplace manifest versions, installer examples
+   and Action comments. Date the changelog when the release date is known. Keep every commit signed off.
+2. Review the current price source and date in `pricing.lock`, spot checks in `tests/pricing_snapshot.rs`
+   and the generated skips and cross-check under `docs/dev/`. Resolve competing refresh PRs.
+   If a refresh is needed, pin a full source commit, import it, cross-check and regenerate
+   before the final tests. Confirm the upstream license matches `THIRD_PARTY_LICENSES.md`.
+3. From the clean, committed release branch run the checks below. Use the minimum Rust version
+   declared in `Cargo.toml` for the second set of tests. The publish rehearsal needs registry access.
 
-The release workflow's `guard` job fails unless the pushed tag is exactly `v` plus the
-`[package] version` in `Cargo.toml`. Every build job then packages its target, runs the archive's
-binary on its own OS (`cogsbeacon --version` and a demo `report`), attests the archive, and uploads
-the archive plus `.sha256` for the draft release.
+```bash
+set -euo pipefail
+scripts/check.sh
+cargo deny check
+msrv="$(sed -n 's/^rust-version = "\([^"]*\)"/\1/p' Cargo.toml)"
+case "$msrv" in *.*.*) ;; *.*) msrv="$msrv.0" ;; *) exit 1 ;; esac
+cargo "+$msrv" fmt --all -- --check
+cargo "+$msrv" check --all-targets --locked
+cargo "+$msrv" clippy --all-targets --locked -- -D warnings
+cargo "+$msrv" test --locked
+actionlint .github/workflows/*.yml examples/workflows/*.yml
+zizmor .
+scripts/regen_derived.sh
+tree="$(git status --porcelain)"
+test -z "$tree"
+scripts/rehearse_release.sh
+cargo publish --dry-run --locked
+make bench
+```
 
-## Tagging policy (no prerelease / `-rc` tags)
+The rehearsal verifies the host archive and checksum, compares all three head reports and
+runs `verify`. It rejects a dirty checkout, failed or empty package listings and any file
+under `.harness/`, `.github/`, `docs/dev/`, `reference/` or `site/`. Run two independent demo
+builds and compare the base and head outputs byte for byte. Follow [the Linux scale procedure](PERFORMANCE.md)
+for the 1,000,000,000-byte limit. Record the measured peak and test count in the PR.
 
-CogsBeacon does not use `-rc` or other prerelease tags. Once local rehearsal and the E2E fork-PR
-test both pass, tag `v0.1.0` (or the target `vX.Y.Z`) directly. If a published release turns out to
-be bad, ship a new patch version (for example `v0.1.1`) — never reuse a tag and never publish an
-`-rc` tag.
+Require six passing OS and Rust test jobs, lint, CodeQL and a successful dogfood run with
+one sticky comment on the final commit. Check the same results on the upstream PR, approving
+fork checks if needed. Obtain the required CODEOWNERS review and use a merge commit to retain
+sign-offs. If the release tree changes, rerun verification before tagging.
 
-## v0.1.0 (final)
+## Tag the reviewed main branch
 
-1. Confirm `Cargo.toml` version is `0.1.0`, update the `CHANGELOG.md` heading/date and entries, run
-   `cargo check`, then `make check`. Confirm `cargo package --list --locked` has no `.harness/`,
-   `.github/`, `docs/dev/`, or `site/` entries and `cargo publish --dry-run --locked` passes, and
-   confirm the E2E fork-PR test passes.
-2. Commit and push `main`; create and push the tag `v0.1.0` directly:
+Enable immutable releases and configure the `release` environment with required reviewers
+and a policy allowing release tags and `main`. Assign an eligible second reviewer when
+self-review is prevented. Use a final version directly, without a prerelease tag.
+From the upstream clone confirm the clean working tree and reviewed commit before pushing.
 
-   ```sh
-   git add Cargo.toml Cargo.lock CHANGELOG.md
-   git commit -s -m "Release v0.1.0"
-   git push origin main
-   git tag -a v0.1.0 -m "CogsBeacon v0.1.0"
-   git push origin v0.1.0
-   ```
+```bash
+set -euo pipefail
+git switch main
+git pull --ff-only origin main
+tree="$(git status --porcelain)"
+test -z "$tree"
+git log -1 --oneline
+version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+test -n "$version" && git tag -a "v$version" -m "CogsBeacon v$version" &&
+  git push origin "refs/tags/v$version"
+```
 
-3. Watch the Release workflow: `guard` (tag == `v0.1.0`), five builds with per-OS smoke tests,
-   attestations, then the draft GitHub Release. Approve nothing yet.
-4. Review the draft release, its five archives, five checksums and the attestations. Check
-   **"Publish this Action to the GitHub Marketplace"** (`action.yml` already sets `name`,
-   `description`, `author`, and `branding` with `bar-chart-2`/`blue`), pick a category (e.g.
-   *Continuous integration* or *Code quality*), leave it unmarked as pre-release, and click
-   **Publish release**.
-5. Approve the `release` environment deployment so `publish-crate` runs `cargo publish --locked`.
-   Check the run is green, the crate version exists (`cargo info cogsbeacon@0.1.0`), and the
-   published GitHub release shows the five archives.
-6. Keep `site/demo.html` synced with `examples/demo/head/report.html` whenever report rendering
-   changes; Cloudflare Pages (output directory `site`, no build command) or GitHub Pages serves
-   the static landing page and live demo report directly from `main`.
+The guard checks that the tag equals `v` plus the package version. Verify five OS and architecture
+builds, archive smoke tests and attestations. Inspect the draft for five archives and five matching
+SHA-256 files. Check the release notes, accept the Marketplace Developer Agreement if needed,
+enable two-factor authentication, select **Publish this Action to the GitHub Marketplace** and
+choose a category. Publish only after all assets are present. Publication locks the tag and
+assets when immutable releases are enabled.
 
-## Rollback
+## Publish the crate
 
-- **Still a draft:** nothing is immutable yet; the draft (and, before publication, its tag) can be
-  corrected or deleted and the tag workflow re-run. Never publish a draft you know is wrong.
-- **Already published:** do not try to replace an asset, move/delete the tag, or reuse the tag
-  name. Immutable releases lock the assets and tag to that commit while the release exists.
-  Fix on `main`, bump `Cargo.toml` and `CHANGELOG.md` to the next patch version (for example
-  `0.1.1`), run `make check`, commit and push, then release `v0.1.1` with the same draft →
-  review → publish → approve steps. Mark the old release notes as superseded (title and notes can
-  still be edited) and make the fixed release the latest.
-- **Bad crates.io version:** publish the next patch rather than trying to reuse the version. If the
-  old version must be discouraged, run `cargo yank --version 0.1.0 cogsbeacon`; a yank does not
-  delete code and existing lockfiles keep working. Never delete a published release to recycle its
-  tag: an immutable release's tag name cannot be reused.
+**First publication only.** The registry requires an existing crate for trusted publishing.
+Reject the waiting `publish-crate` deployment for this tag. This intentionally leaves that job
+unapproved. Use a short-lived crates.io token restricted to publishing new crates. From a clean
+checkout of the exact tag, enter the token at the interactive login prompt.
+
+```bash
+set -euo pipefail
+git switch --detach "v$version"
+cargo publish --dry-run --locked
+cargo login
+cargo publish --locked
+cargo info "cogsbeacon@$version"
+cargo logout
+```
+
+Revoke the temporary token on crates.io. In the crate settings configure the GitHub trusted
+publisher with repository `Dalecabra/CogsBeacon`, workflow `release.yml` and environment `release`.
+
+**Later versions.** After reviewing the draft and publishing the GitHub Release, approve the
+`release` deployment. Verify that `publish-crate` succeeds and `cargo info "cogsbeacon@$version"`
+returns the intended version.
+
+## Verify distribution and recover from mistakes
+
+- Test `bash scripts/install.sh --version "$version"` against the published assets with
+  attestation verification enabled. Run the installed binary with `--version`.
+- Confirm the [landing page](https://cogsbeacon.dalecabra.com/) and [demo](https://cogsbeacon.dalecabra.com/demo)
+  after the site deploys from `main`. Compare the full Verify digest to
+  `examples/demo/head/report.json`. Replace Action placeholders in follow-up examples with the
+  reviewed tag's commit ID. Use the peeled `^{}` line from the README lookup for annotated tags.
+- Hold an incorrect draft. For a published error, fix the issue on `main`, increment the patch
+  version, repeat verification, and mark the old notes superseded. Never recycle a tag or
+  registry version. If a bad crate version should be discouraged, the owner can run
+  `cargo yank --version "$version" cogsbeacon`. Existing lockfiles continue to work.

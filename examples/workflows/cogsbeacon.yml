@@ -1,6 +1,6 @@
 # Fork-safe report producer: the pull_request token is read-only.
 # Copy with cogsbeacon-comment.yml. In another repository replace `uses: ./`
-# with `uses: dalecabra/cogsbeacon@<40-char commit SHA> # vX.Y.Z`.
+# with `uses: Dalecabra/CogsBeacon@<commit SHA of v0.2.0> # v0.2.0`.
 name: CogsBeacon
 
 on:

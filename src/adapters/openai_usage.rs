@@ -75,7 +75,7 @@ fn usage_record(res: &Map<String, Value>, ts: i64, src: &str, line: usize) -> Re
     let input = req_int(res.get("input_tokens"), "input_tokens", src, line)?;
     let cached = opt_int(res.get("input_cached_tokens"), "input_cached_tokens", src, line)?;
     let writes = cache_writes_of(res, src, line)?;
-    let write_total: u64 = writes.iter().map(|(_, n)| *n).sum();
+    let write_total = super::base::write_total(&writes, src, line)?;
     let uncached = uncached_from_inclusive(input, cached, write_total, src, line)?;
     let model = nonempty(res.get("model")).unwrap_or_else(|| Arc::from("unknown"));
     let mut r = Record::new(ts, model);
@@ -187,13 +187,10 @@ impl Adapter for OpenaiUsageAdapter {
         }
         head.contains("\"organization.usage.completions.result\"") || head.contains("\"organization.costs.result\"")
     }
-    fn parse(&self, path: &Path) -> Result<Vec<Record>> {
-        let src = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+    fn parse_stream(&self, source: &mut Source) -> Result<Vec<Record>> {
+        let src = source.name.clone();
         let mut out = Vec::new();
-        each_json(path, &src, |line, value| {
+        each_json_stream(&mut source.reader, &src, |line, value| {
             let Value::Object(obj) = value else {
                 return Err(Error::adapter(&src, line, "expected a JSON object"));
             };

@@ -2,7 +2,7 @@
 //! Command line. Exit codes: 0 pass/warn, 1 gate breached (or verify failed), 2 input error, 3 unpriced gate.
 
 use crate::adapters;
-use crate::analyze::{build, build_what_if, parse_model_mapping};
+use crate::analyze::{build_what_if_routes, build_with_history, parse_model_mapping, parse_route};
 use crate::compare::compare;
 use crate::config::{Config, load_config};
 use crate::doctor::run_doctor;
@@ -13,10 +13,10 @@ use crate::gates::EXIT_INPUT;
 use crate::html::render_html;
 use crate::inputs::{load_evals, load_usage};
 use crate::jsonutil::pretty;
-use crate::pricing::{PriceBook, load_pricebook, load_pricebook_bytes};
-use crate::render::{money, pct, render};
+use crate::pricing::{BUNDLED_PRICING, PriceBook, load_pricebook, load_pricebook_bytes};
+use crate::render::{clean_text, money, pct, render};
 use crate::share::{ShareFormat, render_share};
-use crate::verify::{load_report, verify};
+use crate::verify::{load_checked_report, load_report, verify_with_history};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use std::ffi::OsString;
@@ -24,7 +24,6 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 const DEFAULT_CONFIG: &str = ".cogsbeacon.toml";
-static BUNDLED_PRICING: &[u8] = include_bytes!("../data/pricing.json");
 
 #[derive(Parser)]
 #[command(
@@ -47,6 +46,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Detect inputs and set up a project offline
+    Init(crate::init::InitArgs),
     /// Build report.json, report.md, and report.html
     Report(ReportArgs),
     /// Recompute a report from its inputs and check it is identical
@@ -91,6 +92,9 @@ struct Common {
 
 #[derive(Args)]
 struct ReportArgs {
+    /// A previous report.json to include in the trend (repeatable)
+    #[arg(long)]
+    history: Vec<String>,
     #[command(flatten)]
     common: Common,
     /// Output directory
@@ -100,6 +104,9 @@ struct ReportArgs {
 
 #[derive(Args)]
 struct VerifyArgs {
+    /// A previous report.json to include in the trend (repeatable)
+    #[arg(long)]
+    history: Vec<String>,
     report: String,
     #[command(flatten)]
     common: Common,
@@ -142,9 +149,15 @@ struct WhatIfArgs {
     #[command(flatten)]
     common: Common,
     /// Model remap `FROM=TO` (model or provider/model; repeatable)
-    #[arg(long = "map", value_name = "FROM=TO", required = true)]
+    #[arg(long = "map", value_name = "FROM=TO")]
     map: Vec<String>,
-    /// Optional directory to write what-if.json
+    /// Route on a feature or maximum input token count (repeatable, first match wins)
+    #[arg(long, value_name = "CONDITION=TARGET")]
+    route: Vec<String>,
+    /// Output format (default text)
+    #[arg(long, value_enum)]
+    format: Option<OutputFormat>,
+    /// Optional directory to write what-if.json and, for Markdown, what-if.md
     #[arg(long)]
     out: Option<String>,
     /// Emit deterministic JSON output
@@ -166,7 +179,7 @@ struct FocusArgs {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum ShareFormatArg {
+enum OutputFormat {
     Markdown,
     Text,
     Json,
@@ -177,8 +190,8 @@ struct ShareArgs {
     /// Path to report.json
     report: String,
     /// Output format (markdown, text, or json)
-    #[arg(long, value_enum, default_value_t = ShareFormatArg::Markdown)]
-    format: ShareFormatArg,
+    #[arg(long, value_enum, default_value_t = OutputFormat::Markdown)]
+    format: OutputFormat,
     /// Output file path (omit or `-` for stdout)
     #[arg(long)]
     out: Option<String>,
@@ -215,13 +228,18 @@ fn do_report(a: &ReportArgs, out: &mut String) -> Result<i32> {
     let cfg = config(c.config.as_deref())?;
     let book = pricebook(c.pricing.as_deref())?;
     let base = match &c.baseline {
-        Some(p) => Some(load_report(Path::new(p))?),
+        Some(p) => Some(load_checked_report(Path::new(p))?),
         None => None,
     };
     let usage = c.usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
     let ev = c.evals.iter().map(|s| load_evals(s)).collect::<Result<Vec<_>>>()?;
     let billing = c.billing.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
-    let rep = build(&usage, &ev, &billing, &book, &cfg, base.as_ref())?;
+    let history = a
+        .history
+        .iter()
+        .map(|p| load_checked_report(Path::new(p)))
+        .collect::<Result<Vec<_>>>()?;
+    let rep = build_with_history(&usage, &ev, &billing, &book, &cfg, base.as_ref(), &history)?;
     let dir = PathBuf::from(&a.out);
     std::fs::create_dir_all(&dir)?;
     std::fs::write(dir.join("report.json"), pretty(&rep))?;
@@ -235,7 +253,7 @@ fn do_report(a: &ReportArgs, out: &mut String) -> Result<i32> {
         money(&rep["headline"]["cost_per_success"]["head"], false),
         money(&rep["summary"]["effective_cost"]["value"], false),
         money(&rep["waste"]["measured_total"], false),
-        dir.join("report.md").display()
+        clean_text(&dir.join("report.md").to_string_lossy())
     );
     Ok(g["exit_code"].as_i64().unwrap_or(0) as i32)
 }
@@ -243,8 +261,8 @@ fn do_report(a: &ReportArgs, out: &mut String) -> Result<i32> {
 fn do_verify(a: &VerifyArgs, out: &mut String) -> Result<i32> {
     let c = &a.common;
     let base = c.baseline.as_deref().map(Path::new);
-    let (ok, msgs) = verify(
-        Path::new(&a.report),
+    let (ok, msgs) = verify_with_history(
+        (Path::new(&a.report), &a.history),
         &c.usage,
         &c.evals,
         &c.billing,
@@ -252,14 +270,18 @@ fn do_verify(a: &VerifyArgs, out: &mut String) -> Result<i32> {
         &config(c.config.as_deref())?,
         &pricebook(c.pricing.as_deref())?,
     )?;
-    let _ = writeln!(out, "{}", msgs.join("\n"));
+    let _ = writeln!(
+        out,
+        "{}",
+        msgs.iter().map(|s| clean_text(s)).collect::<Vec<_>>().join("\n")
+    );
     Ok(if ok { 0 } else { 1 })
 }
 
 fn do_compare(a: &CompareArgs, out: &mut String) -> Result<i32> {
     let comp = compare(
-        &load_report(Path::new(&a.base))?,
-        &load_report(Path::new(&a.head))?,
+        &load_checked_report(Path::new(&a.base))?,
+        &load_checked_report(Path::new(&a.head))?,
         &config(a.config.as_deref())?,
     );
     let c = &comp["cost_per_success"];
@@ -295,33 +317,41 @@ fn do_pricing(a: &PricingArgs, out: &mut String) -> Result<i32> {
             };
             let entries = book.entries_for(model);
             if entries.is_empty() {
+                let model = clean_text(model);
                 let _ = writeln!(
                     out,
                     "{model}: not in snapshot {}",
-                    book.meta().get("snapshot_id").cloned().unwrap_or_default()
+                    book.meta()
+                        .get("snapshot_id")
+                        .map(|s| clean_text(s))
+                        .unwrap_or_default()
                 );
                 return Ok(1);
             }
             for e in entries {
                 let r = &e.rates;
                 let show = |d: Option<rust_decimal::Decimal>| d.map_or("-".to_string(), |x| x.to_string());
-                let writes: Vec<String> = r.cache_write.iter().map(|(t, v)| format!("{t}={v}")).collect();
+                let writes: Vec<String> = r
+                    .cache_write
+                    .iter()
+                    .map(|(t, v)| format!("{}={v}", clean_text(t)))
+                    .collect();
                 let _ = writeln!(
                     out,
                     "{}/{} [{}] input={} output={} cache_read={} cache_write={{{}}} per 1M USD  (checked {}; {})",
-                    e.provider,
-                    e.model,
-                    e.service_tier,
+                    clean_text(&e.provider),
+                    clean_text(&e.model),
+                    clean_text(&e.service_tier),
                     show(r.input),
                     show(r.output),
                     show(r.cache_read),
                     writes.join(","),
-                    if e.checked.is_empty() { "?" } else { e.checked.as_str() },
-                    if e.source_url.is_empty() {
+                    clean_text(if e.checked.is_empty() { "?" } else { e.checked.as_str() }),
+                    clean_text(if e.source_url.is_empty() {
                         "no source"
                     } else {
                         e.source_url.as_str()
-                    }
+                    })
                 );
             }
             Ok(0)
@@ -364,6 +394,13 @@ fn do_doctor(a: &DoctorArgs, out: &mut String) -> Result<i32> {
 }
 
 fn do_what_if(a: &WhatIfArgs, out: &mut String) -> Result<i32> {
+    let format = match (a.json, a.format) {
+        (true, Some(OutputFormat::Text | OutputFormat::Markdown)) => {
+            return Err(Error::input("--json conflicts with the requested --format"));
+        }
+        (true, _) => OutputFormat::Json,
+        (_, fmt) => fmt.unwrap_or(OutputFormat::Text),
+    };
     let c = &a.common;
     if c.usage.is_empty() {
         return Err(Error::input("at least one --usage file is required"));
@@ -375,28 +412,41 @@ fn do_what_if(a: &WhatIfArgs, out: &mut String) -> Result<i32> {
         .collect::<Result<Vec<_>>>()?;
     let cfg = config(c.config.as_deref())?;
     let book = pricebook(c.pricing.as_deref())?;
+    let routes = a
+        .route
+        .iter()
+        .map(|s| parse_route(s, &book))
+        .collect::<Result<Vec<_>>>()?;
     let usage = c.usage.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
     let ev = c.evals.iter().map(|s| load_evals(s)).collect::<Result<Vec<_>>>()?;
     let billing = c.billing.iter().map(|s| load_usage(s)).collect::<Result<Vec<_>>>()?;
-    let rep = build_what_if(&usage, &ev, &billing, &book, &cfg, &mappings)?;
+    let rep = build_what_if_routes(&usage, &ev, &billing, &book, &cfg, &mappings, &routes)?;
+    match format {
+        OutputFormat::Json => out.push_str(&pretty(&rep)),
+        OutputFormat::Markdown => out.push_str(&crate::render::what_if_markdown(&rep)),
+        OutputFormat::Text => {
+            let _ = write!(
+                out,
+                "what-if [ESTIMATED]  remapped {} record(s)  {} -> {}  ({} / {})",
+                rep["remapped_records"],
+                money(&rep["base_effective_cost"], false),
+                money(&rep["projected_effective_cost"], false),
+                money(&rep["delta_cost"], true),
+                pct(&rep["delta_pct"], true)
+            );
+            if rep["excluded_records"].as_u64().unwrap_or_default() > 0 {
+                let _ = write!(out, "  excluded {} record(s)", rep["excluded_records"]);
+            }
+            out.push('\n');
+        }
+    }
     if let Some(dir_str) = &a.out {
         let dir = PathBuf::from(dir_str);
         std::fs::create_dir_all(&dir)?;
         std::fs::write(dir.join("what-if.json"), pretty(&rep))?;
-    }
-    if a.json {
-        out.push_str(&pretty(&rep));
-    } else {
-        let _ = writeln!(
-            out,
-            "what-if [{}]  remapped {} record(s)  {} -> {}  ({} / {})",
-            rep["label"].as_str().unwrap_or("ESTIMATED"),
-            rep["remapped_records"].as_u64().unwrap_or(0),
-            money(&rep["base_effective_cost"], false),
-            money(&rep["projected_effective_cost"], false),
-            money(&rep["delta_cost"], true),
-            pct(&rep["delta_pct"], true),
-        );
+        if matches!(format, OutputFormat::Markdown) {
+            std::fs::write(dir.join("what-if.md"), out.as_bytes())?;
+        }
     }
     Ok(0)
 }
@@ -421,7 +471,7 @@ fn do_focus(a: &FocusArgs, out: &mut String) -> Result<i32> {
                 "wrote {} FOCUS row(s) ({} unpriced skipped) -> {}",
                 exp.rows,
                 exp.unpriced_records,
-                p.display()
+                clean_text(&p.to_string_lossy())
             );
         }
     }
@@ -431,9 +481,9 @@ fn do_focus(a: &FocusArgs, out: &mut String) -> Result<i32> {
 fn do_share(a: &ShareArgs, out: &mut String) -> Result<i32> {
     let rep = load_report(Path::new(&a.report))?;
     let fmt = match a.format {
-        ShareFormatArg::Markdown => ShareFormat::Markdown,
-        ShareFormatArg::Text => ShareFormat::Text,
-        ShareFormatArg::Json => ShareFormat::Json,
+        OutputFormat::Markdown => ShareFormat::Markdown,
+        OutputFormat::Text => ShareFormat::Text,
+        OutputFormat::Json => ShareFormat::Json,
     };
     let rendered = render_share(&rep, fmt)?;
     match a.out.as_deref() {
@@ -444,7 +494,7 @@ fn do_share(a: &ShareArgs, out: &mut String) -> Result<i32> {
                 std::fs::create_dir_all(parent)?;
             }
             std::fs::write(&p, &rendered)?;
-            let _ = writeln!(out, "wrote shareable summary -> {}", p.display());
+            let _ = writeln!(out, "wrote shareable summary -> {}", clean_text(&p.to_string_lossy()));
         }
     }
     Ok(0)
@@ -478,6 +528,7 @@ where
     };
     let mut out = String::new();
     let res = match &cli.cmd {
+        Cmd::Init(a) => crate::init::run(a, &mut out),
         Cmd::Report(a) => do_report(a, &mut out),
         Cmd::Verify(a) => do_verify(a, &mut out),
         Cmd::Compare(a) => do_compare(a, &mut out),
@@ -488,6 +539,10 @@ where
         Cmd::Focus(a) => do_focus(a, &mut out),
         Cmd::Share(a) => do_share(a, &mut out),
     };
+    let out = out
+        .chars()
+        .map(|c| if c == '\n' { c } else { crate::render::display_char(c) })
+        .collect();
     match res {
         Ok(code) => Outcome {
             code,
@@ -497,7 +552,7 @@ where
         Err(e) => Outcome {
             code: EXIT_INPUT,
             out,
-            err: format!("error: {e}\n"),
+            err: format!("error: {}\n", crate::render::clean_text(&e.to_string())),
         },
     }
 }

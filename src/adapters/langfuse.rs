@@ -157,13 +157,10 @@ impl Adapter for LangfuseAdapter {
         };
         !kind.trim().is_empty() && o.contains_key("traceId") && o.contains_key("startTime")
     }
-    fn parse(&self, path: &Path) -> Result<Vec<Record>> {
-        let src = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+    fn parse_stream(&self, source: &mut Source) -> Result<Vec<Record>> {
+        let src = source.name.clone();
         let mut out = Vec::new();
-        each_json(path, &src, |line, v| {
+        each_json_stream(&mut source.reader, &src, |line, v| {
             let Value::Object(o) = v else {
                 return Err(Error::adapter(&src, line, "expected a JSON object"));
             };

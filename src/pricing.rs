@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::rc::Rc;
 
+pub(crate) static BUNDLED_PRICING: &[u8] = include_bytes!("../data/pricing.json");
 pub const PRICING_SCHEMA: &str = "cogsbeacon/pricing@1";
 pub const DEFAULT_TIER: &str = "default";
 
@@ -232,6 +233,18 @@ impl PriceBook {
                 }
             }
         }
+        // S-S9-03/04: a Bedrock geography prefixes a complete model id. Never apply
+        // this fallback to global profiles, partial ids or a different vendor's prices.
+        if matches!(p.as_str(), "aws" | "bedrock" | "") {
+            let id = m.rsplit('/').next().unwrap_or_default();
+            if let Some(("us" | "eu" | "apac", model)) = id.split_once('.') {
+                let regional = format!("regional.{model}");
+                let exact = |tier: &str| self.by_key.contains_key(&("aws".into(), regional.clone(), tier.into()));
+                if model.starts_with("anthropic.") && (exact(&t) || exact(DEFAULT_TIER)) {
+                    return self.lookup_uncached("aws", &regional, &t);
+                }
+            }
+        }
         (None, Decimal::ONE, Some("model not in pricing snapshot".to_string()))
     }
 
@@ -242,13 +255,21 @@ impl PriceBook {
     }
 
     pub fn cost(&self, r: &Record) -> CostResult {
+        self.checked_cost(r).unwrap_or_else(|e| CostResult {
+            cost: None,
+            reason: Some(e.to_string()),
+            multiplier: self.lookup(&r.provider, &r.model, &r.service_tier).1,
+        })
+    }
+
+    pub(crate) fn checked_cost(&self, r: &Record) -> Result<CostResult> {
         let (price, mult, reason) = self.lookup(&r.provider, &r.model, &r.service_tier);
         let Some(price) = price else {
-            return CostResult {
+            return Ok(CostResult {
                 cost: None,
                 reason,
                 multiplier: mult,
-            };
+            });
         };
         let rates = price.rates_for(r.input_tokens_total());
         let mut items: Vec<(String, u64, Option<Decimal>)> = vec![
@@ -267,21 +288,27 @@ impl PriceBook {
             }
             match rate {
                 None => missing.push(label),
-                Some(rt) => total += Decimal::from(tokens) * rt * mult / million(),
+                Some(rt) => {
+                    let next = Decimal::from(tokens)
+                        .checked_mul(rt)
+                        .and_then(|v| v.checked_mul(mult))
+                        .and_then(|v| total.checked_add(v / million()));
+                    total = next.ok_or_else(|| Error::pricing("decimal overflow in token price"))?;
+                }
             }
         }
         if !missing.is_empty() {
-            return CostResult {
+            return Ok(CostResult {
                 cost: None,
                 reason: Some(format!("missing rate for {}", missing.join(", "))),
                 multiplier: mult,
-            };
+            });
         }
-        CostResult {
+        Ok(CostResult {
             cost: Some(total),
             reason: None,
             multiplier: mult,
-        }
+        })
     }
 
     /// Distinct entries priced under this model name (for `pricing show`).
@@ -306,7 +333,7 @@ fn rate(v: &Value, w: &str) -> Result<Decimal> {
         Value::String(s) => s.clone(),
         _ => return Err(Error::pricing(format!("{w}: rate must be a number or numeric string"))),
     };
-    let d = parse_decimal(&s).ok_or_else(|| Error::pricing(format!("{w}: not a number: {s:?}")))?;
+    let d = parse_decimal(&s).ok_or_else(|| Error::pricing(format!("{w}: not a number")))?;
     if d < Decimal::ZERO {
         return Err(Error::pricing(format!("{w}: rate must be finite and >= 0")));
     }
@@ -385,7 +412,7 @@ pub fn load_pricebook_bytes(raw: &[u8], name: &str) -> Result<PriceBook> {
     if let Some(c) = root.get("currency") {
         if c.as_str() != Some("USD") {
             return Err(Error::pricing(format!(
-                "{name}: only USD price books are supported in v0.1"
+                "{name}: only USD price books are supported in v0.2"
             )));
         }
     }
@@ -454,7 +481,10 @@ pub fn load_pricebook_bytes(raw: &[u8], name: &str) -> Result<PriceBook> {
         let mut prefixes: Vec<String> = Vec::new();
         match obj.get("match_prefixes") {
             None | Some(Value::Null) => {}
-            Some(Value::Array(a)) if a.iter().all(|x| x.as_str().is_some_and(|s| s.len() >= 3)) => {
+            Some(Value::Array(a))
+                if a.iter()
+                    .all(|x| x.as_str().is_some_and(|s| s.trim().chars().count() >= 3)) =>
+            {
                 prefixes.extend(a.iter().filter_map(Value::as_str).map(|s| s.trim().to_lowercase()));
             }
             Some(_) => {
