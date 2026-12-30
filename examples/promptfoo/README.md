@@ -6,10 +6,15 @@ gross-margin impact offline on every pull request.
 ## How outcome joining works (`docs/SPEC.md` §8)
 
 CogsBeacon reads Promptfoo's v3 JSON (`results.results[]`) or JSONL output via
-`--evals promptfoo=<file>` and joins costs in order of preference:
-1. **`trace_join` (`MEASURED`)**: usage records whose `trace_id` matches Promptfoo's `traceId`.
-2. **`eval_reported` (`MEASURED`)**: Promptfoo's own `cost` field when no traces join.
-3. **`whole_run` (`ESTIMATED`)**: total usage cost divided by passing cases.
+`--evals promptfoo=<file>`. The available evidence determines the method.
+
+1. If cases carry trace IDs, `trace_join` divides the cost of matched usage by matched
+   passing cases. Each record contributes once. Complete, fully priced joins are measured.
+   Partial coverage is estimated. With no matched pass or no priced usage the cost is unavailable.
+2. If there are no traced cases and every case has a reported cost, `eval_reported`
+   divides those costs by all passing cases.
+3. Otherwise `whole_run` estimates cost per success from the entire run. Both fallback
+   methods need at least one passing case.
 
 ## Try the bundled sample locally
 
