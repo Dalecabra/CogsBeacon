@@ -11,7 +11,7 @@ Answers to what security, legal and finance reviewers usually ask, with the file
 | Who can read a pull request comment? | Everyone who can read the pull request. It shows costs, model names and feature tags, so keep tags generic. | [Sample comment](sample-comment.md) |
 | Can we check a number ourselves? | Yes. `cogsbeacon verify` rebuilds a report from the same inputs and compares the digest. A match proves the report follows from its inputs. It doesn't prove the inputs are complete. | [Verification](SPEC.md) |
 | How do we verify a download? | Published release archives have a SHA-256 file and a GitHub build attestation. The installer checks them. | [Installer](../scripts/install.sh), [release workflow](../.github/workflows/release.yml) |
-| What does it depend on? | Rust crates locked in `Cargo.lock` and listed with their licenses. CI runs `cargo deny` on every pull request. Bundled prices come from pydantic/genai-prices under MIT. | [Third-party licenses](../THIRD_PARTY_LICENSES.md) |
+| What does it depend on? | Rust crates locked in `Cargo.lock`. The ones that ship in the tool are listed with their licenses. CI runs `cargo deny` on every pull request. Bundled prices come from pydantic/genai-prices under MIT. | [Third-party licenses](../THIRD_PARTY_LICENSES.md) |
 | Who is behind it? | Swanand Tanavade, a sole proprietor in Mumbai, trading as Dalecabra. There is one maintainer. | [Maintainers](../MAINTAINERS.md) |
 | What if maintenance stops? | Your copy keeps working. There is no hosted service, license key or expiry date. You can pass your own price file with `--pricing`, and the license lets you fork it under another name. | [License](../LICENSE), [name policy](../TRADEMARKS.md) |
 

@@ -39,8 +39,9 @@ SOFTWARE.
 Generated 2026-12-17 with `cargo deny list --layout crate` (cargo-deny 0.21.0) from the committed
 `Cargo.lock`. Rows for crates that changed version since then were updated on 2026-12-30 from
 `Cargo.lock` and the `license` field in each crate's tagged `Cargo.toml`. The workspace crate
-`cogsbeacon` itself is omitted. A crate listed with more than one
-license offers a choice of those licenses. `cargo deny check` in `make check` enforces the allow list
+`cogsbeacon` itself is omitted. So are crates used only by tests and examples, such as `ureq`, which
+are not part of the released tool. A crate listed with more than one license offers a choice of those
+licenses. `cargo deny check` in `make check` enforces the allow list
 in `deny.toml`.
 
 | Crate | License(s) |
