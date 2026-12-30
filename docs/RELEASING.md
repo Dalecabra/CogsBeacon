@@ -1,6 +1,6 @@
 # Releasing CogsBeacon
 
-The release owner tags a reviewed commit on `main`. The [release workflow](../.github/workflows/release.yml)
+The release owner tags a reviewed commit on `main`. The [release workflow](https://github.com/Dalecabra/CogsBeacon/blob/main/.github/workflows/release.yml)
 builds a draft GitHub Release. Publishing the draft and approving the crates.io deployment are
 separate decisions. See the [release sources](sources/F6.md) and [first-publish sources](sources/PR6.md).
 
