@@ -89,3 +89,82 @@ fn demo_reports_reproduce() {
         }
     }
 }
+
+/// Keep the public example tied to the same checked-in inputs as the Action demo.
+#[test]
+fn readme_numbers_match_demo() {
+    use cogsbeacon::render::{commas, money, pct, pts};
+    use serde_json::Value;
+
+    let root = common::root();
+    let json = |path: &str| -> Value {
+        serde_json::from_slice(&fs::read(root.join(path)).expect("read fixture")).expect("valid fixture")
+    };
+    let base = json("examples/demo/base/report.json");
+    let head = json("examples/demo/head/report.json");
+    let prices = json("data/pricing.json");
+    let headline = &head["headline"];
+    let pricing = &head["provenance"]["pricing"];
+    assert_eq!(pricing["snapshot_id"], prices["snapshot"]["id"]);
+    assert_eq!(pricing["fetched"], prices["snapshot"]["fetched"]);
+    let date = pricing["fetched"].as_str().expect("snapshot date");
+    assert!(date.bytes().all(|b| b.is_ascii_digit() || b == b'-'));
+    let models = commas(prices["models"].as_array().expect("models").len() as u64);
+    let volume = commas(head["finance"]["inputs"]["monthly_successes"].as_u64().expect("volume"));
+    let limit = head["gates"]["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["gate"] == "max_delta_monthly_usd")
+        .expect("monthly gate");
+
+    let mut rows = vec![
+        "| Measured in the demo | Base | Pull request |".to_owned(),
+        "|:--|--:|--:|".to_owned(),
+    ];
+    for (name, path) in [
+        ("Total usage cost", "/summary/effective_cost/value"),
+        ("Measured waste", "/waste/measured_total"),
+        ("Cost of traces linked to evals", "/outcomes/eval_cost"),
+        ("**Cost per successful outcome**", "/outcomes/value"),
+    ] {
+        let amount = |report: &Value| money(report.pointer(path).expect(path), false);
+        rows.push(format!("| {name} | {} | {} |", amount(&base), amount(&head)));
+    }
+    let passed = |r: &Value| {
+        let outcomes = &r["outcomes"];
+        format!(
+            "{} of {}",
+            outcomes["passed"].as_u64().unwrap(),
+            outcomes["cases"].as_u64().unwrap()
+        )
+    };
+    rows.push(format!("| Evals passed | {} | {} |", passed(&base), passed(&head)));
+    let delta = pct(&headline["cost_per_success"]["delta_pct"], true);
+    let cost = money(&headline["delta_monthly_cogs"]["value"], true);
+    let margin = pts(&headline["gross_margin_pts"]["value"]);
+    let budget = money(&limit["limit"], false);
+    let verdict = match limit["status"].as_str() {
+        Some("PASS") => "PASS",
+        Some("FAIL") => "FAIL",
+        _ => panic!("expected a monthly gate decision"),
+    };
+    let snippet = format!(
+        "{}\n\nCost per success changed by **{delta}**. At {volume} successful outcomes per month,\n\
+         the estimated change is **{cost}/month** in AI costs and **{margin}** in gross margin.\n\
+         The {budget} monthly increase limit gives a **{verdict}** verdict.\n\n\
+         [Bundled prices](pricing.lock) cover **{models} models** as of **{date}**.",
+        rows.join("\n")
+    );
+
+    let path = root.join("README.md");
+    let readme = fs::read_to_string(&path).unwrap();
+    let (before, rest) = readme.split_once("<!-- demo:start -->").expect("demo start marker");
+    let (_, after) = rest.split_once("<!-- demo:end -->").expect("demo end marker");
+    let updated = format!("{before}<!-- demo:start -->\n{snippet}\n<!-- demo:end -->{after}");
+    if readme != updated && std::env::var("COGSBEACON_UPDATE_README").as_deref() == Ok("1") {
+        fs::write(path, updated).unwrap();
+    } else {
+        assert!(readme == updated, "README demo is stale. Run scripts/regen_derived.sh");
+    }
+}
